@@ -1718,6 +1718,21 @@ def _bot_owner(tg):
     except Exception as e:
         print(f"[tgbot owner] {e!r}"); return False
 
+@app.route("/api/tgbot/shop/quote", methods=["POST"])
+def api_tgbot_shop_quote():
+    tg, d, err = _bot_call()
+    if err: return err
+    return _bot_safe(lambda: {**tgbot.shop_quote(tg, str_field(d, "kind"), to_int(d.get("stars"))), "rates": tgbot.shop_rates()})
+
+@app.route("/api/tgbot/shop/sell", methods=["POST"])
+def api_tgbot_shop_sell():
+    """Вызывается ботом после оплаты звёздами. Выдача идемпотентна по charge_id. refund = вернуть звёзды."""
+    tg, d, err = _bot_call()
+    if err: return err
+    charge = str_field(d, "charge_id")
+    if not charge or len(charge) > 200: return jsonify({"error": "Неверные данные платежа"}), 400
+    return _bot_safe(lambda: tgbot.shop_sell(tg, str_field(d, "kind"), to_int(d.get("stars")), charge))
+
 @app.route("/api/tgbot/vnumber/info", methods=["POST"])
 def api_tgbot_vnumber_info():
     tg, d, err = _bot_call()
