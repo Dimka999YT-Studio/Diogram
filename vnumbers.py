@@ -2,16 +2,18 @@
 Номер принадлежит аккаунту и годится для входа (вместо почты, пароль тот же). Продаются за звёзды Telegram в боте @DiogramRobot
 из запаса `vnumber_stock`, который пополняет owner (в боте); случайный номер берётся из запаса. Редкость считается по рисунку цифр,
 цена в звёздах зависит от неё (константы ниже). Владелец может выдать номер бесплатно; резерв (source=reserve) купить нельзя."""
+import hashlib
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from db import supabase
 
 PREFIX = "+999"
-MAX_PER_USER = 3          # номеров на аккаунт (резерв не считается)
-# Цены в звёздах Telegram: случайный обычный номер из запаса и номера на выбор по редкости.
-STARS_RANDOM = 50
+MAX_PER_USER = 3          # номеров на аккаунт / Telegram (резерв не считается)
+CODE_MINUTES = 10         # жизнь кода регистрации по номеру
+CODE_ATTEMPTS = 5
+# Цены по умолчанию в звёздах Telegram (по редкости); owner может назначить свою цену каждому номеру.
 STARS = {"common": 100, "rare": 300, "epic": 1000, "legend": 5000}
 TIER_NAMES = {"common": "Обычный", "rare": "Редкий", "epic": "Эпический", "legend": "Легендарный"}
 _RE = re.compile(r"^[0-9]{8}$")
@@ -82,7 +84,7 @@ def user_id_by_number(number):
 
 
 def info(uid):
-    return {"numbers": mine(uid), "max": MAX_PER_USER, "prefix": PREFIX, "stars_random": STARS_RANDOM, "stars": STARS}
+    return {"numbers": mine(uid), "max": MAX_PER_USER, "prefix": PREFIX}
 
 
 def _take(uid, number, source, cost):
@@ -91,8 +93,13 @@ def _take(uid, number, source, cost):
 
 
 def stock_free(number):
-    rows = _rows(supabase.table("vnumber_stock").select("number,tier").eq("number", number).is_("sold_at", "null").limit(1))
+    rows = _rows(supabase.table("vnumber_stock").select("number,tier,price_stars").eq("number", number).is_("sold_at", "null").limit(1))
     return rows[0] if rows else None
+
+
+def price_of(row):
+    """Цена в звёздах: назначил owner, иначе по редкости."""
+    return int(row["price_stars"]) if row.get("price_stars") else STARS[tier(row["number"])]
 
 
 def stock_counts():
@@ -104,16 +111,21 @@ def stock_counts():
 
 
 def stock_add(raws):
-    """Список строк → (добавлено, [(строка, причина)])."""
+    """Строки «номер [цена]» → (добавлено, [(строка, причина)]). Без цены берётся цена редкости."""
     added, skipped, seen = 0, [], set()
     for raw in raws[:1000]:
-        n = normalize(raw)
+        parts = str(raw).replace(":", " ").split()
+        n = normalize(parts[0]) if parts else None
         if not n: skipped.append((str(raw)[:20], "нужно 8 цифр")); continue
+        price = None
+        if len(parts) > 1:
+            if not parts[1].isdigit() or not 1 <= int(parts[1]) <= 100000: skipped.append((n, "цена: целое от 1 до 100000 ⭐")); continue
+            price = int(parts[1])
         if n in seen: skipped.append((n, "повтор")); continue
         seen.add(n)
         if holder(n): skipped.append((n, "уже у кого-то или в резерве")); continue
         if _rows(supabase.table("vnumber_stock").select("number").eq("number", n).limit(1)): skipped.append((n, "уже в запасе")); continue
-        supabase.table("vnumber_stock").insert({"number": n, "tier": tier(n)}).execute(); added += 1
+        supabase.table("vnumber_stock").insert({"number": n, "tier": tier(n), "price_stars": price}).execute(); added += 1
     return added, skipped
 
 
@@ -125,28 +137,73 @@ def stock_remove(raw):
 
 
 def stock_list(limit=60):
-    rows = _rows(supabase.table("vnumber_stock").select("number,tier").is_("sold_at", "null").order("created_at", desc=True).limit(limit))
-    return [{"number": r["number"], "text": fmt(r["number"]), "tier": r["tier"]} for r in rows]
+    rows = _rows(supabase.table("vnumber_stock").select("number,tier,price_stars").is_("sold_at", "null").order("created_at", desc=True).limit(limit))
+    return [{"number": r["number"], "text": fmt(r["number"]), "tier": r["tier"], "stars": price_of(r)} for r in rows]
 
 
 def quote(raw):
-    """Что можно купить: raw пусто = случайный обычный. Возвращает (данные | None, ошибка)."""
-    if raw in (None, ""):
-        if not stock_counts().get("common"): return None, "Случайные номера закончились"
-        return {"number": None, "text": "случайный номер", "tier": "common", "tier_name": TIER_NAMES["common"], "stars": STARS_RANDOM}, None
-    n = normalize(raw)
-    if not n: return None, "Номер: 8 цифр после +999"
-    if not stock_free(n): return None, "Этого номера нет в продаже"
-    t = tier(n)
-    return {"number": n, "text": fmt(n), "tier": t, "tier_name": TIER_NAMES[t], "stars": STARS[t]}, None
-
-
-def sell(uid, tg, raw, paid_stars, charge_id):
-    """После оплаты звёздами. Возвращает (статус, номер): ok | dup | limit | empty."""
+    """Что можно купить (только конкретный номер из запаса). Возвращает (данные | None, ошибка)."""
     n = normalize(raw) if raw else None
-    r = supabase.rpc("vnumber_sell", {"p_tg": tg, "p_user": uid, "p_number": n, "p_stars": int(paid_stars), "p_charge": charge_id, "p_max": MAX_PER_USER}).execute().data
+    if not n: return None, "Номер: 8 цифр после +999"
+    row = stock_free(n)
+    if not row: return None, "Этого номера нет в продаже"
+    t = tier(n)
+    return {"number": n, "text": fmt(n), "tier": t, "tier_name": TIER_NAMES[t], "stars": price_of(row)}, None
+
+
+def sell(tg, raw, paid_stars, charge_id):
+    """После оплаты звёздами: номер получает Telegram-аккаунт (tg_id). Возвращает (статус, номер): ok | dup | limit | empty."""
+    n = normalize(raw) if raw else None
+    if not n: return "empty", None
+    r = supabase.rpc("vnumber_sell", {"p_tg": tg, "p_number": n, "p_stars": int(paid_stars), "p_charge": charge_id, "p_max": MAX_PER_USER}).execute().data
     r = r[0] if isinstance(r, list) and r else (r or {})
     return r.get("status", "empty"), r.get("number")
+
+
+def owned_by_tg(tg):
+    """Купленные в боте активы: номер и статус аккаунта (free = аккаунт не создан, active, banned)."""
+    rows = _rows(supabase.table("vnumbers").select("number,user_id,created_at").eq("tg_id", tg).order("created_at"))
+    ids = [r["user_id"] for r in rows if r["user_id"]]
+    users = {}
+    if ids:
+        for u in _rows(supabase.table("users").select("id,username,banned").in_("id", ids)): users[u["id"]] = u
+    out = []
+    for r in rows:
+        u = users.get(r["user_id"]) if r["user_id"] else None
+        st = "free" if not r["user_id"] else ("banned" if u and u.get("banned") else "active")
+        out.append({"number": r["number"], "text": fmt(r["number"]), "tier": tier(r["number"]), "tier_name": TIER_NAMES[tier(r["number"])],
+                    "status": st, "username": (u or {}).get("username")})
+    return out
+
+
+def _hash(code): return hashlib.sha256(code.strip().upper().encode("utf-8")).hexdigest()
+
+
+def make_code(tg, raw):
+    """Код регистрации по номеру: показывается в боте, вводится на сайте. Только для своего номера без аккаунта."""
+    n = normalize(raw)
+    if not n: return None, "Номер: 8 цифр"
+    rows = _rows(supabase.table("vnumbers").select("user_id,tg_id,source").eq("number", n).limit(1))
+    if not rows or rows[0]["tg_id"] != tg or rows[0]["source"] != "buy": return None, "Это не твой номер"
+    if rows[0]["user_id"]: return None, "Аккаунт на этот номер уже создан"
+    code = "N%05d" % secrets.randbelow(100000)
+    supabase.table("vnumber_codes").upsert({"number": n, "code_hash": _hash(code), "attempts": 0,
+        "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=CODE_MINUTES)).isoformat()}).execute()
+    return code, None
+
+
+def use_code(n, code):
+    """ok | none | expired | locked | bad (код гасится при успехе)."""
+    r = supabase.rpc("vnumber_code_use", {"p_number": n, "p_hash": _hash(code), "p_max_attempts": CODE_ATTEMPTS}).execute().data
+    return r[0] if isinstance(r, list) and r else r
+
+
+def bind(n, uid):
+    r = supabase.rpc("vnumber_bind", {"p_number": n, "p_user": uid}).execute().data
+    return bool(r)
+
+
+def signup_email(n): return f"n{n}@number.diogram.invalid"
 
 
 def set_main(uid, raw):
