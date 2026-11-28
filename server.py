@@ -1806,7 +1806,7 @@ def api_tgbot_vnumber_admin():
     def go():
         if action == "add":
             text = d.get("text")
-            raws = [x for x in re.split(r"[\s,;]+", text) if x] if isinstance(text, str) else []
+            raws = [x.strip() for x in re.split(r"[\n,;]+", text) if x.strip()] if isinstance(text, str) else []
             added, skipped = vnumbers.stock_add(raws)
             return {"added": added, "skipped": [{"number": a, "why": w} for a, w in skipped[:30]], "stock": vnumbers.stock_counts()}
         if action == "remove":

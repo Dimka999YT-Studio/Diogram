@@ -114,8 +114,9 @@ def stock_add(raws):
     """Строки «номер [цена]» → (добавлено, [(строка, причина)]). Без цены берётся цена редкости."""
     added, skipped, seen = 0, [], set()
     for raw in raws[:1000]:
-        parts = str(raw).replace(":", " ").split()
-        n = normalize(parts[0]) if parts else None
+        whole = normalize(str(raw))
+        parts = [] if whole else str(raw).replace(":", " ").split()
+        n = whole or (normalize(parts[0]) if parts else None)
         if not n: skipped.append((str(raw)[:20], "нужно 8 цифр")); continue
         price = None
         if len(parts) > 1:
