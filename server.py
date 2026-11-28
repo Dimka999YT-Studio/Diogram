@@ -1718,6 +1718,39 @@ def _bot_owner(tg):
     except Exception as e:
         print(f"[tgbot owner] {e!r}"); return False
 
+def _bot_admin(fn):
+    """Админ-эндпоинты бота: только Telegram, привязанный к владельцу (owner)."""
+    tg, d, err = _bot_call()
+    if err: return err
+    if not _bot_owner(tg): return jsonify({"error": "Нет доступа"}), 403
+    if not check_rate_limit(f"botadm_{tg}", 60, 60): return jsonify({"error": "Слишком часто"}), 429
+    return _bot_safe(lambda: fn(tg, d))
+
+@app.route("/api/tgbot/admin/me", methods=["POST"])
+def api_tgbot_admin_me():
+    tg, d, err = _bot_call()
+    if err: return err
+    return _bot_safe(lambda: {"is_owner": _bot_owner(tg)})
+
+@app.route("/api/tgbot/admin/stats", methods=["POST"])
+def api_tgbot_admin_stats(): return _bot_admin(lambda tg, d: tgbot.admin_stats())
+
+@app.route("/api/tgbot/admin/crystals", methods=["POST"])
+def api_tgbot_admin_crystals(): return _bot_admin(lambda tg, d: tgbot.admin_give_crystals(d.get("target"), d.get("amount")))
+
+@app.route("/api/tgbot/admin/number", methods=["POST"])
+def api_tgbot_admin_number(): return _bot_admin(lambda tg, d: tgbot.admin_give_number(d.get("target"), d.get("number")))
+
+@app.route("/api/tgbot/admin/promos", methods=["POST"])
+def api_tgbot_admin_promos(): return _bot_admin(lambda tg, d: tgbot.admin_make_promos(str_field(d, "kind"), to_int(d.get("amount")), to_int(d.get("count"))))
+
+@app.route("/api/tgbot/admin/pool", methods=["POST"])
+def api_tgbot_admin_pool():
+    def go(tg, d):
+        added, skipped = tgbot.admin_pool_add(d.get("codes"))
+        return {"added": added, "skipped": [{"code": c, "why": w} for c, w in skipped[:20]], "free": tgbot.admin_overview()["free"]}
+    return _bot_admin(go)
+
 @app.route("/api/tgbot/shop/quote", methods=["POST"])
 def api_tgbot_shop_quote():
     tg, d, err = _bot_call()

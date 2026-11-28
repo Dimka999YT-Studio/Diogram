@@ -204,6 +204,20 @@ def bind(n, uid):
     return bool(r)
 
 
+def give_tg(tg, raw):
+    """Выдача номера владельцем напрямую Telegram-аккаунту (в активы, без оплаты). Возвращает (номер | None, ошибка)."""
+    n = normalize(raw)
+    if not n: return None, "Номер: 8 цифр"
+    if len(owned_by_tg(tg)) >= MAX_PER_USER: return None, f"У человека уже {MAX_PER_USER} номера"
+    if holder(n): return None, "Номер занят или в резерве"
+    try: supabase.table("vnumbers").insert({"number": n, "user_id": None, "tg_id": tg, "is_main": False, "source": "buy", "price": 0}).execute()
+    except Exception as e:
+        print(f"[vnumbers give_tg] {e!r}"); return None, "Не удалось выдать (номер уже занят?)"
+    try: supabase.table("vnumber_stock").delete().eq("number", n).is_("sold_at", "null").execute()
+    except Exception as e: print(f"[vnumbers give_tg stock] {e!r}")
+    return n, None
+
+
 def signup_email(n): return f"n{n}@number.diogram.invalid"
 
 
