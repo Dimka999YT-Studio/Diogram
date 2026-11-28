@@ -312,3 +312,66 @@ def shop_sell(tg_id, kind, stars, charge):
     try: supabase.table("transactions").insert({"user_id": uid, "amount": amount, "type": "deposit", "description": f"Покупка в боте @DiogramRobot за {stars} ⭐"}).execute()
     except Exception as e: print(f"[tgbot shop] журнал {e!r}")
     return {"status": "ok", "refund": False, "amount": amount}
+
+
+# ---- админ-панель владельца в боте (доступ проверяет server.py: _bot_owner) ----
+POOL_REWARDS = {"rainbow": "радужных кругов", "di": "Di", "clouds": "облачков", "gold": "голды"}
+
+
+def admin_target(ref):
+    """«t123» = Telegram ID, «123» = ID профиля Diogram (должен быть привязан к боту). Возвращает (tg_id | None, ошибка)."""
+    ref = str(ref or "").strip().lower()
+    if re.fullmatch(r"t\d{1,15}", ref): return int(ref[1:]), None
+    if re.fullmatch(r"\d{1,12}", ref):
+        rows = supabase.table("tgbot_users").select("tg_id").eq("user_id", int(ref)).limit(1).execute().data or []
+        return (rows[0]["tg_id"], None) if rows else (None, "Этот профиль не привязан к боту. Можно указать Telegram ID так: t123456789")
+    return None, "Укажи ID профиля Diogram или Telegram ID с буквой t, например t123456789"
+
+
+def admin_give_crystals(ref, amount_text):
+    tg_id, err = admin_target(ref)
+    if err: return {"error": err}
+    m = re.fullmatch(r"(\d{1,7})(?:[.,](\d{1,3}))?", str(amount_text or "").strip())
+    if not m: return {"error": "Сумма: число кристаллов, например 5 или 0.5"}
+    milli = int(m.group(1)) * 1000 + int((m.group(2) or "").ljust(3, "0") or 0)
+    if not 1 <= milli <= 1_000_000_000: return {"error": "Сумма от 0.001 до 1000000"}
+    left = supabase.rpc("tgbot_add", {"p_tg": tg_id, "p_amount": milli}).execute().data
+    print(f"[tgbot admin] начислено {milli} тысячных кристаллов tg={tg_id}")
+    return {"ok": True, "tg_id": tg_id, "amount": milli, "crystals": int(left or 0)}
+
+
+def admin_give_number(ref, raw):
+    import vnumbers
+    tg_id, err = admin_target(ref)
+    if err: return {"error": err}
+    n, e = vnumbers.give_tg(tg_id, raw)
+    return {"error": e} if e else {"ok": True, "tg_id": tg_id, "text": vnumbers.fmt(n)}
+
+
+def admin_make_promos(kind, amount, count):
+    """Создаёт count одноразовых промокодов с наградой и кладёт их в пул «за 3 кристалла». Коды Bot<hex>, автор owner id 1."""
+    if kind not in POOL_REWARDS: return {"error": "Награда: " + ", ".join(POOL_REWARDS)}
+    if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 50: return {"error": "Количество: от 1 до 50"}
+    if not isinstance(amount, int) or isinstance(amount, bool): return {"error": "Награда: целое число"}
+    rewards, err = promo.clean_rewards({kind: amount})
+    if err: return {"error": err}
+    made = []
+    for _ in range(count):
+        code = "Bot" + secrets.token_hex(5)
+        row, e = promo.create_code(1, code, "limited", rewards, max_activations=1, note="пул бота")
+        if e: print(f"[tgbot admin promo] {e}"); continue
+        try: supabase.table("tgbot_promos").insert({"code": code}).execute()
+        except Exception as ex: print(f"[tgbot admin promo pool] {ex!r}"); continue
+        made.append(code)
+    if not made: return {"error": "Не удалось создать коды"}
+    return {"ok": True, "codes": made, "rewards": rewards, "free": admin_overview()["free"]}
+
+
+def admin_stats():
+    import vnumbers
+    users = supabase.table("tgbot_users").select("tg_id,user_id,crystals", count="exact").limit(5000).execute()
+    rows = users.data or []
+    pool = supabase.table("tgbot_promos").select("id,given_to_tg").limit(5000).execute().data or []
+    stock = vnumbers.stock_counts()
+    return {"users": users.count or len(rows), "linked": sum(1 for r in rows if r.get("user_id")), "crystals": sum(int(r.get("crystals") or 0) for r in rows),
+            "pool_free": sum(1 for p in pool if not p["given_to_tg"]), "pool_given": sum(1 for p in pool if p["given_to_tg"]), "stock": stock}
