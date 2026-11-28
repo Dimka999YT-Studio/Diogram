@@ -65,7 +65,7 @@ def state(tg_id):
     if s.get("promo_ready_at"):
         try: promo_wait = max(0, int((datetime.fromisoformat(str(s["promo_ready_at"]).replace("Z", "+00:00")) - datetime.now(timezone.utc)).total_seconds()) + 1)
         except ValueError: pass
-    return {"linked": bool(s.get("user_id")), "crystals": int(s.get("crystals") or 0), "claim_wait": _wait(s.get("last_claim"), CLAIM_EVERY),
+    return {"linked": bool(s.get("user_id")), "crystals": int(s.get("crystals") or 0), "paid": int(s.get("crystals_paid") or 0), "claim_wait": _wait(s.get("last_claim"), CLAIM_EVERY),
             "double_wait": _wait(s.get("last_double"), DOUBLE_EVERY), "promo_started": bool(s.get("promo_ready_at")), "promo_wait": promo_wait,
             "claim_amount": CLAIM_MILLI, "promo_cost": PROMO_COST, "promo_delay": PROMO_DELAY, "double_every": DOUBLE_EVERY, "double_percent": DOUBLE_WIN_PERCENT}
 
@@ -254,3 +254,61 @@ def admin_pool_delete(pool_id):
 def admin_unlink(tg_id):
     res = supabase.table("tgbot_users").update({"user_id": None, "linked_at": None}).eq("tg_id", tg_id).execute()
     return bool(res.data)
+
+
+# ---- донат-магазин: кристаллы и Di за звёзды Telegram ----
+CRYSTAL_STARS = 2          # звёзд за 1 кристалл
+CRYSTAL_MIN_STARS = 10
+DI_STARS = 3               # звёзд за 1 Di (Di целыми: сумма кратна 3)
+DI_MIN_STARS = 15
+MAX_STARS = 10000          # за одну покупку
+
+
+def shop_rates():
+    return {"crystal_stars": CRYSTAL_STARS, "crystal_min": CRYSTAL_MIN_STARS, "di_stars": DI_STARS, "di_min": DI_MIN_STARS, "max": MAX_STARS}
+
+
+def _shop_amount(kind, stars):
+    """(количество | None, ошибка). Кристаллы в тысячных, Di целыми."""
+    if not isinstance(stars, int) or isinstance(stars, bool): return None, "Сумма: целое число звёзд"
+    if kind == "crystals":
+        if stars < CRYSTAL_MIN_STARS: return None, f"Минимум {CRYSTAL_MIN_STARS} ⭐"
+        if stars > MAX_STARS: return None, f"Максимум {MAX_STARS} ⭐ за раз"
+        return stars * 1000 // CRYSTAL_STARS, None
+    if kind == "di":
+        if stars < DI_MIN_STARS: return None, f"Минимум {DI_MIN_STARS} ⭐"
+        if stars > MAX_STARS: return None, f"Максимум {MAX_STARS} ⭐ за раз"
+        if stars % DI_STARS: return None, f"Сумма должна делиться на {DI_STARS} (1 Di = {DI_STARS} ⭐)"
+        return stars // DI_STARS, None
+    return None, "Неизвестный товар"
+
+
+def shop_quote(tg_id, kind, stars):
+    """Что получит человек за звёзды. Di только с привязанным и не заблокированным профилем."""
+    amount, err = _shop_amount(kind, stars)
+    if err: return {"error": "invalid", "message": err}
+    if kind == "di":
+        uid = _state(tg_id).get("user_id")
+        u = get_user_by_id(uid) if uid else None
+        if not u: return {"error": "not_linked"}
+        if u.get("banned"): return {"error": "banned", "message": "Аккаунт заблокирован"}
+    return {"quote": {"kind": kind, "stars": stars, "amount": amount}}
+
+
+def shop_sell(tg_id, kind, stars, charge):
+    """После оплаты. status: ok | dup | not_linked | invalid | error; refund = бот вернёт звёзды (только если ничего не выдано)."""
+    q = shop_quote(tg_id, kind, stars)
+    if q.get("error"): return {"status": q["error"] if q["error"] in ("not_linked",) else "invalid", "refund": True, "message": q.get("message")}
+    amount = q["quote"]["amount"]
+    st = supabase.rpc("tgbot_purchase_begin", {"p_tg": tg_id, "p_kind": kind, "p_amount": amount, "p_stars": stars, "p_charge": charge}).execute().data
+    if st == "dup": return {"status": "dup", "refund": False, "amount": amount}
+    if kind == "crystals":
+        left = supabase.rpc("tgbot_purchase_crystals", {"p_charge": charge}).execute().data
+        if not isinstance(left, int) or left < 0: return {"status": "dup", "refund": False, "amount": amount}
+        return {"status": "ok", "refund": False, "amount": amount, "crystals": left}
+    uid = _state(tg_id).get("user_id")
+    supabase.rpc("add_balance_atomic", {"p_user_id": uid, "p_amount": amount}).execute()
+    supabase.rpc("tgbot_purchase_done", {"p_charge": charge}).execute()
+    try: supabase.table("transactions").insert({"user_id": uid, "amount": amount, "type": "deposit", "description": f"Покупка в боте @DiogramRobot за {stars} ⭐"}).execute()
+    except Exception as e: print(f"[tgbot shop] журнал {e!r}")
+    return {"status": "ok", "refund": False, "amount": amount}
