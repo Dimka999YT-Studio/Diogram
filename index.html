@@ -2824,7 +2824,23 @@ async function loadAdminOrgs() {
 }
 // ===== Виртуальные номера +999 =====
 const VN_TIER_COLOR = { common: "#9aa7b5", rare: "#4da3ff", epic: "#b16bff", legend: "#ffc83d" };
-document.getElementById("reg-by-number").onclick = () => alert("Регистрация по номеру пока недоступна: операторы берут большую плату за доставку СМС.\n\nЗарегистрируйся по почте, а потом получи коллекционный номер +999 в профиле. По нему можно входить в Diogram.\n\nКоллекционные номера продаются в Telegram-боте @DiogramRobot.");
+document.getElementById("reg-by-number").onclick = () => {
+  const b = goldModal("📞 Регистрация по номеру");
+  b.appendChild(goldEl("div", "Номер +999 можно купить в Telegram-боте @DiogramRobot (раздел «Донат-магазин»). Там же в «Купленных активах» нажми «Принять код» и введи его здесь. СМС не используются.", "font-size:13px;color:#9fb0c0;"));
+  const num = goldInput("Номер +999 XXXX XXXX", "text", 20), code = goldInput("Код из бота (N12345)", "text", 12), pw = goldInput("Придумай пароль", "password", 72);
+  [num, code, pw].forEach(x => b.appendChild(x));
+  const m = goldMsg(); b.appendChild(m);
+  const go = goldEl("button", "Создать аккаунт"); go.className = "btn"; go.style.marginTop = "8px";
+  go.onclick = async () => {
+    go.disabled = true; m.setErr("");
+    try {
+      const data = await api("/api/register_number", { method: "POST", body: JSON.stringify({ number: num.value, code: code.value, password: pw.value }) });
+      token = data.token; localStorage.setItem("diogram_token", token); currentUser = data.user; closeModal("modal-gold"); afterLogin();
+    } catch (e) { m.setErr(e.message); }
+    go.disabled = false;
+  };
+  b.appendChild(go);
+};
 document.getElementById("open-vnum").onclick = () => openVnumber();
 async function openVnumber() {
   const b = goldModal("📞 Мой номер"); b.appendChild(goldEl("div", "Загрузка…", "color:#7e8b99;"));

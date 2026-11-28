@@ -1724,9 +1724,8 @@ def api_tgbot_vnumber_info():
     if err: return err
     def go():
         row = tgbot._state(tg) or {}
-        uid = row.get("user_id")
-        return {"linked": bool(uid), "is_owner": _bot_owner(tg), "numbers": vnumbers.mine(uid) if uid else [], "max": vnumbers.MAX_PER_USER,
-                "stars_random": vnumbers.STARS_RANDOM, "stars": vnumbers.STARS, "stock": vnumbers.stock_counts()}
+        return {"linked": bool(row.get("user_id")), "is_owner": _bot_owner(tg), "max": vnumbers.MAX_PER_USER, "stock": vnumbers.stock_counts(),
+                "items": vnumbers.stock_list(30), "owned": vnumbers.owned_by_tg(tg)}
     return _bot_safe(go)
 
 @app.route("/api/tgbot/vnumber/quote", methods=["POST"])
@@ -1734,10 +1733,7 @@ def api_tgbot_vnumber_quote():
     tg, d, err = _bot_call()
     if err: return err
     def go():
-        row = tgbot._state(tg) or {}
-        uid = row.get("user_id")
-        if not uid: return {"error": "not_linked"}
-        if len(vnumbers.mine(uid)) >= vnumbers.MAX_PER_USER: return {"error": "limit", "max": vnumbers.MAX_PER_USER}
+        if len([o for o in vnumbers.owned_by_tg(tg)]) >= vnumbers.MAX_PER_USER: return {"error": "limit", "max": vnumbers.MAX_PER_USER}
         raw = d.get("number")
         q, e = vnumbers.quote(raw if isinstance(raw, str) and raw.strip() else None)
         return {"error": "unavailable", "message": e} if e else {"quote": q}
@@ -1745,20 +1741,61 @@ def api_tgbot_vnumber_quote():
 
 @app.route("/api/tgbot/vnumber/sell", methods=["POST"])
 def api_tgbot_vnumber_sell():
-    """Вызывается ботом после успешной оплаты. Не ok = бот должен вернуть звёзды (refund)."""
+    """Вызывается ботом после успешной оплаты. refund = бот должен вернуть звёзды. Привязка профиля не нужна: номер принадлежит Telegram."""
     tg, d, err = _bot_call()
     if err: return err
     charge = str_field(d, "charge_id")
     stars = to_int(d.get("stars"))
     if not charge or len(charge) > 200 or not stars or stars < 1: return jsonify({"error": "Неверные данные платежа"}), 400
     def go():
-        row = tgbot._state(tg) or {}
-        uid = row.get("user_id")
-        if not uid: return {"status": "not_linked", "refund": True}
         raw = d.get("number")
-        st, number = vnumbers.sell(uid, tg, raw if isinstance(raw, str) and raw.strip() else None, stars, charge)
+        st, number = vnumbers.sell(tg, raw if isinstance(raw, str) and raw.strip() else None, stars, charge)
         return {"status": st, "text": vnumbers.fmt(number) if number else None, "refund": st in ("limit", "empty")}
     return _bot_safe(go)
+
+@app.route("/api/tgbot/vnumber/code", methods=["POST"])
+def api_tgbot_vnumber_code():
+    """«Принять код»: код регистрации по купленному номеру, показывается в боте, вводится на сайте."""
+    tg, d, err = _bot_call()
+    if err: return err
+    if not check_rate_limit(f"vncode_{tg}", 6, 600): return jsonify({"error": "Слишком часто. Подожди пару минут."}), 429
+    def go():
+        code, e = vnumbers.make_code(tg, d.get("number"))
+        return {"error": "denied", "message": e} if e else {"code": code, "minutes": vnumbers.CODE_MINUTES}
+    return _bot_safe(go)
+
+@app.route("/api/register_number", methods=["POST"])
+def api_register_number():
+    """Регистрация по купленному номеру: код из бота + пароль. Почты у такого аккаунта нет (служебный адрес), вход по номеру."""
+    ip = request.remote_addr or "unknown"
+    if not check_rate_limit(f"reg_{ip}", 10, 3600): return jsonify({"error": "Слишком много попыток. Подожди час."}), 429
+    if not check_rate_limit(f"regburst_{ip}", 3, 3600): captcha.flag("register", ip)
+    gate = captcha_gate("register", ip)
+    if gate: return gate
+    data = json_body()
+    n = vnumbers.normalize(str_field(data, "number"))
+    code = str_field(data, "code")
+    password = str_field(data, "password", strip=False)
+    if not n or not code or not password: return jsonify({"error": "Заполни номер, код и пароль"}), 400
+    ok, msg = validate_password(password)
+    if not ok: return jsonify({"error": msg}), 400
+    if not check_rate_limit(f"regnum_{n}", 20, 3600): return jsonify({"error": "Слишком много попыток"}), 429
+    try:
+        h = vnumbers.holder(n)
+        if not h or h["source"] != "buy" or h["user_id"]: return jsonify({"error": "Неверный номер или код"}), 400
+        res = vnumbers.use_code(n, code)
+        if res != "ok":
+            msgs = {"expired": "Код истёк. Получи новый в боте", "locked": "Слишком много неверных попыток. Получи новый код в боте"}
+            return jsonify({"error": msgs.get(res, "Неверный номер или код")}), 400
+        try: user = create_user(email=vnumbers.signup_email(n), password=password)
+        except UserExists: return jsonify({"error": "На этот номер аккаунт уже создан"}), 400
+        if not user: return jsonify({"error": "Ошибка создания аккаунта. Получи новый код в боте"}), 500
+        if not vnumbers.bind(n, user["id"]): print(f"[register_number] не удалось привязать {n} к {user['id']}")
+    except Exception as e:
+        print(f"[register_number] {e!r}"); return jsonify({"error": "Сервис номеров недоступен"}), 503
+    subs_count = subscribe_new_user_to_secret_channels(user["id"])
+    token = start_session(user["id"])
+    return jsonify({"ok": True, "token": token, "user": {**user_to_dict(user), "vnumber": vnumbers.main_text(user["id"])}, "auto_subscribed_channels": subs_count})
 
 @app.route("/api/tgbot/vnumber/admin", methods=["POST"])
 def api_tgbot_vnumber_admin():
@@ -1769,7 +1806,7 @@ def api_tgbot_vnumber_admin():
     def go():
         if action == "add":
             text = d.get("text")
-            raws = [x for x in re.split(r"[\s,;]+", text) if x] if isinstance(text, str) else []
+            raws = [x.strip() for x in re.split(r"[\n,;]+", text) if x.strip()] if isinstance(text, str) else []
             added, skipped = vnumbers.stock_add(raws)
             return {"added": added, "skipped": [{"number": a, "why": w} for a, w in skipped[:30]], "stock": vnumbers.stock_counts()}
         if action == "remove":
