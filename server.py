@@ -1757,6 +1757,13 @@ def api_tgbot_admin_pool():
         return {"added": added, "skipped": [{"code": c, "why": w} for c, w in skipped[:20]], "free": tgbot.admin_overview()["free"]}
     return _bot_admin(go)
 
+@app.route("/api/tgbot/touch", methods=["POST"])
+def api_tgbot_touch():
+    tg, d, err = _bot_call()
+    if err: return err
+    if not check_rate_limit(f"bottouch_{tg}", 30, 60): return jsonify({"ok": True})
+    return _bot_safe(lambda: tgbot.touch(tg))
+
 @app.route("/tgapp/ads")
 def tgapp_ads():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tgapp", "ads.html")
