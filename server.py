@@ -1,3 +1,4 @@
+import json
 import os
 import hmac
 import secrets
@@ -575,7 +576,7 @@ def security_headers(resp):
     h.setdefault("X-Frame-Options", "DENY")
     h.setdefault("Referrer-Policy", "no-referrer")
     h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    if request.path == "/tgapp/ads":
+    if request.path.startswith("/tgapp/"):
         # мини-приложение Telegram: внешние скрипты Telegram и Adsgram, открывается во фрейме Telegram Web. JWT Diogram на этой странице нет.
         h.pop("X-Frame-Options", None)
         h["Content-Security-Policy"] = "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
@@ -1761,6 +1762,13 @@ def tgapp_ads():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tgapp", "ads.html")
     with open(path, "rb") as f: body = f.read()
     return Response(body, mimetype="text/html", headers={"Cache-Control": "no-store"})
+
+@app.route("/tgapp/miner")
+def tgapp_miner():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tgapp", "miner.html")
+    with open(path, "r", encoding="utf-8") as f: html = f.read()
+    html = html.replace("__ADSGRAM_BLOCK_ID__", json.dumps(tg_ads.ADSGRAM_BLOCK_ID or None))
+    return Response(html.encode("utf-8"), mimetype="text/html", headers={"Cache-Control": "no-store"})
 
 def _tgads_user():
     """Telegram ID из подписанного initData (заголовок X-Tg-Init) или (None, ответ с ошибкой)."""
