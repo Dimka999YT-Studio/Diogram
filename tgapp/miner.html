@@ -224,7 +224,7 @@
     <div class="contract-text">
       <div class="clause"><strong>ДОГОВОР АРЕНДЫ МАЙНЕРА</strong></div>
       <div class="clause">Пункт 1. Арендатор получает майнер начального уровня.</div>
-      <div class="clause">Пункт 2. По завершении игрового срока аренды игровой персонаж должен выплатить сумму, равную накопленному игровому доходу, умноженному на 2 (но не менее 40 игровых TON).</div>
+      <div class="clause">Пункт 2. Как только игровой персонаж накопит 40 игровых TON, эти 40 TON списываются в оплату договора (один раз).</div>
       <div class="clause">Пункт 3. TON и Bitcoin в Miner Deal — только игровые очки. Они не являются настоящей криптовалютой.</div>
       <div class="clause">Пункт 4. Договор действует только внутри игры. Он не создаёт реальных долгов, денежных обязательств или обязанности переводить настоящие деньги либо криптовалюту.</div>
     </div>
@@ -292,13 +292,14 @@
   const BASE_POWER_PER_MIN = 0.00000000000001;
   const DEV_MINER_PER_DAY = 0.5;
   const RENT_STEP = 0.1;
+  const CONTRACT_PAY = 40;   // списывается один раз, когда накоплено столько игровых TON
 
   const defaultState = {
     ton: 0, btc: 0, 
     hasMiner: false, contractSigned: false, devMiner: false, heartMiner: false, heartMinerEnds: 0,
     rentActive: false, rentPower: 0, rentEnds: 0,
     claimedAdsBtc: false, claimedAdsTon: false, claimedDevTon: false,
-    completedScam: false, completedFake: false,
+    completedScam: false, completedFake: false, contractPaid: false,
     lastSave: Date.now()
   };
 
@@ -550,6 +551,7 @@
     }
 
     state.contractSigned = true;
+    state.contractPaid = false;
     state.hasMiner = true;
     saveState();
     toast('Игровой договор подтверждён. Базовый майнер активирован.');
@@ -700,6 +702,10 @@
       }
     }
     
+    if (state.hasMiner && state.contractSigned && !state.contractPaid && state.ton >= CONTRACT_PAY) {
+      state.ton -= CONTRACT_PAY; state.contractPaid = true; saveState();
+      toast('Договор: списано 40 игровых TON.');
+    }
     updateUI();
     if (Math.floor(now / 1000) % 10 === 0) saveState();
   }, 1000);
