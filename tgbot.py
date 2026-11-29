@@ -375,3 +375,9 @@ def admin_stats():
     stock = vnumbers.stock_counts()
     return {"users": users.count or len(rows), "linked": sum(1 for r in rows if r.get("user_id")), "crystals": sum(int(r.get("crystals") or 0) for r in rows),
             "pool_free": sum(1 for p in pool if not p["given_to_tg"]), "pool_given": sum(1 for p in pool if p["given_to_tg"]), "stock": stock}
+
+
+def touch(tg_id):
+    """Записать Telegram-аккаунт при первом /start (для статистики). Ничего, кроме Telegram ID, не хранится."""
+    supabase.table("tgbot_users").upsert({"tg_id": tg_id}, on_conflict="tg_id", ignore_duplicates=True).execute()
+    return {"ok": True}
