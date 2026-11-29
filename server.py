@@ -69,6 +69,7 @@ import game_chatlog
 import rainbow
 import daily
 import tgbot
+import tg_ads
 import gaming
 import gold
 import vnumbers
@@ -574,7 +575,11 @@ def security_headers(resp):
     h.setdefault("X-Frame-Options", "DENY")
     h.setdefault("Referrer-Policy", "no-referrer")
     h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    if resp.mimetype == "text/html": h["Content-Security-Policy"] = CSP_HEADER
+    if request.path == "/tgapp/ads":
+        # мини-приложение Telegram: внешние скрипты Telegram и Adsgram, открывается во фрейме Telegram Web. JWT Diogram на этой странице нет.
+        h.pop("X-Frame-Options", None)
+        h["Content-Security-Policy"] = "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
+    elif resp.mimetype == "text/html": h["Content-Security-Policy"] = CSP_HEADER
     if request.is_secure: h.setdefault("Strict-Transport-Security", "max-age=15552000")
     return resp
 
@@ -1750,6 +1755,36 @@ def api_tgbot_admin_pool():
         added, skipped = tgbot.admin_pool_add(d.get("codes"))
         return {"added": added, "skipped": [{"code": c, "why": w} for c, w in skipped[:20]], "free": tgbot.admin_overview()["free"]}
     return _bot_admin(go)
+
+@app.route("/tgapp/ads")
+def tgapp_ads():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tgapp", "ads.html")
+    with open(path, "rb") as f: body = f.read()
+    return Response(body, mimetype="text/html", headers={"Cache-Control": "no-store"})
+
+def _tgads_user():
+    """Telegram ID из подписанного initData (заголовок X-Tg-Init) или (None, ответ с ошибкой)."""
+    if not tg_ads.TG_BOT_TOKEN: return None, (jsonify({"error": "Приложение не настроено"}), 503)
+    tg = tg_ads.verify_init_data(request.headers.get("X-Tg-Init", ""))
+    if not tg: return None, (jsonify({"error": "Открой приложение из бота в Telegram"}), 401)
+    if not check_rate_limit(f"tgads_{tg}", 40, 60): return None, (jsonify({"error": "Слишком часто"}), 429)
+    return tg, None
+
+@app.route("/api/tgads/state", methods=["POST"])
+def api_tgads_state():
+    tg, err = _tgads_user()
+    if err: return err
+    try: return jsonify(tg_ads.state(tg))
+    except Exception as e:
+        print(f"[tgads state] {e!r}"); return jsonify({"error": "Сервис недоступен"}), 503
+
+@app.route("/api/tgads/claim", methods=["POST"])
+def api_tgads_claim():
+    tg, err = _tgads_user()
+    if err: return err
+    try: return jsonify(tg_ads.claim(tg))
+    except Exception as e:
+        print(f"[tgads claim] {e!r}"); return jsonify({"error": "Сервис недоступен"}), 503
 
 @app.route("/api/tgbot/shop/quote", methods=["POST"])
 def api_tgbot_shop_quote():
