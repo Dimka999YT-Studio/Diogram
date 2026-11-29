@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Кристаллы за рекламу</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://sad.adsgram.ai/js/sad.min.js"></script>
+<style>
+:root{--bg-color:#121214;--card-bg:#1e1e24;--text-color:#fff;--success-color:#30d158;--error-color:#ff453a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg-color);color:var(--text-color);display:flex;justify-content:center;align-items:center;min-height:100vh;user-select:none;overflow-x:hidden}
+.bg-glow{position:fixed;border-radius:50%;filter:blur(80px);z-index:-1;opacity:.4}
+.glow-1{width:200px;height:200px;background:#007aff;top:-50px;right:-50px}
+.glow-2{width:250px;height:250px;background:#00e5ff;bottom:-50px;left:-50px}
+.container{width:100%;max-width:400px;padding:20px;text-align:center;animation:fadeIn .6s ease-out;z-index:1}
+h1{font-size:26px;margin:0 0 8px;font-weight:700;background:linear-gradient(90deg,#fff,#00e5ff);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+p.subtitle{color:#8e8e93;font-size:14px;margin:0 0 25px;line-height:1.4}
+.balance-card{background:linear-gradient(145deg,#2a2a32,#1e1e24);border-radius:24px;padding:25px;margin-bottom:20px;display:flex;flex-direction:column;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 1px 1px rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.05)}
+.balance-title{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:#8e8e93;margin-bottom:5px}
+.balance-display{display:flex;align-items:center;gap:10px}
+.balance-amount{font-size:42px;font-weight:800;color:#fff;text-shadow:0 0 20px rgba(0,229,255,.4)}
+.crystal-icon{font-size:38px;animation:float 3s ease-in-out infinite}
+.progress-container{width:100%;margin-bottom:25px}
+.progress-text{display:flex;justify-content:space-between;font-size:12px;color:#8e8e93;margin-bottom:8px;padding:0 5px}
+.progress-bar-bg{width:100%;height:8px;background:#2c2c2e;border-radius:10px;overflow:hidden}
+.progress-bar-fill{height:100%;width:0%;background:linear-gradient(90deg,#007aff,#00e5ff);border-radius:10px;transition:width .4s cubic-bezier(.175,.885,.32,1.275)}
+.btn{border:none;border-radius:16px;padding:18px 24px;font-size:17px;font-weight:600;width:100%;cursor:pointer;transition:transform .1s,box-shadow .2s,opacity .2s;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:15px}
+.btn:active{transform:scale(.97)}
+.btn-ad{background:linear-gradient(90deg,#007aff,#00c6ff);color:#fff;box-shadow:0 6px 20px rgba(0,122,255,.4)}
+.btn-ad:disabled{background:#2c2c2e;color:#8e8e93;box-shadow:none;cursor:not-allowed;transform:none}
+.btn-bot{background:rgba(36,129,204,.15);color:#2481cc;border:1px solid rgba(36,129,204,.3);padding:15px 24px;font-size:15px}
+.spinner{display:none;width:20px;height:20px;border:3px solid rgba(255,255,255,.3);border-radius:50%;border-top-color:#fff;animation:spin 1s ease-in-out infinite}
+.toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--success-color);color:#fff;padding:14px 24px;border-radius:30px;font-weight:600;font-size:15px;box-shadow:0 10px 30px rgba(48,209,88,.3);opacity:0;transition:transform .3s cubic-bezier(.175,.885,.32,1.275),opacity .3s;z-index:1000;display:flex;align-items:center;gap:8px;max-width:92vw}
+.toast.error{background:var(--error-color);box-shadow:0 10px 30px rgba(255,69,58,.3)}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+<div class="bg-glow glow-1"></div><div class="bg-glow glow-2"></div>
+<div class="container">
+  <h1>Копи Кристаллы</h1>
+  <p class="subtitle">Смотри рекламу и собирай кристаллы. Они сразу попадают на твой баланс в боте.</p>
+  <div class="balance-card">
+    <div class="balance-title">Твой баланс</div>
+    <div class="balance-display"><span class="balance-amount" id="balance">0.000</span><span class="crystal-icon">💎</span></div>
+  </div>
+  <div class="progress-container">
+    <div class="progress-text"><span>Сегодня просмотров</span><span id="stepText">0 из 0</span></div>
+    <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressBar"></div></div>
+  </div>
+  <button class="btn btn-ad" id="rewardBtn" disabled><span id="btnText">Загрузка...</span><div class="spinner" id="spinner"></div></button>
+  <button class="btn btn-bot" id="closeBtn">⬅ Вернуться в бота</button>
+</div>
+<div class="toast" id="toast"><span id="toastIcon">✅</span><span id="toastText"></span></div>
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const INIT = tg ? tg.initData : "";
+const $ = id => document.getElementById(id);
+let S = null, AdController = null, busy = false, cooldownUntil = 0, timer = null;
+
+function fmt(milli) { return (milli / 1000).toFixed(3); }
+function showToast(message, isError, icon) {
+  $("toastText").textContent = message; $("toastIcon").textContent = icon || (isError ? "❌" : "✅");
+  $("toast").classList.toggle("error", !!isError); $("toast").classList.add("show");
+  try { tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(isError ? "error" : "success"); } catch (e) {}
+  setTimeout(() => $("toast").classList.remove("show"), 3000);
+}
+async function post(path) {
+  const r = await fetch(path, { method: "POST", headers: { "X-Tg-Init": INIT, "Content-Type": "application/json" }, body: "{}" });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(d.error || "Ошибка " + r.status);
+  return d;
+}
+function nextReward() { return S.rewards[Math.min(S.shown, S.rewards.length - 1)]; }
+function render() {
+  $("balance").textContent = fmt(S.crystals);
+  $("stepText").textContent = S.shown + " из " + S.cap;
+  $("progressBar").style.width = Math.min(100, S.shown / S.cap * 100) + "%";
+  const btn = $("rewardBtn"), left = Math.ceil((cooldownUntil - Date.now()) / 1000);
+  if (S.shown >= S.cap) { btn.disabled = true; $("btnText").textContent = "На сегодня всё, приходи завтра"; }
+  else if (left > 0) { btn.disabled = true; $("btnText").textContent = "Следующая реклама через " + left + " с"; }
+  else if (busy) { btn.disabled = true; $("btnText").textContent = "Загрузка..."; }
+  else { btn.disabled = false; $("btnText").textContent = "Смотреть рекламу (+" + fmt(nextReward()) + ")"; }
+}
+function startCooldown(sec) {
+  cooldownUntil = Date.now() + sec * 1000; clearInterval(timer);
+  timer = setInterval(() => { render(); if (Date.now() >= cooldownUntil) clearInterval(timer); }, 500);
+}
+async function showAd() {
+  if (busy || !AdController) return;
+  busy = true; $("spinner").style.display = "block"; render();
+  try {
+    await AdController.show();          // отклоняется, если реклама не досмотрена
+    const r = await post("/api/tgads/claim");
+    S.crystals = r.crystals; S.shown = r.shown;
+    if (r.status === "ok") { showToast("Награда +" + fmt(r.reward) + " 💎", false, "💎"); startCooldown(S.gap); }
+    else if (r.status === "wait") { startCooldown(r.wait || S.gap); showToast("Подожди немного перед следующей рекламой", true, "⏳"); }
+    else if (r.status === "cap") showToast("Дневной лимит достигнут", true, "🏁");
+    else showToast("Не удалось начислить награду", true);
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : "Реклама не досмотрена", true);
+  }
+  busy = false; $("spinner").style.display = "none"; render();
+}
+$("rewardBtn").onclick = showAd;
+$("closeBtn").onclick = () => { if (tg) tg.close(); else history.back(); };
+(async function init() {
+  if (!INIT) { $("btnText").textContent = "Открой приложение из бота в Telegram"; return; }
+  try {
+    S = await post("/api/tgads/state");
+    if (!S.block_id) { $("btnText").textContent = "Реклама пока не настроена"; render2(); return; }
+    AdController = window.Adsgram ? window.Adsgram.init({ blockId: S.block_id }) : null;
+    if (!AdController) { $("btnText").textContent = "Не загрузился рекламный сервис"; render2(); return; }
+    render();
+  } catch (e) { $("btnText").textContent = e.message || "Ошибка загрузки"; }
+  function render2() { $("balance").textContent = fmt(S.crystals); $("stepText").textContent = S.shown + " из " + S.cap; }
+})();
+</script>
+</body>
+</html>
