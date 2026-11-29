@@ -1793,6 +1793,14 @@ def api_tgads_state():
     except Exception as e:
         print(f"[tgads state] {e!r}"); return jsonify({"error": "Сервис недоступен"}), 503
 
+@app.route("/api/tgads/reward", methods=["GET"])
+def api_tgads_reward():
+    """Reward URL для Adsgram (GET ?userid=<Telegram ID>): подтверждение показа. Подписи у Adsgram нет, поэтому ничего не начисляем (любой мог бы вызвать адрес), только отвечаем 200 и пишем в лог."""
+    uid = (request.args.get("userid") or "")[:20]
+    if not check_rate_limit(f"tgadsrw_{request.remote_addr}", 120, 60): return jsonify({"ok": True})
+    if uid.isdigit(): print(f"[adsgram reward] tg={uid}")
+    return jsonify({"ok": True})
+
 @app.route("/api/tgads/claim", methods=["POST"])
 def api_tgads_claim():
     tg, err = _tgads_user()
