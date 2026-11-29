@@ -7,16 +7,16 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background: #0a0e17; color: #e6e6e6; min-height: 100vh;
     display: flex; justify-content: center; align-items: center;
   }
   #app {
-    width: 100%; max-width: 420px; min-height: 100vh; background: #111827;
-    overflow: hidden; position: relative;
-    display: flex; flex-direction: column;
+    width: 100%; max-width: 420px; min-height: 660px; background: #111827;
+    border-radius: 20px; overflow: hidden; position: relative;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5); display: flex; flex-direction: column;
   }
   .screen { display: none; flex-direction: column; flex: 1; padding: 20px 16px; overflow-y: auto; }
   .screen.active { display: flex; }
@@ -35,76 +35,143 @@
   .btn {
     width: 100%; padding: 13px; border: none; border-radius: 12px;
     font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 9px;
-    transition: opacity 0.15s, transform 0.1s;
+    transition: opacity 0.15s;
   }
-  .btn:active { transform: scale(0.97); opacity: 0.8; }
-  .btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+  .btn:active { opacity: 0.8; }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
   .btn-primary { background: #3b82f6; color: #fff; }
   .btn-secondary { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
   .btn-success { background: #22c55e; color: #fff; }
   .btn-danger { background: #ef4444; color: #fff; }
   .btn-orange { background: #f7931a; color: #fff; }
 
-  /* Экран биржи */
+  /* ===== БИРЖА ===== */
   #screen-exchange { padding: 0; position: relative; }
   .dvito-topbar {
     background: linear-gradient(135deg, #1e3a8a, #3b82f6);
-    padding: 14px 16px;
-    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; display: flex; align-items: center; justify-content: space-between;
   }
   .dvito-topbar h1 { font-size: 18px; color: #fff; }
   .dvito-topbar .back-link {
     color: #dbeafe; font-size: 13px; cursor: pointer; background: none;
     border: none; font-weight: 600;
   }
-  .dvito-stage { flex: 1; display: flex; flex-direction: column; padding: 16px; overflow: hidden; }
-  .offer-counter-top { text-align: center; font-size: 12px; color: #8b95a5; margin-bottom: 10px; letter-spacing: 0.5px; }
+  .dvito-stage {
+    flex: 1; display: flex; flex-direction: column;
+    padding: 16px; overflow: hidden;
+  }
+  .offer-counter-top {
+    text-align: center; font-size: 12px; color: #8b95a5;
+    margin-bottom: 10px; letter-spacing: 0.5px;
+  }
   .offer-main { flex: 1; display: flex; align-items: center; gap: 8px; }
   .arrow-btn {
-    width: 40px; height: 40px; border-radius: 50%; background: #1e293b; border: 1px solid #334155;
-    color: #cbd5e1; font-size: 20px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; border-radius: 50%;
+    background: #1e293b; border: 1px solid #334155;
+    color: #cbd5e1; font-size: 20px; cursor: pointer;
+    flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s;
   }
   .arrow-btn:active { background: #334155; }
   .arrow-btn:disabled { opacity: 0.25; cursor: not-allowed; }
   .offer-card-v2 {
-    flex: 1; background: linear-gradient(180deg, #1a2230, #141b28); border: 1px solid #2a3545; border-radius: 18px;
-    padding: 20px 16px; display: flex; flex-direction: column; animation: slideIn 0.25s ease;
+    flex: 1; background: linear-gradient(180deg, #1a2230, #141b28);
+    border: 1px solid #2a3545; border-radius: 18px;
+    padding: 20px 16px; display: flex; flex-direction: column;
+    animation: slideIn 0.25s ease;
   }
-  @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(20px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
   .offer-avatar-big {
-    width: 72px; height: 72px; border-radius: 50%; background: #2a3545;
-    display: flex; align-items: center; justify-content: center; font-size: 36px; margin: 0 auto 10px;
+    width: 72px; height: 72px; border-radius: 50%;
+    background: #2a3545; display: flex; align-items: center;
+    justify-content: center; font-size: 36px; margin: 0 auto 10px;
   }
-  .offer-avatar-big.verified { border: 3px solid #3b82f6; box-shadow: 0 0 20px rgba(59,130,246,0.4); }
-  .offer-name-v2 { text-align: center; font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+  .offer-avatar-big.verified {
+    border: 3px solid #3b82f6; box-shadow: 0 0 20px rgba(59,130,246,0.4);
+  }
+  .offer-name-v2 {
+    text-align: center; font-size: 16px; font-weight: 700;
+    color: #fff; margin-bottom: 4px;
+  }
   .offer-name-v2 .verified-badge { color: #3b82f6; font-size: 13px; }
-  .offer-tag { text-align: center; font-size: 11px; color: #f59e0b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; }
-  .offer-text-v2 { font-size: 13px; color: #cbd5e1; line-height: 1.5; text-align: center; margin-bottom: 16px; flex: 1; }
-  .offer-extra-v2 { background: #0f1622; border: 1px solid #2a3545; border-radius: 12px; padding: 12px; margin-bottom: 14px; text-align: center; }
+  .offer-tag {
+    text-align: center; font-size: 11px; color: #f59e0b;
+    text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px;
+  }
+  .offer-text-v2 {
+    font-size: 13px; color: #cbd5e1; line-height: 1.5;
+    text-align: center; margin-bottom: 16px; flex: 1;
+  }
+  .offer-extra-v2 {
+    background: #0f1622; border: 1px solid #2a3545; border-radius: 12px;
+    padding: 12px; margin-bottom: 14px; text-align: center;
+  }
   .offer-extra-v2 .name { font-size: 14px; color: #fff; margin-bottom: 3px; }
   .offer-extra-v2 .price { font-size: 18px; font-weight: 700; color: #facc15; }
   .offer-actions-v2 { display: flex; flex-direction: column; gap: 8px; }
   .offer-actions-v2 .btn { margin-bottom: 0; }
 
-  /* Остальные экраны */
-  .miner-card { background: #1a2230; border: 1px solid #2a3545; border-radius: 16px; padding: 18px; text-align: center; margin-bottom: 12px; }
+  /* ===== МАЙНЕРЫ ===== */
+  .miner-card {
+    background: #1a2230; border: 1px solid #2a3545; border-radius: 16px;
+    padding: 18px; text-align: center; margin-bottom: 12px;
+    animation: fadeIn 0.25s ease;
+  }
+  @keyframes fadeIn { from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:translateY(0)} }
   .miner-icon { font-size: 52px; margin-bottom: 8px; animation: pulse 2s infinite; }
   @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
   .miner-title { font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 4px; }
   .miner-power { font-size: 12px; color: #8b95a5; margin-bottom: 8px; }
   .miner-earned { font-size: 13px; color: #4ade80; font-weight: 600; }
-  .contract-text { background: #1a2230; border: 1px solid #2a3545; border-radius: 14px; padding: 16px; margin-bottom: 16px; font-size: 13px; line-height: 1.6; color: #cbd5e1; }
+  .empty-state { text-align: center; padding: 40px 20px; color: #8b95a5; }
+
+  /* ===== МАГАЗИН ===== */
+  .empty-shop {
+    text-align: center; padding: 50px 20px; color: #8b95a5;
+  }
+  .empty-shop .icon { font-size: 64px; margin-bottom: 16px; }
+  .empty-shop .title { font-size: 16px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px; }
+  .empty-shop .desc { font-size: 13px; line-height: 1.5; }
+
+  .contract-text {
+    background: #1a2230; border: 1px solid #2a3545; border-radius: 14px;
+    padding: 16px; margin-bottom: 16px; font-size: 13px; line-height: 1.6; color: #cbd5e1;
+  }
   .contract-text strong { color: #f87171; }
   .contract-text .clause { margin-bottom: 10px; }
-  .privacy-box { background: #1a2230; border: 1px solid #2a3545; border-radius: 14px; padding: 16px; font-size: 12px; line-height: 1.5; color: #8b95a5; }
+  .contract-notice {
+    background: #172b24; border: 1px solid #286447; border-radius: 12px;
+    padding: 12px; margin-bottom: 14px; color: #bbf7d0;
+    font-size: 12px; line-height: 1.5;
+  }
+  .contract-consent {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 12px; margin-bottom: 12px; border-radius: 12px;
+    background: #1a2230; border: 1px solid #334155;
+    color: #cbd5e1; font-size: 13px; line-height: 1.45;
+  }
+  .contract-consent input {
+    width: 18px; height: 18px; margin-top: 1px; flex-shrink: 0;
+    accent-color: #22c55e;
+  }
+
+  .privacy-box {
+    background: #1a2230; border: 1px solid #2a3545; border-radius: 14px;
+    padding: 16px; font-size: 12px; line-height: 1.5; color: #8b95a5;
+  }
   .privacy-box h3 { font-size: 14px; color: #fff; margin-bottom: 6px; margin-top: 12px; }
   .privacy-box h3:first-child { margin-top: 0; }
   .privacy-box p { margin-bottom: 8px; }
 
   .toast {
     position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
-    background: #1e293b; border: 1px solid #334155; color: #fff; padding: 12px 20px; border-radius: 12px; font-size: 13px;
-    opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; z-index: 100; max-width: 90%;
+    background: #1e293b; border: 1px solid #334155; color: #fff;
+    padding: 12px 20px; border-radius: 12px; font-size: 13px;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none;
+    white-space: nowrap; z-index: 100; max-width: 90%;
   }
   .toast.show { opacity: 1; }
 </style>
@@ -113,8 +180,8 @@
 <nav id="tgtabs" style="position:fixed;top:0;left:0;right:0;z-index:99;display:flex;gap:6px;padding:8px;background:rgba(10,14,23,.92);backdrop-filter:blur(8px)">
 <a href="/tgapp/ads" style="flex:1;text-align:center;padding:9px 4px;border-radius:10px;text-decoration:none;font:600 14px sans-serif;color:#fff;background:#2a2f3a">💎 Кристаллы</a>
 <a href="/tgapp/miner" style="flex:1;text-align:center;padding:9px 4px;border-radius:10px;text-decoration:none;font:600 14px sans-serif;color:#fff;background:#007aff">⛏ Miner Deal</a></nav>
-
 <div id="app" style="margin-top:60px">
+
   <!-- Экран 1: Главный -->
   <div class="screen active" id="screen-home">
     <div class="header">
@@ -142,8 +209,8 @@
       <button class="back-link" onclick="show('home')">← На главную</button>
     </div>
     <div class="dvito-stage">
-      <div class="offer-counter-top" id="offerCounter">Предложение 1 из 5</div>
-      <div class="offer-main">
+      <div class="offer-counter-top" id="offerCounter">Загрузка...</div>
+      <div class="offer-main" id="offerMain">
         <button class="arrow-btn" id="prevOfferBtn" onclick="prevOffer()">‹</button>
         <div class="offer-card-v2" id="offerContainer"></div>
         <button class="arrow-btn" id="nextOfferBtn" onclick="nextOffer()">›</button>
@@ -151,22 +218,28 @@
     </div>
   </div>
 
-  <!-- Экран 3: Договор -->
+  <!-- Экран 3: Чтение договора -->
   <div class="screen" id="screen-contract-read">
     <div class="header"><h1>Договор</h1><p>Прочитай внимательно</p></div>
     <div class="contract-text">
       <div class="clause"><strong>ДОГОВОР АРЕНДЫ МАЙНЕРА</strong></div>
       <div class="clause">Пункт 1. Арендатор получает майнер начального уровня.</div>
-      <div class="clause">Пункт 2. По завершении срока аренды Арендатор обязуется выплатить сумму, равную накопленному доходу, умноженному на 2 (но не менее 40 TON).</div>
-      <div class="clause">Пункт 3. Игровая валюта не является реальной криптовалютой.</div>
+      <div class="clause">Пункт 2. По завершении игрового срока аренды игровой персонаж должен выплатить сумму, равную накопленному игровому доходу, умноженному на 2 (но не менее 40 игровых TON).</div>
+      <div class="clause">Пункт 3. TON и Bitcoin в Miner Deal — только игровые очки. Они не являются настоящей криптовалютой.</div>
+      <div class="clause">Пункт 4. Договор действует только внутри игры. Он не создаёт реальных долгов, денежных обязательств или обязанности переводить настоящие деньги либо криптовалюту.</div>
     </div>
-    <button class="btn btn-success" onclick="signContract()">Подписать</button>
+    <div class="contract-notice">Важно: это игровая механика. Никакие реальные TON, BTC или деньги переводить не нужно и нельзя.</div>
+    <label class="contract-consent" for="contractConsent">
+      <input type="checkbox" id="contractConsent" onchange="updateContractButton()">
+      <span>Я прочитал(а) условия и согласен(на) с ними в рамках игры Miner Deal.</span>
+    </label>
+    <button class="btn btn-success" id="signContractBtn" onclick="signContract()" disabled>Подписать договор</button>
     <button class="btn btn-secondary" onclick="show('exchange')">Назад</button>
   </div>
 
   <!-- Экран 4: Майнеры -->
   <div class="screen" id="screen-miner">
-    <div class="header"><h1>Мои майнеры</h1><p id="minerStatus">Майнер не активирован</p></div>
+    <div class="header"><h1>Мои майнеры</h1><p id="minerStatus">Активы</p></div>
     <div class="balance-box">
       <div class="balance-label">Накоплено TON</div>
       <div class="balance-value" id="minerBalance">0.00000000000000 TON</div>
@@ -175,34 +248,25 @@
       <div class="balance-label">Накоплено Bitcoin</div>
       <div class="balance-value btc" id="minerBalanceBtc">0.00000000 BTC</div>
     </div>
-    <div class="miner-card">
-      <div class="miner-icon" id="minerIcon">⛏️</div>
-      <div class="miner-title">Базовый майнер</div>
-      <div class="miner-power" id="minerPower">Мощность: 0 TON/мин</div>
-      <div class="miner-earned" id="minerEarned">Не активен</div>
-    </div>
-    <div class="miner-card">
-      <div class="miner-icon">🎁</div>
-      <div class="miner-title">Майнер от @D</div>
-      <div class="miner-power">Мощность: 0.50000000000000 TON/день</div>
-      <div class="miner-earned" id="devMinerStatus">Не получен</div>
-    </div>
-    <button class="btn btn-primary" id="rentBtn" onclick="rentMiner()">Арендовать майнер (за рекламу)</button>
+
+    <div id="myMinersList"></div>
     <button class="btn btn-secondary" onclick="show('home')">Назад</button>
   </div>
 
-  <!-- Экран 5: Магазин -->
+  <!-- Экран 5: Магазин (ПУСТОЙ) -->
   <div class="screen" id="screen-shop">
     <div class="header"><h1>Магазин Diogram</h1><p>Скоро открытие</p></div>
     <div class="balance-box">
       <div class="balance-label">Bitcoin баланс</div>
       <div class="balance-value btc" id="shopBalanceBtc">0.00000000 BTC</div>
     </div>
-    <div style="text-align:center; padding:40px 20px; color:#8b95a5;">
-      <div style="font-size:56px; margin-bottom:16px;">🛒</div>
-      <div style="font-size:15px; font-weight:600; color:#cbd5e1; margin-bottom:8px;">Магазин пока пуст</div>
-      <div style="font-size:13px; line-height:1.5;">Товары появятся позже.<br>Следи за обновлениями!</div>
+
+    <div class="empty-shop">
+      <div class="icon">🛒</div>
+      <div class="title">Магазин пока пуст</div>
+      <div class="desc">Товары скоро завезут.<br>Следи за обновлениями!</div>
     </div>
+
     <button class="btn btn-secondary" onclick="show('home')" style="margin-top:auto">Назад</button>
   </div>
 
@@ -224,35 +288,35 @@
 </div>
 
 <script>
-  Telegram.WebApp.ready();
-  Telegram.WebApp.expand();
-
-  // ID рекламного блока Adsgram подставляет сервер (переменная ADSGRAM_BLOCK_ID)
-  const AD_BLOCK = __ADSGRAM_BLOCK_ID__;
-  const AdController = (AD_BLOCK && window.Adsgram) ? window.Adsgram.init({ blockId: AD_BLOCK }) : null;
-  function showAd() {
-    if (!AdController) { toast('Реклама пока не настроена.'); return Promise.reject(new Error('no-ad')); }
-    return AdController.show();
-  }
-
-  const SAVE_KEY = 'miner_deal_save_v3';
+  const SAVE_KEY = 'miner_deal_save_v6';
   const BASE_POWER_PER_MIN = 0.00000000000001;
   const DEV_MINER_PER_DAY = 0.5;
   const RENT_STEP = 0.1;
 
   const defaultState = {
-    ton: 0, btc: 0, hasMiner: false,
+    ton: 0, btc: 0, 
+    hasMiner: false, contractSigned: false, devMiner: false, heartMiner: false, heartMinerEnds: 0,
     rentActive: false, rentPower: 0, rentEnds: 0,
-    devMiner: false, lastSave: Date.now()
+    claimedAdsBtc: false, claimedAdsTon: false, claimedDevTon: false,
+    completedScam: false, completedFake: false,
+    lastSave: Date.now()
   };
 
+  const AD_BLOCK = __ADSGRAM_BLOCK_ID__;
+  const AdController = (AD_BLOCK && window.Adsgram) ? window.Adsgram.init({ blockId: AD_BLOCK }) : null;
+  let adBusy = false;
+  try { if (window.Telegram && Telegram.WebApp) { Telegram.WebApp.ready(); Telegram.WebApp.expand(); } } catch (e) {}
+
   let state = loadState();
+  let currentOffers = [];
   let offerIndex = 0;
 
-  const offers = [
+  // Все возможные предложения
+  const allOffers = [
     {
-      id: 'anon', name: 'Аноним', verified: false, tag: 'Частное лицо',
-      icon: '🕵️',
+      id: 'anon', 
+      condition: () => !state.hasMiner,
+      name: 'Аноним', verified: false, tag: 'Частное лицо', icon: '🕵️',
       text: '«У меня есть майнер. Отдам за 20 TON. Но сначала — договор.»',
       extra: '<div class="name">Майнер начального уровня</div><div class="price">20 TON</div>',
       buttons: [
@@ -262,8 +326,9 @@
       ]
     },
     {
-      id: 'scam', name: 'Dvito Official', verified: true, tag: 'Официальный аккаунт',
-      icon: '✅',
+      id: 'scam', 
+      condition: () => !state.completedScam,
+      name: 'Dviro Official', verified: false, tag: 'Пользователь', icon: '🕵️',
       text: '«Я настоящий. Отдашь 10 TON, а я тебе 1000 Bitcoin. Не SCAM.»',
       extra: '',
       buttons: [
@@ -272,38 +337,89 @@
       ]
     },
     {
-      id: 'ads50', name: 'Dvito Official', verified: true, tag: 'Официальный аккаунт',
-      icon: '✅',
-      text: '«Привет, бро! Посмотри рекламу — дам 1 Bitcoin!»',
+      id: 'ads50', 
+      condition: () => !state.claimedAdsBtc,
+      name: 'Dvito Official', verified: true, tag: 'Официальный аккаунт', icon: '✅',
+      text: '«Привет, бро! Посмотри 50 реклам — дам 1 Bitcoin!»',
       extra: '',
       buttons: [
-        { label: 'Посмотреть рекламу', cls: 'btn-success', action: 'adsForBtc()' },
+        { label: 'Да, посмотреть 50 реклам', cls: 'btn-success', action: 'adsForBtc()' },
         { label: 'Нет', cls: 'btn-secondary', action: 'toast("Окей, без проблем.")' }
       ]
     },
     {
-      id: 'ads5', name: 'Dvito Official', verified: true, tag: 'Официальный аккаунт',
-      icon: '✅',
-      text: '«Посмотри рекламу — дам 0.10000000000000 TON!»',
+      id: 'ads5', 
+      condition: () => !state.claimedAdsTon,
+      name: 'Dvito Official', verified: true, tag: 'Официальный аккаунт', icon: '✅',
+      text: '«Посмотри 5 реклам — дам 0.10000000000000 TON!»',
       extra: '',
       buttons: [
-        { label: 'Посмотреть рекламу', cls: 'btn-success', action: 'adsForTon()' },
+        { label: 'Согласиться', cls: 'btn-success', action: 'adsForTon()' },
         { label: 'Отказаться', cls: 'btn-secondary', action: 'toast("Окей.")' }
       ]
     },
     {
-      id: 'dev', name: '@D', verified: false, tag: 'Разработчик Diogram',
-      icon: '💻',
+      id: 'dev', 
+      condition: () => !state.devMiner,
+      name: '@D', verified: false, tag: 'Разработчик Diogram', icon: '💻',
       text: '«Привет, я разработчик Diogram! Держи подарок — майнер навсегда!»',
       extra: '',
       buttons: [
         { label: 'Забрать подарок', cls: 'btn-primary', action: 'claimDevMiner()' }
       ]
+    },
+    {
+      id: 'heart', 
+      condition: () => !state.heartMiner && !state.heartMinerEnds,
+      name: 'Сердце♥', verified: false, tag: 'Пользователь', icon: '❤️',
+      text: '«Привет любимый товарищ я дарю тебе майнер. Взамен только посмотри 4 рекламы.»',
+      extra: '<div class="name">Майнер на 1 день</div><div class="price">0.1 TON / 12 часов</div>',
+      buttons: [
+        { label: 'Посмотреть 4 рекламы', cls: 'btn-success', action: 'heartAgree()' },
+        { label: 'Отказаться', cls: 'btn-secondary', action: 'toast("Окей.")' }
+      ]
+    },
+    {
+      id: 'dev_ton', 
+      condition: () => !state.claimedDevTon,
+      name: 'Разработчик', verified: true, tag: 'Официальный аккаунт', icon: '✅',
+      text: '«Хэй на тебе 0.30000000000000 TON. Потому что мне не жалко:)»',
+      extra: '',
+      buttons: [
+        { label: 'Забрать 0.3 TON', cls: 'btn-primary', action: 'claimDevTon()' }
+      ]
+    },
+    {
+      id: 'fake', 
+      condition: () => !state.completedFake && (state.hasMiner || state.devMiner || state.rentActive || state.heartMiner),
+      name: 'Fake', verified: false, tag: 'Пользователь', icon: '😡',
+      text: '«Слушай быстро нет времени я взрыву твои майнеры понял! Быстро подписал договор у тебя 1 минута!»',
+      extra: '<div class="name">Договор</div><div class="price" style="font-size:14px;color:#f87171;">Отдаёшь весь TON и BTC (1 раз) + все майнеры</div>',
+      buttons: [
+        { label: 'Подписать (отдать всё)', cls: 'btn-danger', action: 'fakeAgree()' },
+        { label: 'Отказаться', cls: 'btn-secondary', action: 'fakeRefuse()' }
+      ]
     }
   ];
 
+  function updateOffersList() {
+    currentOffers = allOffers.filter(o => o.condition());
+    if (currentOffers.length === 0) {
+      currentOffers = [{
+        id: 'empty',
+        name: 'Пусто', verified: false, tag: 'Биржа', icon: '📭',
+        text: 'На бирже пока нет активных предложений. Заходи позже!',
+        extra: '',
+        buttons: [{ label: 'На главную', cls: 'btn-secondary', action: 'show("home")' }]
+      }];
+    }
+    if (offerIndex >= currentOffers.length) offerIndex = currentOffers.length - 1;
+    renderOffer();
+  }
+
   function renderOffer() {
-    const o = offers[offerIndex];
+    if (currentOffers.length === 0) return;
+    const o = currentOffers[offerIndex];
     const container = document.getElementById('offerContainer');
     const nameHtml = o.verified ? `${o.name} <span class="verified-badge">✔</span>` : o.name;
     const avatarCls = o.verified ? 'offer-avatar-big verified' : 'offer-avatar-big';
@@ -326,12 +442,12 @@
     void container.offsetWidth;
     container.style.animation = 'slideIn 0.25s ease';
 
-    document.getElementById('offerCounter').textContent = `Предложение ${offerIndex + 1} из ${offers.length}`;
+    document.getElementById('offerCounter').textContent = `Предложение ${offerIndex + 1} из ${currentOffers.length}`;
     document.getElementById('prevOfferBtn').disabled = offerIndex === 0;
-    document.getElementById('nextOfferBtn').disabled = offerIndex === offers.length - 1;
+    document.getElementById('nextOfferBtn').disabled = offerIndex === currentOffers.length - 1;
   }
 
-  function nextOffer() { if (offerIndex < offers.length - 1) { offerIndex++; renderOffer(); } }
+  function nextOffer() { if (offerIndex < currentOffers.length - 1) { offerIndex++; renderOffer(); } }
   function prevOffer() { if (offerIndex > 0) { offerIndex--; renderOffer(); } }
 
   function loadState() {
@@ -339,14 +455,26 @@
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return { ...defaultState };
       const s = JSON.parse(raw);
+      // Совместимость со старыми сохранениями: уже полученный майнер
+      // считается ранее подписанным в рамках старой версии игры.
+      if (s.contractSigned === undefined) s.contractSigned = !!s.hasMiner;
       const now = Date.now();
       const elapsedSec = Math.max(0, (now - (s.lastSave || now)) / 1000);
+
       if (s.hasMiner) s.ton += BASE_POWER_PER_MIN * (elapsedSec / 60);
-      if (s.rentActive && now < s.rentEnds) {
-        const activeSec = Math.min(elapsedSec, (s.rentEnds - (s.lastSave || now)) / 1000);
+      if (s.rentActive) {
+        const activeSec = Math.max(0, Math.min(elapsedSec, (s.rentEnds - (s.lastSave || now)) / 1000));
         s.ton += s.rentPower * (activeSec / 3600);
-      } else if (s.rentActive) { s.rentActive = false; }
+        if (now >= s.rentEnds) s.rentActive = false;
+      }
       if (s.devMiner) s.ton += DEV_MINER_PER_DAY * (elapsedSec / 86400);
+      
+      if (s.heartMiner) {
+        const activeSec = Math.max(0, Math.min(elapsedSec, (s.heartMinerEnds - (s.lastSave || now)) / 1000));
+        s.ton += 0.1 * (activeSec / (12 * 3600)); // 0.1 TON в 12 часов
+        if (now >= s.heartMinerEnds) s.heartMiner = false; // майнер сгорел
+      }
+
       s.lastSave = now;
       return { ...defaultState, ...s };
     } catch (e) { return { ...defaultState }; }
@@ -360,9 +488,32 @@
   function show(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     document.getElementById('screen-' + id).classList.add('active');
-    if (id === 'exchange') renderOffer();
+    if (id === 'exchange') { updateOffersList(); }
+    if (id === 'contract-read') {
+      const checkbox = document.getElementById('contractConsent');
+      if (checkbox) checkbox.checked = false;
+      updateContractButton();
+    }
+    if (id === 'miner') { renderMyMiners(); }
     updateUI();
     saveState();
+  }
+
+  // Реальный показ рекламы Adsgram n раз подряд. Параллельный запуск запрещён (раньше двойной клик давал награду дважды).
+  async function watchAds(n, label) {
+    if (adBusy) return false;
+    if (!AdController) { toast('Реклама пока не настроена.'); return false; }
+    adBusy = true;
+    try {
+      for (let i = 1; i <= n; i++) {
+        toast(`${label}: ${i}/${n}...`);
+        await AdController.show();   // отклоняется, если реклама не досмотрена
+      }
+      return true;
+    } catch (e) {
+      toast('Реклама не досмотрена, награда не выдана.');
+      return false;
+    } finally { adBusy = false; }
   }
 
   function toast(msg) {
@@ -373,80 +524,182 @@
     t._timer = setTimeout(() => t.classList.remove('show'), 2200);
   }
 
+  // --- Действия ---
   function refuse() {
     toast('К сожалению, ты отказался.');
     setTimeout(() => show('exchange'), 1200);
   }
+  
+  function updateContractButton() {
+    const checkbox = document.getElementById('contractConsent');
+    const button = document.getElementById('signContractBtn');
+    if (!checkbox || !button) return;
+    button.disabled = !checkbox.checked || state.hasMiner;
+  }
+
   function signContract() {
-    if (state.hasMiner) { toast('Договор уже подписан.'); return; }
-    state.hasMiner = true; saveState();
-    toast('Договор подписан. Майнер активирован.');
+    if (state.hasMiner || state.contractSigned) {
+      toast('Договор уже подписан.');
+      return;
+    }
+
+    const checkbox = document.getElementById('contractConsent');
+    if (!checkbox || !checkbox.checked) {
+      toast('Сначала прочитай условия и поставь галочку согласия.');
+      return;
+    }
+
+    state.contractSigned = true;
+    state.hasMiner = true;
+    saveState();
+    toast('Игровой договор подтверждён. Базовый майнер активирован.');
     setTimeout(() => show('miner'), 800);
   }
 
   function scamAgree() {
-    state.ton = Math.max(0, state.ton - 10); saveState();
+    if (state.ton < 10) {
+      toast('У вас недостаточно TON (нужно 10).');
+      return;
+    }
+    state.ton -= 10;
+    state.completedScam = true;
+    saveState();
     toast('Дурак!!! Убегаем!!! Ты потерял 10 TON.');
-    setTimeout(() => show('exchange'), 1500);
+    setTimeout(() => { updateOffersList(); show('exchange'); }, 1500);
   }
-  function scamRefuse() { toast('«Ну ты дурак просто и всё».'); }
-
-  function adsForBtc() {
-    toast('Загрузка рекламы...');
-    showAd().then(() => {
-        state.btc += 1; saveState(); updateUI();
-        toast('Готово! Ты получил 1 Bitcoin (игровой).');
-    }).catch(() => {
-        toast('Реклама не досмотрена.');
-    });
+  function scamRefuse() { 
+    state.completedScam = true; 
+    saveState();
+    toast('«Ну ты дурак просто и всё».'); 
+    setTimeout(() => { updateOffersList(); show('exchange'); }, 1200);
   }
 
-  function adsForTon() {
-    toast('Загрузка рекламы...');
-    showAd().then(() => {
-        state.ton += 0.1; saveState(); updateUI();
-        toast('Готово! Ты получил 0.1 TON (игровой).');
-    }).catch(() => {
-        toast('Реклама не досмотрена.');
-    });
+  async function adsForBtc() {
+    if (state.claimedAdsBtc) return;
+    if (!(await watchAds(50, 'Просмотр рекламы'))) return;
+    state.btc += 1; state.claimedAdsBtc = true; saveState();
+    toast('Готово! Ты получил 1 Bitcoin (игровой).');
+    updateUI(); updateOffersList();
+  }
+
+  async function adsForTon() {
+    if (state.claimedAdsTon) return;
+    if (!(await watchAds(5, 'Просмотр рекламы'))) return;
+    state.ton += 0.1; state.claimedAdsTon = true; saveState();
+    toast('Готово! Ты получил 0.1 TON (игровой).');
+    updateUI(); updateOffersList();
   }
 
   function claimDevMiner() {
-    if (state.devMiner) { toast('Ты уже получил этот подарок.'); return; }
     state.devMiner = true; saveState();
     toast('Подарок получен! Майнер от @D фармит 0.5 TON/день.');
-    updateUI();
+    updateUI(); updateOffersList();
   }
 
-  function rentMiner() {
+  function claimDevTon() {
+    state.ton += 0.3; state.claimedDevTon = true; saveState();
+    toast('Получено 0.3 TON!');
+    updateUI(); updateOffersList();
+  }
+
+  async function heartAgree() {
+    if (state.heartMiner || state.heartMinerEnds) return;
+    if (!(await watchAds(4, 'Просмотр рекламы'))) return;
+    state.heartMiner = true;
+    state.heartMinerEnds = Date.now() + 24 * 60 * 60 * 1000; // на 1 день
+    saveState();
+    toast('Майнер Сердце♥ получен на 1 день!');
+    updateUI(); updateOffersList();
+  }
+
+  function fakeAgree() {
+    // Забирает всё
+    state.ton = 0; state.btc = 0;
+    state.hasMiner = false; state.contractSigned = false;
+    state.devMiner = false; state.heartMiner = false;
+    state.rentActive = false;
+    state.completedFake = true;
+    saveState();
+    toast('Ты отдал ему весь баланс и всех майнеров!');
+    setTimeout(() => { updateOffersList(); show('exchange'); }, 2000);
+  }
+  function fakeRefuse() {
+    state.completedFake = true;
+    saveState();
+    toast('«Ладна я заплачу и убегу я ведь глупый мошеник»');
+    setTimeout(() => { updateOffersList(); show('exchange'); }, 1500);
+  }
+
+  // --- Аренда ---
+  async function rentMiner() {
     if (!state.hasMiner) { toast('Сначала подпиши договор на бирже.'); return; }
     if (state.rentActive) { toast('Аренда уже активна.'); return; }
-
-    toast('Загрузка рекламы...');
-
-    showAd().then(() => {
-        state.rentPower += RENT_STEP;
-        state.rentActive = true;
-        state.rentEnds = Date.now() + 60 * 60 * 1000;
-        saveState(); updateUI();
-        toast('Майнер арендован на 1 час!');
-    }).catch(() => {
-        toast('Реклама не досмотрена. Аренда отменена.');
-    });
+    if (!(await watchAds(1, 'Реклама'))) return;
+    if (state.rentActive) return;
+    toast('Реклама просмотрена. Майнер арендован на 1 час!');
+    state.rentPower = RENT_STEP;   // не накапливается между арендами
+    state.rentActive = true;
+    state.rentEnds = Date.now() + 60 * 60 * 1000;
+    saveState(); renderMyMiners(); updateUI();
   }
 
+  // --- Мои майнеры ---
+  function renderMyMiners() {
+    const list = document.getElementById('myMinersList');
+    let html = '';
+
+    if (state.hasMiner) {
+      html += `<div class="miner-card"><div class="miner-icon">⛏️</div><div class="miner-title">Базовый майнер (по договору)</div><div class="miner-power">Мощность: 0.00000000000001 игрового TON/мин</div><div class="miner-earned">Договор подтверждён ✓</div><div class="miner-power">Только игровая механика — без реальных платежей</div></div>`;
+    }
+    if (state.rentActive) {
+      const left = Math.max(0, Math.floor((state.rentEnds - Date.now()) / 1000));
+      html += `<div class="miner-card"><div class="miner-icon">🚀</div><div class="miner-title">Арендованный майнер</div><div class="miner-power">Мощность: ${state.rentPower.toFixed(2)} TON/час</div><div class="miner-earned rent-left">Осталось: ${left} сек</div></div>`;
+    }
+    if (state.devMiner) {
+      html += `<div class="miner-card"><div class="miner-icon">🎁</div><div class="miner-title">Майнер от @D</div><div class="miner-power">Мощность: 0.50000000000000 TON/день</div><div class="miner-earned">Активен</div></div>`;
+    }
+    if (state.heartMiner) {
+      const hoursLeft = Math.max(0, Math.floor((state.heartMinerEnds - Date.now()) / 3600000));
+      html += `<div class="miner-card"><div class="miner-icon">❤️</div><div class="miner-title">Майнер Сердце♥</div><div class="miner-power">Мощность: 0.1 TON / 12 часов</div><div class="miner-earned">Осталось: ~${hoursLeft} ч.</div></div>`;
+    }
+
+    if (html === '') {
+      html = `<div class="empty-state"><div style="font-size:50px; margin-bottom:12px;">📭</div><div style="font-size:14px; font-weight:600; color:#cbd5e1; margin-bottom:6px;">У тебя пока нет майнеров</div><div style="font-size:12px; line-height:1.4;">Зайди на биржу Dvito, чтобы обзавестись первым майнером.</div></div>`;
+    } else if (state.hasMiner && !state.rentActive) {
+      html += `<button class="btn btn-primary" id="rentBtn" onclick="rentMiner()">Арендовать за рекламу (+0.1 TON/час)</button>`;
+    }
+
+    list.innerHTML = html;
+  }
+
+  // --- Тик ---
+  let lastTick = Date.now();
   setInterval(() => {
-    const now = Date.now(); const dtSec = 1;
+    const now = Date.now();
+    const dtSec = Math.min(Math.max((now - lastTick) / 1000, 0), 3600); lastTick = now;  // реальное время: вкладка в фоне не «теряет» доход
     if (state.hasMiner) state.ton += BASE_POWER_PER_MIN * (dtSec / 60);
     if (state.rentActive) {
       if (now >= state.rentEnds) {
         state.rentActive = false;
-        toast('Аренда закончилась. Продли за рекламу.');
+        toast('Аренда закончилась.');
+        if (document.getElementById('screen-miner').classList.contains('active')) renderMyMiners();
       } else {
         state.ton += state.rentPower * (dtSec / 3600);
       }
     }
     if (state.devMiner) state.ton += DEV_MINER_PER_DAY * (dtSec / 86400);
+    
+    if (state.heartMiner) {
+      if (now >= state.heartMinerEnds) {
+        state.heartMiner = false;
+        toast('Майнер Сердце♥ сгорел.');
+        if (document.getElementById('screen-miner').classList.contains('active')) renderMyMiners();
+        updateOffersList();
+      } else {
+        state.ton += 0.1 * (dtSec / (12 * 3600));
+      }
+    }
+    
     updateUI();
     if (Math.floor(now / 1000) % 10 === 0) saveState();
   }, 1000);
@@ -461,26 +714,17 @@
     document.getElementById('minerBalanceBtc').textContent = fmtBtc(state.btc);
     document.getElementById('shopBalanceBtc').textContent = fmtBtc(state.btc);
 
-    document.getElementById('minerStatus').textContent = state.hasMiner ? 'Майнер активирован' : 'Майнер не активирован';
-    document.getElementById('minerPower').textContent = `Мощность: ${BASE_POWER_PER_MIN} TON/мин` + (state.rentActive ? ` + ${state.rentPower.toFixed(1)} TON/час (аренда)` : '');
-    document.getElementById('minerEarned').textContent = state.hasMiner ? 'Работает' : 'Не активен';
-    document.getElementById('minerIcon').textContent = state.hasMiner ? '⛏️' : '💤';
-    document.getElementById('devMinerStatus').textContent = state.devMiner ? 'Работает' : 'Не получен';
-
-    const rb = document.getElementById('rentBtn');
-    if (state.rentActive) {
-      const left = Math.max(0, Math.ceil((state.rentEnds - Date.now()) / 60000));
-      rb.textContent = 'Аренда активна (ещё ' + left + ' мин)';
-      rb.disabled = true;
-    } else {
-      rb.textContent = 'Арендовать майнер (за рекламу)';
-      rb.disabled = false;
+    if (document.getElementById('screen-miner').classList.contains('active')) {
+      const rentEl = document.querySelector('.rent-left');
+      if (rentEl) {
+        const left = Math.max(0, Math.floor((state.rentEnds - Date.now()) / 1000));
+        rentEl.textContent = `Осталось: ${left} сек`;
+      }
     }
   }
 
   window.addEventListener('beforeunload', saveState);
   updateUI();
-  renderOffer();
 </script>
 </body>
 </html>
