@@ -71,6 +71,7 @@ import rainbow
 import daily
 import tgbot
 import tg_ads
+import miner
 import gaming
 import gold
 import vnumbers
@@ -1792,6 +1793,42 @@ def api_tgads_state():
     try: return jsonify(tg_ads.state(tg))
     except Exception as e:
         print(f"[tgads state] {e!r}"); return jsonify({"error": "Сервис недоступен"}), 503
+
+def _tgminer_user():
+    """Telegram ID из initData для Miner Deal (лимит 90 запросов в минуту на Telegram ID)."""
+    if not tg_ads.TG_BOT_TOKEN: return None, (jsonify({"error": "Приложение не настроено"}), 503)
+    tg = tg_ads.verify_init_data(request.headers.get("X-Tg-Init", ""))
+    if not tg: return None, (jsonify({"error": "Открой приложение из бота в Telegram"}), 401)
+    if not check_rate_limit(f"tgminer_{tg}", 90, 60): return None, (jsonify({"error": "Слишком часто"}), 429)
+    return tg, None
+
+@app.route("/api/tgminer/state", methods=["POST"])
+def api_tgminer_state():
+    tg, err = _tgminer_user()
+    if err: return err
+    try: return jsonify(miner.get_state(tg))
+    except Exception as e:
+        print(f"[tgminer state] {e!r}"); return jsonify({"error": "Сервис недоступен"}), 503
+
+@app.route("/api/tgminer/act", methods=["POST"])
+def api_tgminer_act():
+    tg, err = _tgminer_user()
+    if err: return err
+    data = json_body()
+    action, kind = str_field(data, "action")[:30], str_field(data, "kind")[:30]
+    if not action: return jsonify({"error": "Нет действия"}), 400
+    try: return jsonify(miner.act(tg, action, kind or None))
+    except Exception as e:
+        print(f"[tgminer act] {e!r}"); return jsonify({"error": "Сервис недоступен"}), 503
+
+@app.route("/api/tgminer/buy", methods=["POST"])
+def api_tgminer_buy():
+    tg, err = _tgminer_user()
+    if err: return err
+    item = str_field(json_body(), "item")[:40]
+    try: return jsonify(miner.buy(tg, item))
+    except Exception as e:
+        print(f"[tgminer buy] {e!r}"); return jsonify({"error": "Сервис недоступен"}), 503
 
 @app.route("/api/tgads/reward", methods=["GET"])
 def api_tgads_reward():
