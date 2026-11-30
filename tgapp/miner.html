@@ -286,7 +286,7 @@
       <h3>Данные</h3>
       <p>Мы храним ваш Telegram ID и игровой прогресс (баланс, майнеры, покупки), чтобы игра работала с любого устройства и магазин выдавал награды. Больше личных данных мы не собираем. Мы не требуем KYC и не запрашиваем доступ к кошельку.</p>
       <h3>Реклама</h3>
-      <p>В игре показывается реклама. Она нужна для поддержки проекта.</p>
+      <p>В игре показывается реклама. Она необязательна: все действия игры доступны без неё, за просмотр можно получить только дополнительный бонус. Реклама нужна для поддержки проекта.</p>
     </div>
     <button class="btn btn-secondary" onclick="show('home')" style="margin-top:20px">Назад</button>
   </div>
@@ -347,10 +347,20 @@
     } finally { busy = false; }
   }
 
+  // Согласие на рекламу: показываем только после явного «Да», отказ ничего не ломает.
+  function askAds(n) {
+    const text = `Посмотреть рекламу (${n} шт.) ради бонуса? Это необязательно.`;
+    return new Promise(res => {
+      try { if (TG && TG.showConfirm) { TG.showConfirm(text, ok => res(!!ok)); return; } } catch (e) {}
+      res(window.confirm(text));
+    });
+  }
+
   // Реклама Adsgram n раз подряд: сервер знает, когда начался просмотр, и не выдаёт награду раньше времени.
   async function watchAds(kind, n) {
     if (busy) return false;
     if (!AdController) { toast('Реклама пока не настроена.'); return false; }
+    if (!(await askAds(n))) return false;
     if (!(await act('ads_start', kind))) return false;
     busy = true;
     try {
@@ -498,8 +508,12 @@
   async function rentMiner() {
     if (!state.hasMiner) { toast('Сначала подпиши договор на бирже.'); return; }
     if (state.rentActive) { toast('Аренда уже активна.'); return; }
+    if (await act('rent')) toast('Майнер арендован на 1 час!');
+  }
+  async function rentBoost() {
+    if (!state.rentActive || state.rentBoosted) return;
     if (!(await watchAds('rent', 1))) return;
-    if (await act('rent')) toast('Реклама просмотрена. Майнер арендован на 1 час!');
+    if (await act('rent_boost')) toast('Бонус получен: мощность аренды ×2!');
   }
 
   // ===== Мои майнеры =====
@@ -510,7 +524,7 @@
     if (state.hasMiner) html += `<div class="miner-card"><div class="miner-icon">⛏️</div><div class="miner-title">Базовый майнер (по договору)</div><div class="miner-power">Мощность: 0.00000000000001 игрового TON/мин</div><div class="miner-earned">Договор подтверждён ✓</div><div class="miner-power">Только игровая механика — без реальных платежей</div></div>`;
     if (state.rentActive) {
       const left = Math.max(0, Math.floor(state.rentEnds - nowSrv()));
-      html += `<div class="miner-card"><div class="miner-icon">🚀</div><div class="miner-title">Арендованный майнер</div><div class="miner-power">Мощность: ${Number(state.rentPower).toFixed(2)} TON/час</div><div class="miner-earned rent-left">Осталось: ${left} сек</div></div>`;
+      html += `<div class="miner-card"><div class="miner-icon">🚀</div><div class="miner-title">Арендованный майнер</div><div class="miner-power">Мощность: ${Number(state.rentPower).toFixed(2)} TON/час</div><div class="miner-earned rent-left">Осталось: ${left} сек</div>${state.rentBoosted ? '<div class="miner-power">Бонус за рекламу ×2 получен ✓</div>' : '<button class="btn btn-secondary" onclick="rentBoost()" style="margin-top:8px">📺 Удвоить мощность (необязательно, реклама)</button>'}</div>`;
     }
     if (state.devMiner) html += `<div class="miner-card"><div class="miner-icon">🎁</div><div class="miner-title">Майнер от @D</div><div class="miner-power">Мощность: 0.50000000000000 TON/день</div><div class="miner-earned">Активен</div></div>`;
     if (state.heartMiner) {
@@ -518,7 +532,7 @@
       html += `<div class="miner-card"><div class="miner-icon">❤️</div><div class="miner-title">Майнер Сердце♥</div><div class="miner-power">Мощность: 0.1 TON / 12 часов</div><div class="miner-earned">Осталось: ~${hoursLeft} ч.</div></div>`;
     }
     if (html === '') html = `<div class="empty-state"><div style="font-size:50px; margin-bottom:12px;">📭</div><div style="font-size:14px; font-weight:600; color:#cbd5e1; margin-bottom:6px;">У тебя пока нет майнеров</div><div style="font-size:12px; line-height:1.4;">Зайди на биржу Dvito, чтобы обзавестись первым майнером.</div></div>`;
-    else if (state.hasMiner && !state.rentActive) html += `<button class="btn btn-primary" id="rentBtn" onclick="rentMiner()">Арендовать за рекламу (+0.1 TON/час)</button>`;
+    else if (state.hasMiner && !state.rentActive) html += `<button class="btn btn-primary" id="rentBtn" onclick="rentMiner()">Арендовать бесплатно (+0.1 TON/час)</button>`;
     list.innerHTML = html;
   }
 
