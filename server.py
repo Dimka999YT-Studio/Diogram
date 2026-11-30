@@ -1758,6 +1758,18 @@ def api_tgbot_admin_pool():
         return {"added": added, "skipped": [{"code": c, "why": w} for c, w in skipped[:20]], "free": tgbot.admin_overview()["free"]}
     return _bot_admin(go)
 
+@app.route("/api/tgbot/admin/mshop", methods=["POST"])
+def api_tgbot_admin_mshop():
+    def go(tg, d):
+        act_ = str_field(d, "action")[:12]
+        item = str_field(d, "item")[:40]
+        if act_ == "list": return miner.admin_items()
+        if act_ == "stock": return miner.admin_stock(item, d.get("text"))
+        if act_ == "codes": return miner.admin_codes(item, d.get("text"))
+        if act_ == "toggle": return miner.admin_toggle(item)
+        return {"error": "Неизвестное действие"}
+    return _bot_admin(go)
+
 @app.route("/api/tgbot/touch", methods=["POST"])
 def api_tgbot_touch():
     tg, d, err = _bot_call()
