@@ -24,7 +24,7 @@ AD_COUNTS = {"ads_btc": 50, "ads_ton": 5, "heart": 4, "rent": 1}
 MAX_WINDOW = 365 * 86400                # за один пересчёт не начисляем больше года
 
 DEFAULT = {"ton": 0.0, "btc": 0.0, "hasMiner": False, "contractSigned": False, "contractPaid": False, "devMiner": False,
-           "heartMiner": False, "heartMinerEnds": 0.0, "rentActive": False, "rentPower": 0.0, "rentEnds": 0.0,
+           "heartMiner": False, "heartMinerEnds": 0.0, "rentActive": False, "rentPower": 0.0, "rentEnds": 0.0, "rentBoosted": False,
            "claimedAdsBtc": False, "claimedAdsTon": False, "claimedDevTon": False, "completedScam": False, "completedFake": False,
            "last": 0.0, "pending": None}
 PUBLIC_KEYS = [k for k in DEFAULT if k not in ("last", "pending")]
@@ -161,9 +161,14 @@ def _do(s, action, kind, now):
     if action == "rent":
         if not s["hasMiner"]: return "Сначала подпиши договор на бирже"
         if s["rentActive"]: return "Аренда уже активна"
+        # аренда бесплатная: реклама не нужна (правила Adsgram, п. 3); реклама только даёт необязательный бонус ×2 (rent_boost)
+        s["rentPower"] = RENT_STEP; s["rentActive"] = True; s["rentBoosted"] = False; s["rentEnds"] = now + RENT_SEC; return None
+    if action == "rent_boost":
+        if not s["rentActive"]: return "Сначала арендуй майнер"
+        if s["rentBoosted"]: return "Бонус уже получен"
         e = _claim_ads(s, "rent", now)
         if e: return e
-        s["rentPower"] = RENT_STEP; s["rentActive"] = True; s["rentEnds"] = now + RENT_SEC; return None
+        s["rentPower"] = RENT_STEP * 2; s["rentBoosted"] = True; return None
     if action == "fake_agree":
         if not _eligible_fake(s): return "Предложение недоступно"
         s.update({"ton": 0.0, "btc": 0.0, "hasMiner": False, "contractSigned": False, "devMiner": False, "heartMiner": False, "rentActive": False, "completedFake": True})
