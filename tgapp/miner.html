@@ -540,7 +540,7 @@
       const t = document.createElement('div'); t.className = 'shop-title'; t.textContent = it.title; card.appendChild(t);
       if (it.descr) { const d = document.createElement('div'); d.className = 'shop-desc'; d.textContent = it.descr; card.appendChild(d); }
       const pr = document.createElement('div'); pr.className = 'shop-price'; pr.textContent = fmtPrice(it); card.appendChild(pr);
-      const st = document.createElement('div'); st.className = 'shop-stock'; st.textContent = `В наличии: ${it.left} шт.`; card.appendChild(st);
+      const st = document.createElement('div'); st.className = 'shop-stock'; st.textContent = it.left > 0 ? `В наличии: ${it.left} шт.` : 'Закончено'; card.appendChild(st);
       if (it.owned) {
         const o = document.createElement('div'); o.className = 'shop-owned'; o.textContent = '✓ Куплено'; card.appendChild(o);
         if (it.code) {
@@ -552,7 +552,7 @@
       } else {
         const b = document.createElement('button'); b.className = 'btn btn-orange';
         const can = state.ton + 1e-12 >= it.price_ton && state.btc + 1e-12 >= it.price_btc;
-        b.textContent = it.left <= 0 ? 'Нет в наличии' : (can ? 'Купить' : 'Не хватает валюты');
+        b.textContent = it.left <= 0 ? 'Закончено' : (can ? 'Купить' : 'Не хватает валюты');
         b.disabled = it.left <= 0 || !can;
         b.onclick = () => buyItem(it.id);
         card.appendChild(b);

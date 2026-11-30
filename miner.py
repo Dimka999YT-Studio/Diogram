@@ -83,7 +83,7 @@ def shop(tg):
         if it["kind"] == "pool":
             left = supabase.table("miner_shop_codes").select("id", count="exact").eq("item_id", it["id"]).is_("taken_by", "null").limit(1).execute().count or 0
         else:
-            left = it["stock"]
+            left = it["stock"] if it["stock"] is not None else 0   # без числа = закончено
         out.append({"id": it["id"], "title": it["title"], "descr": it.get("descr"), "price_ton": float(it["price_ton"]), "price_btc": float(it["price_btc"]),
                     "left": left, "owned": it["id"] in bought, "code": bought.get(it["id"])})
     return out
@@ -222,3 +222,71 @@ def buy(tg, item_id):
             return refund("Не удалось выдать товар, валюта возвращена")
         print(f"[miner buy] tg={tg} item={item_id}")
         return {"ok": True, "item": item_id, "code": code, "state": _public(s, now), "shop": shop(tg)}
+
+
+# ---- админка магазина (owner, через бота) ----
+import re
+_CODE_RE = re.compile(r"[A-Za-z0-9_\-]{3,40}")
+MAX_STOCK = 100000
+
+
+def admin_items():
+    """Все товары (и выключенные) с реальным остатком: для pool это свободные коды."""
+    items = supabase.table("miner_shop_items").select("id,title,price_ton,price_btc,kind,stock,active,sort").order("sort").execute().data or []
+    out = []
+    for it in items:
+        if it["kind"] == "pool":
+            left = supabase.table("miner_shop_codes").select("id", count="exact").eq("item_id", it["id"]).is_("taken_by", "null").limit(1).execute().count or 0
+        else:
+            left = it["stock"] if it["stock"] is not None else 0
+        sold = supabase.table("miner_purchases").select("id", count="exact").eq("item_id", it["id"]).limit(1).execute().count or 0
+        out.append({"id": it["id"], "title": it["title"], "kind": it["kind"], "price_ton": float(it["price_ton"]), "price_btc": float(it["price_btc"]),
+                    "left": left, "active": bool(it["active"]), "sold": sold})
+    return {"ok": True, "items": out}
+
+
+def _item(item_id):
+    if not isinstance(item_id, str) or not item_id or len(item_id) > 40: return None
+    return (supabase.table("miner_shop_items").select("*").eq("id", item_id).limit(1).execute().data or [None])[0]
+
+
+def admin_stock(item_id, text):
+    """«+N» добавляет к остатку, «N» задаёт остаток. Только для товаров без пула кодов."""
+    it = _item(item_id)
+    if not it: return {"error": "Нет такого товара"}
+    if it["kind"] == "pool": return {"error": "У этого товара остаток это свободные коды: добавь коды"}
+    t = str(text or "").strip()
+    m = re.fullmatch(r"(\+?)(\d{1,6})", t)
+    if not m: return {"error": "Напиши число (остаток станет таким) или +число (добавить)"}
+    n = int(m.group(2))
+    cur = int(it["stock"] or 0)
+    new = cur + n if m.group(1) else n
+    if new > MAX_STOCK: return {"error": f"Не больше {MAX_STOCK}"}
+    supabase.table("miner_shop_items").update({"stock": new}).eq("id", item_id).execute()
+    print(f"[miner admin] stock {item_id}: {cur} -> {new}")
+    return {"ok": True, "left": new}
+
+
+def admin_codes(item_id, text):
+    """Пополнить пул кодов (по одному в строке). Коды должны существовать как активные промокоды сайта."""
+    it = _item(item_id)
+    if not it: return {"error": "Нет такого товара"}
+    if it["kind"] != "pool": return {"error": "Коды добавляются только в товары с пулом (юзернейм)"}
+    lines = [l.strip() for l in str(text or "").replace(",", "\n").splitlines() if l.strip()][:200]
+    added, skipped = 0, []
+    for code in lines:
+        if not _CODE_RE.fullmatch(code): skipped.append({"code": code[:40], "why": "неверный формат"}); continue
+        if not (supabase.table("promo_codes").select("id").ilike("code", code).eq("active", True).limit(1).execute().data): skipped.append({"code": code, "why": "нет такого активного промокода"}); continue
+        if supabase.table("miner_shop_codes").select("id").ilike("code", code).limit(1).execute().data: skipped.append({"code": code, "why": "уже в магазине"}); continue
+        try: supabase.table("miner_shop_codes").insert({"item_id": item_id, "code": code}).execute(); added += 1
+        except Exception: skipped.append({"code": code, "why": "не удалось добавить"})
+    left = supabase.table("miner_shop_codes").select("id", count="exact").eq("item_id", item_id).is_("taken_by", "null").limit(1).execute().count or 0
+    return {"ok": True, "added": added, "skipped": skipped[:20], "left": left}
+
+
+def admin_toggle(item_id):
+    it = _item(item_id)
+    if not it: return {"error": "Нет такого товара"}
+    new = not it["active"]
+    supabase.table("miner_shop_items").update({"active": new}).eq("id", item_id).execute()
+    return {"ok": True, "active": new}
