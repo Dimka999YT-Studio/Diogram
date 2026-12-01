@@ -28,6 +28,16 @@
     background: #1a2230; border: 1px solid #2a3545; border-radius: 12px;
     padding: 12px; text-align: center; margin-bottom: 10px;
   }
+  .hero { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; margin-bottom: 10px;
+    background: linear-gradient(135deg, #0f766e, #2563eb 60%, #7c3aed); }
+  .hero-logo { width: 52px; height: 52px; border-radius: 14px; background: rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; flex: none; }
+  .hero-text h1 { font-size: 21px; color: #fff; line-height: 1.1; }
+  .hero-text p { font-size: 12px; color: #dbeafe; margin-top: 2px; }
+  .hero-user { font-size: 13px; color: #cbd5e1; margin: 0 2px 8px; }
+  .stat-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .stat { flex: 1; background: #1a2230; border: 1px solid #2a3545; border-radius: 12px; padding: 8px; text-align: center; }
+  .stat b { display: block; font-size: 18px; color: #fff; }
+  .stat span { font-size: 10px; color: #8b95a5; }
   .balance-label { font-size: 11px; color: #8b95a5; margin-bottom: 3px; }
   .balance-value { font-size: 17px; font-weight: 700; color: #4ade80; word-break: break-all; }
   .balance-value.btc { color: #f7931a; }
@@ -47,16 +57,16 @@
 
   /* ===== БИРЖА ===== */
   #screen-exchange { padding: 0; position: relative; }
-  .dvito-topbar {
+  .ex-topbar {
     background: linear-gradient(135deg, #1e3a8a, #3b82f6);
     padding: 14px 16px; display: flex; align-items: center; justify-content: space-between;
   }
-  .dvito-topbar h1 { font-size: 18px; color: #fff; }
-  .dvito-topbar .back-link {
+  .ex-topbar h1 { font-size: 18px; color: #fff; }
+  .ex-topbar .back-link {
     color: #dbeafe; font-size: 13px; cursor: pointer; background: none;
     border: none; font-weight: 600;
   }
-  .dvito-stage {
+  .ex-stage {
     flex: 1; display: flex; flex-direction: column;
     padding: 16px; overflow: hidden;
   }
@@ -191,10 +201,12 @@
 
   <!-- Экран 1: Главный -->
   <div class="screen active" id="screen-home">
-    <div class="header">
-      <h1>Miner Deal</h1>
-      <p>Твой путь к TON и Bitcoin начинается здесь</p>
+    <div class="hero">
+      <div class="hero-logo"><svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="#fff" stroke-width="3" opacity=".9"/><path d="M13 31l13-13m-5-4l9 9" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/><circle cx="33" cy="15" r="4" fill="#fbbf24"/></svg></div>
+      <div class="hero-text"><h1>Miner Deal</h1><p>Игра сообщества Diogram</p></div>
     </div>
+    <div class="hero-user" id="heroUser">Привет!</div>
+    <div class="stat-row"><div class="stat"><b id="statMiners">0</b><span>майнеров</span></div><div class="stat"><b id="statBuys">0</b><span>покупок в магазине</span></div></div>
     <div class="balance-box">
       <div class="balance-label">TON баланс</div>
       <div class="balance-value" id="homeBalanceTon">0.00000000000000 TON</div>
@@ -203,7 +215,7 @@
       <div class="balance-label">Bitcoin баланс</div>
       <div class="balance-value btc" id="homeBalanceBtc">0.00000000 BTC</div>
     </div>
-    <button class="btn btn-primary" onclick="show('exchange')">Биржа Dvito</button>
+    <button class="btn btn-primary" onclick="show('exchange')">Биржа Diogram</button>
     <button class="btn btn-secondary" onclick="show('miner')">Мои майнеры</button>
     <button class="btn btn-orange" onclick="show('shop')">Магазин Diogram</button>
     <button class="btn btn-secondary" onclick="show('privacy')">Политика конфиденциальности</button>
@@ -211,11 +223,11 @@
 
   <!-- Экран 2: Биржа -->
   <div class="screen" id="screen-exchange">
-    <div class="dvito-topbar">
-      <h1>Биржа Dvito</h1>
+    <div class="ex-topbar">
+      <h1>Биржа Diogram</h1>
       <button class="back-link" onclick="show('home')">← На главную</button>
     </div>
-    <div class="dvito-stage">
+    <div class="ex-stage">
       <div class="offer-counter-top" id="offerCounter">Загрузка...</div>
       <div class="offer-main" id="offerMain">
         <button class="arrow-btn" id="prevOfferBtn" onclick="prevOffer()">‹</button>
@@ -383,15 +395,15 @@
         { label: 'Прочитать договор', cls: 'btn-secondary', action: 'show("contract-read")' },
         { label: 'Отказаться', cls: 'btn-danger', action: 'refuse()' } ] },
     { id: 'scam', condition: () => !state.completedScam,
-      name: 'Dviro Official', verified: false, tag: 'Пользователь', icon: '🕵️',
+      name: 'Незнакомец', verified: false, tag: 'Пользователь', icon: '🕵️',
       text: '«Я настоящий. Отдашь 10 TON, а я тебе 1000 Bitcoin. Не SCAM.»', extra: '',
       buttons: [ { label: 'Согласиться', cls: 'btn-success', action: 'scamAgree()' }, { label: 'Отказаться', cls: 'btn-danger', action: 'scamRefuse()' } ] },
     { id: 'ads50', condition: () => !state.claimedAdsBtc,
-      name: 'Dvito Official', verified: true, tag: 'Официальный аккаунт', icon: '✅',
+      name: 'Биржа Diogram', verified: true, tag: 'Официальный аккаунт', icon: '✅',
       text: '«Привет, бро! Посмотри 50 реклам — дам 1 Bitcoin!»', extra: '',
       buttons: [ { label: 'Да, посмотреть 50 реклам', cls: 'btn-success', action: 'adsForBtc()' }, { label: 'Нет', cls: 'btn-secondary', action: 'toast("Окей, без проблем.")' } ] },
     { id: 'ads5', condition: () => !state.claimedAdsTon,
-      name: 'Dvito Official', verified: true, tag: 'Официальный аккаунт', icon: '✅',
+      name: 'Биржа Diogram', verified: true, tag: 'Официальный аккаунт', icon: '✅',
       text: '«Посмотри 5 реклам — дам 0.10000000000000 TON!»', extra: '',
       buttons: [ { label: 'Согласиться', cls: 'btn-success', action: 'adsForTon()' }, { label: 'Отказаться', cls: 'btn-secondary', action: 'toast("Окей.")' } ] },
     { id: 'dev', condition: () => !state.devMiner,
@@ -531,7 +543,7 @@
       const hoursLeft = Math.max(0, Math.floor((state.heartMinerEnds - nowSrv()) / 3600));
       html += `<div class="miner-card"><div class="miner-icon">❤️</div><div class="miner-title">Майнер Сердце♥</div><div class="miner-power">Мощность: 0.1 TON / 12 часов</div><div class="miner-earned">Осталось: ~${hoursLeft} ч.</div></div>`;
     }
-    if (html === '') html = `<div class="empty-state"><div style="font-size:50px; margin-bottom:12px;">📭</div><div style="font-size:14px; font-weight:600; color:#cbd5e1; margin-bottom:6px;">У тебя пока нет майнеров</div><div style="font-size:12px; line-height:1.4;">Зайди на биржу Dvito, чтобы обзавестись первым майнером.</div></div>`;
+    if (html === '') html = `<div class="empty-state"><div style="font-size:50px; margin-bottom:12px;">📭</div><div style="font-size:14px; font-weight:600; color:#cbd5e1; margin-bottom:6px;">У тебя пока нет майнеров</div><div style="font-size:12px; line-height:1.4;">Зайди на биржу Diogram, чтобы обзавестись первым майнером.</div></div>`;
     else if (state.hasMiner && !state.rentActive) html += `<button class="btn btn-primary" id="rentBtn" onclick="rentMiner()">Арендовать бесплатно (+0.1 TON/час)</button>`;
     list.innerHTML = html;
   }
@@ -597,6 +609,13 @@
     if (!state) return;
     document.getElementById('homeBalanceTon').textContent = fmt(state.ton);
     document.getElementById('homeBalanceBtc').textContent = fmtBtc(state.btc);
+    const miners = (state.hasMiner ? 1 : 0) + (state.rentActive ? 1 : 0) + (state.devMiner ? 1 : 0) + (state.heartMiner ? 1 : 0);
+    document.getElementById('statMiners').textContent = miners;
+    document.getElementById('statBuys').textContent = (shopItems || []).filter(i => i.owned).length;
+    try {
+      const u = TG && TG.initDataUnsafe && TG.initDataUnsafe.user;
+      document.getElementById('heroUser').textContent = u && u.first_name ? 'Привет, ' + u.first_name + '!' : 'Привет!';
+    } catch (e) {}
     document.getElementById('minerBalance').textContent = fmt(state.ton);
     document.getElementById('minerBalanceBtc').textContent = fmtBtc(state.btc);
     document.getElementById('shopBalanceTon').textContent = fmt(state.ton);
