@@ -38,40 +38,30 @@ CHAT_SEND = 12           # сколько последних сообщений 
 WIN_BONUS = 1
 
 
-# ---------------- карта (одна и та же для всех, считается один раз) ----------------
-def _build_map():
-    rnd = random.Random(20261103)
-    solid = []   # деревья: непроходимые круги
-    bushes = []  # кусты: проходимые, внутри игрока не видно
-    boxes = []
-    spawns = []
+# ---------------- карта сезона 2 «Прощальная» (зима, новогодняя ночь) ----------------
+# Данные из Secret-Diogram-/maps/newyear-2026-farewell/newyear_map.html (seed 20261231), выгружены один раз и лежат здесь как есть.
+# Осенняя карта сезона 1 (seed 20261103) сохранена в Secret-Diogram-/archive/season1-autumn-2026/.
+# ёлки: (x, y, r, big, size, hue); снеговики и фонари: (x, y, r, kind), kind 2 снеговик, 3 фонарь; все они непроходимы.
+WINTER = {
+    "trees": [(700, 440, 32, 1, 1.9, 0), (358, 297, 19, 0, 1.13, 167), (1082, 556, 16, 0, 0.9, 250), (1007, 785, 21, 0, 1.33, 98), (924, 103, 15, 0, 0.84, 31), (934, 319, 17, 0, 1.01, 250), (1205, 801, 16, 0, 0.89, 53), (89, 381, 20, 0, 1.22, 44), (1300, 673, 15, 0, 0.84, 286), (1296, 353, 21, 0, 1.34, 333), (356, 535, 15, 0, 0.85, 25), (806, 652, 16, 0, 0.91, 302), (137, 191, 18, 0, 1.09, 50), (531, 719, 17, 0, 0.96, 123), (93, 588, 16, 0, 0.9, 190), (604, 242, 19, 0, 1.15, 283), (929, 488, 20, 0, 1.22, 312), (1112, 94, 17, 0, 1.01, 34)],
+    "snowmen": [(563, 580, 17, 2), (809, 265, 17, 2), (1078, 335, 17, 2)],
+    "lamps": [(110, 110, 5, 3), (1290, 110, 5, 3), (110, 790, 5, 3), (1290, 790, 5, 3), (700, 175, 5, 3), (380, 450, 5, 3), (1020, 450, 5, 3), (700, 745, 5, 3)],
+    "bushes": [(446, 795, 28), (486, 433, 29), (221, 565, 25), (130, 464, 30), (376, 438, 33), (765, 523, 34), (760, 152, 26), (1306, 153, 34), (930, 214, 26), (1104, 215, 27), (225, 145, 29), (658, 319, 27), (1173, 555, 26), (699, 675, 32)],
+    "boxes": [{'id': 1, 'x': 832, 'y': 130}, {'id': 2, 'x': 1189, 'y': 185}, {'id': 3, 'x': 491, 'y': 519}, {'id': 4, 'x': 155, 'y': 297}],
+    "flakes": [(621, 403), (1118, 506), (364, 753), (606, 174), (179, 89), (365, 369), (1333, 557), (649, 604), (922, 709)],
+    "pond": {'x': 235, 'y': 690, 'rx': 125, 'ry': 64},
+    "seeker": (700, 70),
+    "hiders": [(560, 835), (700, 850), (840, 835), (700, 800)],
+}
 
-    def free(x, y, r, margin=0):
-        for (ox, oy, orr) in solid + [(b[0], b[1], b[2]) for b in bushes] + [(b["x"], b["y"], 22) for b in boxes]:
-            if math.hypot(x - ox, y - oy) < r + orr + margin: return False
-        return True
-    anchors = [(380, 230), (1020, 230), (380, 670), (1020, 670)]
-    for i, (ax, ay) in enumerate(anchors):
-        boxes.append({"id": i + 1, "x": ax + rnd.randint(-60, 60), "y": ay + rnd.randint(-40, 40)})
-    for _ in range(900):
-        if len(solid) >= 44: break
-        x, y, r = rnd.randint(40, W - 40), rnd.randint(40, H - 40), rnd.randint(20, 28)
-        if math.hypot(x - W / 2, y - H / 2) < 110: continue   # центр свободен: там стартуют искатели
-        if free(x, y, r, 40): solid.append((x, y, r))
-    for _ in range(900):
-        if len(bushes) >= 16: break
-        x, y, r = rnd.randint(60, W - 60), rnd.randint(60, H - 60), rnd.randint(40, 55)
-        if all(math.hypot(x - sx, y - sy) > r + sr + 10 for sx, sy, sr in solid) and \
-           all(math.hypot(x - b[0], y - b[1]) > r + b[2] for b in bushes) and \
-           all(math.hypot(x - bx["x"], y - bx["y"]) > r + 30 for bx in boxes):
-            bushes.append((x, y, r))
-    for _ in range(400):
-        if len(spawns) >= 12: break
-        x, y = rnd.randint(60, W - 60), rnd.randint(60, H - 60)
-        if math.hypot(x - W / 2, y - H / 2) > 300 and free(x, y, PLAYER_R + 6, 20): spawns.append((x, y))
-    snow = [(rnd.randint(0, W), rnd.randint(0, H), rnd.randint(18, 60)) for _ in range(26)]
-    return {"w": W, "h": H, "trees": solid, "bushes": bushes, "boxes": boxes, "spawns": spawns, "snow": snow,
-            "start": (W / 2, H / 2), "vis_r": VIS_R, "box_time": BOX_TIME, "box_range": BOX_RANGE,
+
+def _build_map():
+    rnd = random.Random(20261231)
+    solid = [(t[0], t[1], t[2], 1 if t[3] else 0) for t in WINTER["trees"]] + list(WINTER["snowmen"]) + list(WINTER["lamps"])
+    snow = [(rnd.randint(0, W), rnd.randint(0, H), rnd.randint(18, 60)) for _ in range(26)]   # сугробы для фона
+    return {"w": W, "h": H, "trees": solid, "bushes": list(WINTER["bushes"]), "boxes": [dict(b) for b in WINTER["boxes"]],
+            "spawns": list(WINTER["hiders"]), "snow": snow, "flakes": list(WINTER["flakes"]), "pond": dict(WINTER["pond"]),
+            "start": WINTER["seeker"], "theme": "winter", "vis_r": VIS_R, "box_time": BOX_TIME, "box_range": BOX_RANGE,
             "player_r": PLAYER_R, "neon_dist": NEON_DIST, "hider_speed": HIDER_SPEED, "seeker_speed": SEEKER_SPEED}
 
 MAP = _build_map()
@@ -81,6 +71,7 @@ def public_map():
     m = dict(MAP)
     m["trees"] = [list(t) for t in MAP["trees"]]; m["bushes"] = [list(b) for b in MAP["bushes"]]
     m["snow"] = [list(s) for s in MAP["snow"]]; m["spawns"] = []; m["start"] = list(MAP["start"])
+    m["flakes"] = []   # положение облачков (снежинок) игроку приходит в состоянии раунда, на карте их не отдаём
     return m
 
 
@@ -89,7 +80,8 @@ def _in_bush(x, y):
 
 
 def _push_out(x, y, extra_circles=()):
-    for (ox, oy, orr) in list(MAP["trees"]) + list(extra_circles):
+    for c in list(MAP["trees"]) + list(extra_circles):
+        ox, oy, orr = c[0], c[1], c[2]
         d = math.hypot(x - ox, y - oy); need = PLAYER_R + orr
         if d < need:
             if d < 1e-6: x += need; continue
@@ -316,10 +308,8 @@ class Hub:
         for p in lb.players.values(): p.dx = p.dy = 0.0; p.caught = False; p.clouds = 0; p.breaking = None
         lb.boxes = [{"id": b["id"], "x": b["x"], "y": b["y"], "broken": False, "by": None, "start": None} for b in MAP["boxes"]]
         lb.clouds = []
-        for i in range(CLOUDS_ON_MAP):
-            for _ in range(200):
-                x, y = rnd.randint(50, W - 50), rnd.randint(50, H - 50)
-                if _push_out(x, y) == (x, y) and not _in_bush(x, y): lb.clouds.append({"id": i + 1, "x": float(x), "y": float(y)}); break
+        for i, (x, y) in enumerate(MAP["flakes"][:CLOUDS_ON_MAP]):   # 9 снежинок-облачков на фиксированных местах карты
+            lb.clouds.append({"id": i + 1, "x": float(x), "y": float(y)})
         lb.seeker_hp = SEEKER_HP
         lb.state = "playing"; lb.round_start = now; lb.round_end = now + ROUND_SEC; lb.last_step = now; lb.start_at = None
         lb.event("Раунд начался! Искатели ждут 8 секунд")

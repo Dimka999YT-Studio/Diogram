@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from db import supabase, spend_balance, add_balance
 
 MSK = timezone(timedelta(hours=3))
-SEASON = "autumn_2026"
+SEASON = "winter_2026"
 SERIES = "autumn_2026"
 DAILY_GAMES = 5
 
