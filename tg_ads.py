@@ -15,6 +15,15 @@ from db import supabase
 
 TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()       # токен бота: только для проверки initData; пусто = приложение закрыто
 ADSGRAM_BLOCK_ID = os.environ.get("ADSGRAM_BLOCK_ID", "").strip()  # ID рекламного блока Adsgram
+AD_NETWORK = os.environ.get("AD_NETWORK", "adsgram").strip().lower()    # adsgram | monetag (для /tgapp/miner)
+MONETAG_ZONE = os.environ.get("MONETAG_ZONE", "").strip()              # ID зоны Rewarded Interstitial Monetag (только цифры)
+MONETAG_SDK_URL = os.environ.get("MONETAG_SDK_URL", "https://libtl.com/sdk.js").strip()
+
+def ad_config():
+    """Что отдать странице Miner Deal: сеть и её идентификаторы (публичные). Неверные значения = реклама не настроена."""
+    if AD_NETWORK == "monetag" and MONETAG_ZONE.isdigit() and MONETAG_SDK_URL.startswith("https://"):
+        return {"net": "monetag", "zone": MONETAG_ZONE, "sdk": MONETAG_SDK_URL}
+    return {"net": "adsgram", "block": ADSGRAM_BLOCK_ID or None}
 ADS_REWARDS = [0, 2, 3, 5, 10]   # тысячные кристалла по номеру показа за день; дальше последняя награда
 ADS_CAP = 20                     # показов в сутки (по МСК)
 ADS_GAP = 25                     # секунд между засчитанными показами
