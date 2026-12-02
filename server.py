@@ -2593,6 +2593,20 @@ def file_link(mid):
     exp = (int(time.time()) // FILE_LINK_BUCKET_SEC + 2) * FILE_LINK_BUCKET_SEC   # одна ссылка на час: браузер может кэшировать
     return f"/api/f/{mid}/{exp}/{_file_sig(mid, exp)}"
 
+def _chfile_sig(pid, exp):
+    return hmac.new(_FILE_LINK_KEY, f"ch.{pid}.{exp}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+def channel_file_link(pid):
+    exp = (int(time.time()) // FILE_LINK_BUCKET_SEC + 2) * FILE_LINK_BUCKET_SEC
+    return f"/api/fc/{pid}/{exp}/{_chfile_sig(pid, exp)}"
+
+def sign_channel_attachments(posts):
+    """Фото постов канала отдаём временной ссылкой (бакет закрыт). Вызывать в каждом ответе с постами канала."""
+    for m in posts or []:
+        if m and m.get("attachment_url") and m.get("id") is not None and attachment_key(m["attachment_url"]):
+            m["attachment_url"] = channel_file_link(m["id"])
+    return posts
+
 # Пересланные сообщения начинаются с невидимого знака-метки и строки «↪ Переслано от ...». Знак ставит только сервер:
 # из пользовательского текста и подписей к фото он вырезается, иначе можно было бы подделать «переслано от @owner».
 FWD_MARK = "\u2063"
@@ -2630,6 +2644,23 @@ def api_file(mid, exp, sig):
     if not url: return jsonify({"error": "Файл временно недоступен"}), 502
     resp = redirect(url, 302)
     resp.headers["Cache-Control"] = "private, max-age=120"   # меньше срока подписи (300 с), чтобы браузер не пошёл по протухшему адресу
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+@app.route("/api/fc/<int:pid>/<int:exp>/<sig>")
+def api_channel_file(pid, exp, sig):
+    if not check_rate_limit(f"file_{request.remote_addr}", 600, 60): return jsonify({"error": "Слишком часто"}), 429
+    if exp < time.time() or not hmac.compare_digest(sig.encode("utf-8"), _chfile_sig(pid, exp).encode("utf-8")):
+        return jsonify({"error": "Ссылка устарела"}), 403
+    key = _cache_get(_file_key_cache, ("ch", pid), 3600)
+    if key is _UNSET:
+        row = (supabase.table("channel_messages").select("attachment_url").eq("id", pid).limit(1).execute().data or [{}])[0]
+        key = attachment_key(row.get("attachment_url")); _cache_put(_file_key_cache, ("ch", pid), key)
+    if not key: return jsonify({"error": "Файл не найден"}), 404
+    url = _signed_file_url(key)
+    if not url: return jsonify({"error": "Файл временно недоступен"}), 502
+    resp = redirect(url, 302)
+    resp.headers["Cache-Control"] = "private, max-age=120"
     resp.headers["Referrer-Policy"] = "no-referrer"
     return resp
 
@@ -2944,7 +2975,7 @@ def api_channel_messages(channel_id):
     if not ch: return jsonify({"error": "Канал не найден"}), 404
     if not is_subscribed(channel_id, user["id"]) and ch["owner_id"] != user["id"]: return jsonify({"error": "Ты не подписан"}), 403
     limit = int_arg("limit", 50, 1, 100); offset = int_arg("offset", 0, 0, 100000)
-    messages = decorate_channel_messages(get_channel_messages(channel_id, limit, offset), user["id"])
+    messages = sign_channel_attachments(decorate_channel_messages(get_channel_messages(channel_id, limit, offset), user["id"]))
     subs = supabase.table("channel_subscribers").select("id").eq("channel_id", channel_id).execute()
     owner = get_user_by_id(ch["owner_id"])
     return jsonify({"messages": messages, "channel": {"id": ch["id"], "name": ch["name"], "username": ch.get("username"), "description": ch.get("description"), "type": ch["type"], "avatar_url": ch.get("avatar_url"), "subscribers_count": len(subs.data or []), "is_owner": ch["owner_id"] == user["id"], "can_post": can_post_channel(ch, user), "comments_enabled": linked_group(ch) is not None, "owner": user_public_dict(owner) if owner else None}})
@@ -2996,6 +3027,43 @@ def api_channel_send(channel_id):
     if len(text) > 4000: return jsonify({"error": "Слишком длинное"}), 400
     lg = linked_group(ch)
     msg = save_channel_post(channel_id, user["id"], text, poll, lg["id"] if lg else None)
+    return jsonify({"ok": True, "message": msg})
+
+@app.route("/api/channels/<int:channel_id>/send_photo", methods=["POST"])
+@serialized_per_user
+def api_channel_send_photo(channel_id):
+    """Пост-фото в канал (владелец; персонал, если включён staff_post). Лимит бесплатных фото как в чатах, у персонала без лимита."""
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    ch = get_channel_by_id(channel_id)
+    if not ch: return jsonify({"error": "Канал не найден"}), 404
+    if not can_post_channel(ch, user): return jsonify({"error": "Только владелец может писать"}), 403
+    if not check_rate_limit(f"chsend_{user['id']}", 20, 10): return jsonify({"error": "Слишком часто. Подожди пару секунд."}), 429
+    staff = user.get("role") in STAFF_ROLES
+    if not staff:
+        can, next_date = can_upload_photo(user["id"])
+        if not can: return jsonify({"error": "Бесплатно можно 1 фото раз в 7 дней. Купи PDG для безлимита!", "next_date": next_date.isoformat() if next_date else None}), 429
+    if "file" not in request.files: return jsonify({"error": "Файл не передан"}), 400
+    file = request.files["file"]
+    mime = file.mimetype or ""
+    if mime not in ALLOWED_MIME: return jsonify({"error": "Только JPG, PNG, WEBP, GIF"}), 400
+    caption = strip_fwd_mark(request.form.get("caption") or "").strip()
+    if len(caption) > 500: return jsonify({"error": "Подпись максимум 500 символов"}), 400
+    try:
+        processed, ext = _process_image(file.read(), mime)
+    except ValueError as e: return jsonify({"error": str(e)}), 400
+    filename = f"chphoto_{secrets.token_urlsafe(24)}.{ext}"
+    try:
+        supabase.storage.from_(FILES_BUCKET).upload(filename, processed, file_options={"content-type": f"image/{ext if ext != 'jpg' else 'jpeg'}"})
+        public_url = supabase.storage.from_(FILES_BUCKET).get_public_url(filename)
+    except Exception as e:
+        print(f"[channel photo] {e!r}"); return jsonify({"error": "Не удалось загрузить файл. Попробуй ещё раз."}), 500
+    lg = linked_group(ch)
+    try: msg = save_channel_post(channel_id, user["id"], caption, None, lg["id"] if lg else None, public_url, len(processed), filename)
+    except Exception as e:
+        print(f"[channel photo save] {e!r}"); return jsonify({"error": "Фото загружено, но пост не сохранился. Возможно, не применена миграция."}), 500
+    if not staff: register_photo_upload(user["id"])
+    sign_channel_attachments([msg])
     return jsonify({"ok": True, "message": msg})
 
 @app.route("/api/channels/<int:channel_id>/groups")
