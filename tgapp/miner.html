@@ -320,7 +320,10 @@
         document.head.appendChild(sc);
       });
       // rewarded interstitial Monetag: промис выполняется, когда ролик досмотрен
-      return { show: async () => { if (!(await ready) || typeof window[fn] !== 'function') throw new Error('ad_unavailable'); return window[fn](); } };
+      // ymid = <Telegram ID>.<случайное>: Monetag вернёт его в postback, сервер по нему засчитывает показ
+      const tgId = (window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe && Telegram.WebApp.initDataUnsafe.user) ? Telegram.WebApp.initDataUnsafe.user.id : 0;
+      const newYmid = () => tgId + '.' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+      return { show: async () => { if (!(await ready) || typeof window[fn] !== 'function') throw new Error('ad_unavailable'); return window[fn]({ ymid: newYmid() }); } };
     }
     if (AD_CFG.net === 'adsgram' && AD_CFG.block && window.Adsgram) return window.Adsgram.init({ blockId: AD_CFG.block });
     return null;
@@ -367,9 +370,11 @@
     if (busy) return false;
     busy = true;
     try {
-      const j = await call('/api/tgminer/act', { action, kind });
+      let j = await call('/api/tgminer/act', { action, kind });
+      // Monetag присылает подтверждение показа на сервер с задержкой: повторяем до ~20 секунд
+      for (let i = 0; i < 10 && j && !j.ok && j.error === 'ad_wait'; i++) { toast('Проверяем показ рекламы...'); await new Promise(r => setTimeout(r, 2000)); j = await call('/api/tgminer/act', { action, kind }); }
       if (!j) return false;
-      if (!j.ok) { toast(j.error || 'Не получилось'); return false; }
+      if (!j.ok) { toast(j.error === 'ad_wait' ? 'Показ рекламы не подтверждён, награда не выдана.' : (j.error || 'Не получилось')); return false; }
       return true;
     } finally { busy = false; }
   }

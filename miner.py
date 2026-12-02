@@ -21,6 +21,11 @@ RENT_SEC = 3600
 CONTRACT_PAY = 40                       # договор списывает один раз при накоплении
 MIN_AD_SEC = 6                          # минимум секунд на один ролик между «начал» и «забрал»
 AD_COUNTS = {"ads_btc": 50, "ads_ton": 5, "heart": 4, "rent": 1}
+# Подтверждение показов Monetag (postback): включается, когда реклама идёт через Monetag и задан MONETAG_POSTBACK_SECRET.
+# Тогда награду за рекламу выдаём, только если Monetag прислал столько показов (monetag_events), сколько роликов в задании.
+import os
+MONETAG_VERIFY = os.environ.get("AD_NETWORK", "").strip().lower() == "monetag" and bool(os.environ.get("MONETAG_POSTBACK_SECRET", "").strip())
+AD_WAIT = "ad_wait"                     # подтверждение ещё не пришло: клиент повторяет запрос
 MAX_WINDOW = 365 * 86400                # за один пересчёт не начисляем больше года
 
 DEFAULT = {"ton": 0.0, "btc": 0.0, "hasMiner": False, "contractSigned": False, "contractPaid": False, "devMiner": False,
@@ -105,7 +110,9 @@ def act(tg, action, kind=None):
     with _lock(tg):
         now = time.time()
         s = accrue(_load(tg), now)
+        s["_tg"] = tg
         err = _do(s, action, kind, now)
+        s.pop("_tg", None)
         if not err: _save(tg, s)
         else: _save(tg, s)   # пересчёт доходов сохраняем в любом случае
         res = {"ok": not err, "state": _public(s, now)}
@@ -120,6 +127,12 @@ def _claim_ads(s, key, now):
     if not isinstance(p, dict) or p.get("kind") != key: return "Сначала начни просмотр рекламы"
     el = now - float(p.get("t") or 0)
     if el < n * MIN_AD_SEC: return "Реклама не досмотрена"
+    if MONETAG_VERIFY:
+        try:
+            got = supabase.rpc("monetag_consume", {"p_tg": int(s.get("_tg") or 0), "p_since": datetime.fromtimestamp(float(p.get("t") or 0) - 5, timezone.utc).isoformat(), "p_need": n}).execute().data
+        except Exception as e:
+            print(f"[monetag consume] {e!r}"); return "Сервис недоступен"
+        if not got: return AD_WAIT
     s["pending"] = None
     return None
 
@@ -295,3 +308,18 @@ def admin_toggle(item_id):
     new = not it["active"]
     supabase.table("miner_shop_items").update({"active": new}).eq("id", item_id).execute()
     return {"ok": True, "active": new}
+
+
+def monetag_postback(args):
+    """Запрос Monetag о показе (GET). Секрет в адресе проверяет server.py. Сохраняем только показы (impression), по одному на ymid.
+    Telegram ID берём из поля telegram_id, а если его нет, из префикса ymid вида <tg>.<случайное>."""
+    ymid = str(args.get("ymid") or "")[:80]
+    if not ymid or str(args.get("event_type") or "") != "impression": return
+    tg = str(args.get("telegram_id") or "")
+    if not tg.isdigit(): tg = ymid.split(".", 1)[0]
+    if not tg.isdigit() or len(tg) > 15: return
+    valued = str(args.get("reward_event_type") or "") == "valued"
+    if os.environ.get("MONETAG_REQUIRE_VALUED", "").strip() == "1" and not valued: return
+    try: price = float(args.get("estimated_price") or 0)
+    except ValueError: price = 0.0
+    supabase.table("monetag_events").upsert({"ymid": ymid, "tg_id": int(tg), "valued": valued, "price": price}, on_conflict="ymid", ignore_duplicates=True).execute()
