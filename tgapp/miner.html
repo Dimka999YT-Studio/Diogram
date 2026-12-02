@@ -308,8 +308,23 @@
 
 <script>
   // Состояние игры хранится на сервере (по Telegram ID). Клиент показывает его и просит действия.
-  const AD_BLOCK = __ADSGRAM_BLOCK_ID__;
-  const AdController = (AD_BLOCK && window.Adsgram) ? window.Adsgram.init({ blockId: AD_BLOCK }) : null;
+  // Рекламная сеть задаётся сервером (переменные AD_NETWORK = adsgram | monetag, ADSGRAM_BLOCK_ID, MONETAG_ZONE, MONETAG_SDK_URL).
+  const AD_CFG = __AD_CONFIG__;
+  const AdController = (function () {
+    if (AD_CFG.net === 'monetag' && AD_CFG.zone && /^[0-9]+$/.test(String(AD_CFG.zone))) {
+      const fn = 'show_' + AD_CFG.zone;
+      const ready = new Promise((resolve) => {
+        const sc = document.createElement('script');
+        sc.src = AD_CFG.sdk; sc.setAttribute('data-zone', String(AD_CFG.zone)); sc.setAttribute('data-sdk', fn);
+        sc.onload = () => resolve(true); sc.onerror = () => resolve(false);
+        document.head.appendChild(sc);
+      });
+      // rewarded interstitial Monetag: промис выполняется, когда ролик досмотрен
+      return { show: async () => { if (!(await ready) || typeof window[fn] !== 'function') throw new Error('ad_unavailable'); return window[fn](); } };
+    }
+    if (AD_CFG.net === 'adsgram' && AD_CFG.block && window.Adsgram) return window.Adsgram.init({ blockId: AD_CFG.block });
+    return null;
+  })();
   const BASE_POWER_PER_MIN = 0.00000000000001, DEV_MINER_PER_DAY = 0.5;
   const TG = (window.Telegram && Telegram.WebApp) ? Telegram.WebApp : null;
   try { if (TG) { TG.ready(); TG.expand(); } } catch (e) {}
@@ -368,7 +383,7 @@
     });
   }
 
-  // Реклама Adsgram n раз подряд: сервер знает, когда начался просмотр, и не выдаёт награду раньше времени.
+  // Реклама (Adsgram или Monetag) n раз подряд: сервер знает, когда начался просмотр, и не выдаёт награду раньше времени.
   async function watchAds(kind, n) {
     if (busy) return false;
     if (!AdController) { toast('Реклама пока не настроена.'); return false; }

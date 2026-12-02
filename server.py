@@ -1787,7 +1787,7 @@ def tgapp_ads():
 def tgapp_miner():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tgapp", "miner.html")
     with open(path, "r", encoding="utf-8") as f: html = f.read()
-    html = html.replace("__ADSGRAM_BLOCK_ID__", json.dumps(tg_ads.ADSGRAM_BLOCK_ID or None))
+    html = html.replace("__AD_CONFIG__", json.dumps(tg_ads.ad_config()).replace("<", "\\u003c"))
     return Response(html.encode("utf-8"), mimetype="text/html", headers={"Cache-Control": "no-store"})
 
 def _tgads_user():
