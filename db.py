@@ -991,20 +991,26 @@ def set_channel_linked_chat(channel_id: int, chat_id) -> bool:
         return False
 
 
-def save_channel_post(channel_id: int, sender_id: int, text: str, poll: dict = None, linked_chat_id=None) -> dict:
-    """Сохраняет пост канала. Если к каналу привязана группа, дублирует пост в группу (к нему крепятся комментарии)."""
+def save_channel_post(channel_id: int, sender_id: int, text: str, poll: dict = None, linked_chat_id=None,
+                      attachment_url: str = None, attachment_size: int = None, attachment_name: str = None) -> dict:
+    """Сохраняет пост канала. Если к каналу привязана группа, дублирует пост в группу (к нему крепятся комментарии).
+    С attachment_url это пост-фото (миграция 20261202_channel_photos.sql): в группу уходит сообщение типа photo с той же ссылкой."""
     row = {"channel_id": channel_id, "sender_id": sender_id, "text": text}
     if poll:
         row["poll"] = poll
+    if attachment_url:
+        row["attachment_url"] = attachment_url
     res = supabase.table("channel_messages").insert(row).execute()
     post = res.data[0] if res.data else None
     if post and linked_chat_id:
         try:
             mirror_text = ("📊 " + text) if poll else text
-            mres = supabase.table("messages").insert({
-                "chat_id": linked_chat_id, "sender_id": sender_id, "text": mirror_text,
-                "type": "text", "channel_post_id": post["id"],
-            }).execute()
+            mrow = {"chat_id": linked_chat_id, "sender_id": sender_id, "text": mirror_text,
+                    "type": "text", "channel_post_id": post["id"]}
+            if attachment_url:
+                mrow.update({"type": "photo", "attachment_url": attachment_url, "attachment_size": attachment_size,
+                             "attachment_name": attachment_name, "file_size": attachment_size, "file_name": attachment_name})
+            mres = supabase.table("messages").insert(mrow).execute()
             if mres.data:
                 post["discussion_message_id"] = mres.data[0]["id"]
                 supabase.table("channel_messages").update({"discussion_message_id": post["discussion_message_id"]}).eq("id", post["id"]).execute()

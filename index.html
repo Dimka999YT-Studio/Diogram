@@ -534,6 +534,7 @@
       <button class="send-btn" id="send-btn">➤</button>
     </div>
     <input type="file" id="photo-file-input" accept="image/*" style="display:none;">
+    <input type="file" id="channel-photo-input" accept="image/jpeg,image/png,image/webp,image/gif" style="display:none;">
   </div>
 
   <!-- CHANNEL -->
@@ -1735,7 +1736,8 @@ function pollHtml(m) {
 function appendChannelMessage(m) {
   const box = document.getElementById("channel-messages"); const empty = box.querySelector(".empty-state"); if (empty) empty.remove();
   const d = document.createElement("div"); d.className = "msg other"; d.setAttribute("data-mid", String(parseInt(m.id, 10) || 0));
-  d.innerHTML = (m.poll ? pollHtml(m) : linkify(m.text)) + '<span class="time">' + fmtTime(m.created_at) + '</span>'
+  const chImg = m.attachment_url ? '<img src="' + escapeAttr(m.attachment_url) + '" class="msg-photo" onclick="openPhotoViewer(this.src)">' : "";
+  d.innerHTML = chImg + (m.poll ? pollHtml(m) : (m.text ? linkify(m.text) : "")) + '<span class="time">' + fmtTime(m.created_at) + '</span>'
     + (m.discussion_message_id ? '<button class="comments-btn" data-comments="1">💬 Комментарии' + (m.comments_count ? " (" + (parseInt(m.comments_count, 10) || 0) + ")" : "") + '</button>' : "");
   d._raw = m.poll ? "" : (m.text || "");
   const mineRx = (m.reactions || []).find(r => r.mine); if (mineRx) d.setAttribute("data-myrx", mineRx.emoji);
@@ -1804,8 +1806,20 @@ async function sendChannelMessage() {
 
 document.getElementById("btn-channel-attach").onclick = () => {
     if (!currentChannel) return;
-    document.getElementById("photo-file-input").accept = "image/*";
-    document.getElementById("photo-file-input").click();
+    document.getElementById("channel-photo-input").click();
+};
+document.getElementById("channel-photo-input").onchange = async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f || !currentChannel) return;
+  if (f.size > 10 * 1024 * 1024) { alert("Фото больше 10 МБ"); return; }
+  const input = document.getElementById("channel-input"); const caption = input.value.trim();
+  const fd = new FormData(); fd.append("file", f); fd.append("caption", caption);
+  const btn = document.getElementById("btn-channel-attach"); btn.disabled = true;
+  try {
+    await api("/api/channels/" + currentChannel.id + "/send_photo", { method: "POST", body: fd });
+    resetInput(input);
+    const data = await api("/api/channels/" + currentChannel.id + "/messages"); renderChannelMessages(data.messages);
+  } catch (err) { if (err.message !== "banned") alert("Ошибка: " + err.message); }
+  finally { btn.disabled = false; }
 };
 
 function startChannelPolling() {
