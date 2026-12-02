@@ -1842,6 +1842,18 @@ def api_tgminer_buy():
     except Exception as e:
         print(f"[tgminer buy] {e!r}"); return jsonify({"error": "Сервис недоступен"}), 503
 
+@app.route("/api/monetag/postback", methods=["GET"])
+def api_monetag_postback():
+    """Подтверждение показа от Monetag (настройка Postback у приложения). Адрес защищён секретом MONETAG_POSTBACK_SECRET в параметре secret (пусто = закрыт).
+    Сохраняет показ по ymid; награду выдаёт miner.py при следующем действии игрока."""
+    want = os.environ.get("MONETAG_POSTBACK_SECRET", "").strip()
+    got = request.args.get("secret", "")
+    if not want or not hmac.compare_digest(got.encode("utf-8"), want.encode("utf-8")): return jsonify({"error": "forbidden"}), 403
+    try: miner.monetag_postback(request.args)
+    except Exception as e:
+        print(f"[monetag postback] {e!r}"); return jsonify({"error": "retry"}), 503   # Monetag повторит запрос
+    return jsonify({"ok": True})
+
 @app.route("/api/tgads/reward", methods=["GET"])
 def api_tgads_reward():
     """Reward URL для Adsgram (GET ?userid=<Telegram ID>): подтверждение показа. Подписи у Adsgram нет, поэтому ничего не начисляем (любой мог бы вызвать адрес), только отвечаем 200 и пишем в лог."""
