@@ -185,6 +185,10 @@
   .gp-chatbar button { flex: none; }
   .gp-log { position: absolute; left: 10px; top: 80px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; max-width: 70%; line-height: 1.4; }
   .gp-act { position: absolute; right: 16px; bottom: 24px; padding: 16px 18px; border: 0; border-radius: 50%; background: #ff9f43; color: #1a1206; font-weight: 800; font-size: 14px; display: none; cursor: pointer; }
+  .gp-act2 { position: absolute; right: 16px; padding: 12px 14px; border: 0; border-radius: 16px; background: #5ac8fa; color: #06202e; font-weight: 800; font-size: 13px; display: none; cursor: pointer; }
+  #gp-fire { bottom: 100px; background: #7fd8ff; } #gp-cage { bottom: 150px; background: #ffd166; } #gp-peek { bottom: 100px; right: 90px; background: #c9b6ff; }
+  #gp-cagebox { position: absolute; left: 12px; right: 12px; bottom: 16px; background: rgba(14,22,33,0.92); border-radius: 16px; padding: 12px; color: #fff; display: none; text-align: center; }
+  #gp-cagebox button { margin: 4px; padding: 9px 12px; border: 0; border-radius: 12px; font-weight: 700; cursor: pointer; background: #2c3e55; color: #fff; } #gp-cagebox button.on { background: #ff9f43; color: #1a1206; }
   .gp-center { position: absolute; left: 16px; right: 16px; top: 25%; background: rgba(14,22,33,0.9); border-radius: 16px; padding: 16px; text-align: center; color: #fff; display: none; }
   .gp-center h3 { margin: 0 0 8px; }
   .gp-center .gp-pl { font-size: 14px; line-height: 1.7; }
@@ -787,7 +791,11 @@
     <div class="gp-log" id="gp-log"></div>
     <div class="gp-chat" id="gp-chat"></div>
     <form class="gp-chatbar" id="gp-chatbar" autocomplete="off"><span class="rb-chip" id="gp-chat-rb" title="Сообщение стоит 1 радужный круг"></span><input id="gp-chat-input" maxlength="100" placeholder="Сообщение лобби…" enterkeyhint="send"><button class="gp-btn" type="submit">➤</button></form>
-    <button class="gp-act" id="gp-act">🔨<br>Ломать</button>
+    <button class="gp-act" id="gp-act">🎁<br>Открыть</button>
+    <button class="gp-act2" id="gp-fire">🔫 Огонь</button>
+    <button class="gp-act2" id="gp-cage">🔒 В клетку</button>
+    <button class="gp-act2" id="gp-peek">👁 Заглянуть</button>
+    <div id="gp-cagebox"></div>
     <div class="gp-center" id="gp-center"></div>
   </div>
 
@@ -3161,7 +3169,7 @@ async function gamePlay(box) {
     let h = '<div class="game-h">🎮 Играть</div><div class="game-note" style="margin-top:-4px;">' + (d.staff ? 'Ты сотрудник: всегда искатель, игры не тратятся, в топе не участвуешь.' : 'Ты прячешься, пока тебя не поймал искатель. Игр осталось: <b>' + left + '</b>.') + '</div>';
     h += '<div style="margin:0 16px 12px;"><button class="btn" data-lobby="auto"' + (d.active && (d.staff || d.games_left > 0) ? '' : ' disabled') + '>⚡ Быстрый вход</button></div>';
     for (const sl of d.slots) h += gameLobbyRow(sl, d.active && (d.staff || d.games_left > 0));
-    h += '<div class="game-note">Правила: на карте 9 облачков и 4 коробки. Прячущиеся собирают облачка и ломают коробки (клик по коробке, ждать 10 секунд): каждая сломанная коробка снимает у искателя 25 из 100 HP. Искатель ловит касанием. Раунд 5 минут. Если победили прячущиеся, всем им +1 облачко. Пойманный теряет облачка раунда.</div>';
+    h += '<div class="game-note">Правила (зимний сезон): на карте 9 снежинок-облачков и 10 новогодних подарков. Прячущиеся собирают облачка и открывают подарки (нажать и ждать 5 секунд, подарок с ледяной пушкой 10 секунд): каждый подарок снимает у искателя 10 из 100 HP. В подарке может быть ледяная пушка: 1 патрон, летит по прямой, можно промахнуться, замораживает искателя на 1 минуту. Искатель сажает пойманных в клетки (1–3 на карте, они видны всем); можно и самому зайти в клетку. В клетке выбираешь: ждать 5 минут, ждать выпускающего с ключом или стать помощником искателя (без облачек за победу). Облачка, оставшиеся в клетке, вернутся, если тебя выпустят. Раунд 10 минут. Если победили прячущиеся, всем им +1 облачко. Если все прячущиеся в клетках, побеждают искатели.</div>';
     box.innerHTML = h;
   };
   await render();
@@ -3272,14 +3280,14 @@ document.getElementById("btn-game-back").onclick = () => { gameStopLobbyPoll(); 
 
 
 // ---------- КАРТА: клиент (рисует и отправляет ввод; всё решает сервер) ----------
-const GR = { on: false, map: null, st: null, me: { x: 0, y: 0 }, srv: { x: 0, y: 0 }, others: new Map(), keys: {}, joy: null, brk: 0, lastResp: 0, loopId: 0, cam: { x: 0, y: 0 }, raf: 0 };
+const GR = { on: false, map: null, st: null, me: { x: 0, y: 0 }, srv: { x: 0, y: 0 }, others: new Map(), keys: {}, joy: null, brk: 0, act: {}, lastResp: 0, loopId: 0, cam: { x: 0, y: 0 }, raf: 0 };
 function grCanvas() { return document.getElementById("game-canvas"); }
 function grResize() { const c = grCanvas(), r = c.parentElement.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); c.width = Math.max(1, Math.floor(r.width * dpr)); c.height = Math.max(1, Math.floor(r.height * dpr)); c._dpr = dpr; }
 window.addEventListener("resize", () => { if (GR.on) grResize(); });
 async function gameRunStart() {
   show("screen-gameplay"); grResize();
   GR.map = GR.map || await api("/api/game/map");
-  GRC.seen = 0; document.getElementById("gp-chat").textContent = ""; grChatClose(); GR.on = true; GR.st = null; GR.others.clear(); GR.keys = {}; GR.joy = null; GR.brk = 0; GR.me = null; const id = ++GR.loopId;
+  GRC.seen = 0; document.getElementById("gp-chat").textContent = ""; grChatClose(); GR.on = true; GR.st = null; GR.others.clear(); GR.keys = {}; GR.joy = null; GR.brk = 0; GR.act = {}; GR.me = null; GR.aim = [0, 1]; const id = ++GR.loopId;
   document.getElementById("gp-center").style.display = "none"; document.getElementById("gp-log").textContent = "";
   grLoop(id); cancelAnimationFrame(GR.raf); GR.raf = requestAnimationFrame(grDraw);
 }
@@ -3287,7 +3295,7 @@ async function grLoop(id) {
   while (GR.on && GR.loopId === id) {
     const t0 = Date.now(); let dx = 0, dy = 0;
     const v = grInput(); dx = v.x; dy = v.y;
-    const body = { dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100 }; if (GR.brk) { body.brk = GR.brk; GR.brk = 0; }
+    const body = { dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100 }; if (GR.brk) { body.brk = GR.brk; GR.brk = 0; } if (v.x || v.y) GR.aim = [v.x, v.y]; Object.assign(body, GR.act); GR.act = {};
     try {
       const st = await api("/api/game/tick", { method: "POST", body: JSON.stringify(body) });
       if (!GR.on || GR.loopId !== id) return;
@@ -3348,7 +3356,7 @@ function grApply(st) {
   for (const o of st.others) {
     seen.add(o.id); if (o.x === undefined) continue;
     const prev = GR.others.get(o.id);
-    GR.others.set(o.id, { id: o.id, name: o.name, role: o.role, caught: o.caught, near: !!o.near, vx: o.vx || 0, vy: o.vy || 0, tx: o.x, ty: o.y, x: prev ? prev.x : o.x, y: prev ? prev.y : o.y, t: performance.now() });
+    GR.others.set(o.id, { id: o.id, name: o.name, role: o.role, caught: o.caught, near: !!o.near, helper: !!o.helper, frozen: o.frozen || 0, vx: o.vx || 0, vy: o.vy || 0, tx: o.x, ty: o.y, x: prev ? prev.x : o.x, y: prev ? prev.y : o.y, t: performance.now() });
   }
   for (const id of [...GR.others.keys()]) if (!seen.has(id)) GR.others.delete(id);
   grChatRender(st.chat || []);
@@ -3356,15 +3364,15 @@ function grApply(st) {
 }
 function grHud(st) {
   const L = st.lobby, me = st.me; document.getElementById("gp-lobby").textContent = "Лобби №" + L.num;
-  const roleTxt = me.role === "seeker" ? "🔦 Искатель" : (me.caught ? "👻 Пойман" : "🫥 Прячешься");
+  const roleTxt = me.role === "seeker" ? (me.helper ? "🔦 Помощник" : "🔦 Искатель") + (me.frozen > 0 ? " ❄ " + Math.ceil(me.frozen) + " с" : "") : (me.caught ? "🔒 В клетке" : "🫥 Прячешься" + (me.gun ? " 🔫" : ""));
   document.getElementById("gp-role").textContent = roleTxt;
   const tm = document.getElementById("gp-time"), hp = document.getElementById("gp-hp"), bx = document.getElementById("gp-boxes");
-  document.getElementById("gp-clouds").textContent = me.role === "hider" ? "☁ " + me.clouds : "";
+  document.getElementById("gp-clouds").textContent = me.role === "hider" ? "☁ " + me.clouds + (me.lost ? " (+" + me.lost + " в клетке)" : "") : "";
   const log = document.getElementById("gp-log"); log.innerHTML = ""; log.style.display = L.state === "ended" ? "none" : ""; for (const e of st.events.slice(-3)) { const d = document.createElement("div"); d.textContent = e.text; log.appendChild(d); }
   const center = document.getElementById("gp-center"), act = document.getElementById("gp-act");
   if (L.state === "waiting") {
     tm.textContent = L.start_in !== null && L.start_in !== undefined ? "Старт через " + Math.ceil(L.start_in) + " с" : "Ожидание";
-    hp.style.display = "none"; bx.style.display = "none"; act.style.display = "none";
+    hp.style.display = "none"; bx.style.display = "none"; act.style.display = "none"; grBtns(null);
     center.style.display = "block"; center.innerHTML = "";
     const h = document.createElement("h3"); h.textContent = L.has_seeker ? "Ждём игроков" : "Ждём искателя"; center.appendChild(h);
     const pl = document.createElement("div"); pl.className = "gp-pl"; pl.textContent = L.players.map(p => (p.role === "seeker" ? "🔦 " : "🫥 ") + p.name + (p.me ? " (ты)" : "")).join("\n"); pl.style.whiteSpace = "pre-line"; center.appendChild(pl);
@@ -3372,18 +3380,18 @@ function grHud(st) {
     GR.endedShown = false;
   } else if (L.state === "playing") {
     const left = Math.max(0, Math.ceil(st.time_left)); tm.textContent = "⏱ " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
-    hp.style.display = ""; hp.textContent = "❤ Искатель " + st.seeker_hp + "/100"; bx.style.display = ""; bx.textContent = "📦 " + st.boxes.filter(b => b.broken).length + "/4";
+    hp.style.display = ""; hp.textContent = "❤ Искатель " + st.seeker_hp + "/100"; bx.style.display = ""; bx.textContent = "🎁 " + st.boxes.filter(b => b.broken).length + "/" + st.boxes.length;
     center.style.display = st.freeze_left > 0 ? "block" : "none";
     if (st.freeze_left > 0) { center.style.top = "12%"; center.innerHTML = ""; const h = document.createElement("h3"); h.textContent = me.role === "seeker" ? "Ждём " + Math.ceil(st.freeze_left) + " с: прячущиеся разбегаются" : "Беги и прячься! Искатель стартует через " + Math.ceil(st.freeze_left) + " с"; center.appendChild(h); }
     GR.endedShown = false;
   } else if (L.state === "ended") {
-    tm.textContent = "Раунд закончен"; hp.style.display = "none"; bx.style.display = "none"; act.style.display = "none";
+    tm.textContent = "Раунд закончен"; hp.style.display = "none"; bx.style.display = "none"; act.style.display = "none"; grBtns(null);
     const r = st.result; center.style.display = "block"; center.style.top = "15%"; center.innerHTML = "";
     const h = document.createElement("h3"); const mineWin = (me.role === "seeker" && r.winner === "seekers") || (me.role === "hider" && r.winner === "hiders");
     h.textContent = r.winner === "abandoned" ? "Раунд отменён" : (mineWin ? "🎉 Победа!" : "Поражение"); center.appendChild(h);
     const why = document.createElement("div"); why.className = "game-note"; why.style.margin = "0 0 8px"; why.textContent = r.reason; center.appendChild(why);
     const pl = document.createElement("div"); pl.className = "gp-pl"; pl.style.whiteSpace = "pre-line";
-    pl.textContent = r.players.map(p => (p.role === "seeker" ? "🔦 " : "🫥 ") + p.name + (p.role === "hider" ? ": ☁ +" + p.clouds + (p.caught ? " (был пойман)" : "") : "")).join("\n"); center.appendChild(pl);
+    pl.textContent = r.players.map(p => (p.role === "seeker" ? "🔦 " : "🫥 ") + p.name + (p.role === "hider" ? ": ☁ +" + p.clouds + (p.caught ? " (в клетке)" : "") : "")).join("\n"); center.appendChild(pl);
     const b = document.createElement("button"); b.className = "btn"; b.style.marginTop = "12px"; b.textContent = "Вернуться в меню"; b.onclick = () => grBackToLobbies(); center.appendChild(b);
     GR.endedShown = true;
   }
@@ -3395,7 +3403,7 @@ async function grBackToLobbies(msg) {
   gameView = "menu"; show("screen-game"); gameRender();
 }
 document.getElementById("gp-exit").onclick = () => { if (GR.st && GR.st.lobby.state === "playing" && !confirm("Выйти из раунда? Облачки раунда пропадут.")) return; grBackToLobbies(); };
-window.addEventListener("keydown", (e) => { if (!GR.on) return; if (e.target && e.target.id === "gp-chat-input") { if (e.code === "Escape") grChatClose(); return; } if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault(); GR.keys[e.code] = true; if (e.code === "KeyE" || e.code === "Space") grTryBreak(); });
+window.addEventListener("keydown", (e) => { if (!GR.on) return; if (e.target && e.target.id === "gp-chat-input") { if (e.code === "Escape") grChatClose(); return; } if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault(); GR.keys[e.code] = true; if (e.code === "KeyE" || e.code === "Space") grTryBreak(); if (e.code === "KeyF") grFire(); if (e.code === "KeyC") grEnterCage(); if (e.code === "KeyQ") grPeek(); });
 window.addEventListener("keyup", (e) => { GR.keys[e.code] = false; });
 function grNearBox() {
   if (!GR.st || !GR.me || GR.st.lobby.state !== "playing" || GR.st.me.role !== "hider" || GR.st.me.caught) return null;
@@ -3403,7 +3411,44 @@ function grNearBox() {
   return null;
 }
 function grTryBreak() { const b = grNearBox(); if (b && !b.by_me) GR.brk = b.id; }
+function grBoxAt(range) {   // ближайший неоткрытый подарок
+  if (!GR.st || !GR.me || !GR.st.boxes) return null; let best = null, bd = range;
+  for (const b of GR.st.boxes) { if (b.broken) continue; const mb = GR.map.boxes.find(x => x.id === b.id); if (!mb) continue; const d = Math.hypot(GR.me.x - mb.x, GR.me.y - mb.y); if (d <= bd) { bd = d; best = b; } }
+  return best;
+}
+function grNearCage() {
+  if (!GR.st || !GR.me || !GR.st.cages) return null; let best = null, bd = GR.map.cage_range - 6;
+  for (const c of GR.st.cages) { const d = Math.hypot(GR.me.x - c.x, GR.me.y - c.y); if (d <= bd) { bd = d; best = c; } }
+  return best;
+}
+function grEnterCage() { const st = GR.st; if (st && st.lobby.state === "playing" && st.me.role === "hider" && !st.me.caught && grNearCage()) GR.act.cage = true; }
+function grFire() { const st = GR.st; if (st && st.lobby.state === "playing" && st.me.role === "hider" && !st.me.caught && st.me.gun > 0) GR.act.fire = GR.aim.slice(); }
+function grPeek() { const st = GR.st; if (!st || st.lobby.state !== "playing" || st.me.role !== "seeker" || st.me.peek) return; const b = grBoxAt(GR.map.box_range - 5); if (b && b.gun === null) GR.act.peek = b.id; }
 document.getElementById("gp-act").addEventListener("click", grTryBreak);
+document.getElementById("gp-fire").addEventListener("click", grFire);
+document.getElementById("gp-cage").addEventListener("click", grEnterCage);
+document.getElementById("gp-peek").addEventListener("click", grPeek);
+function grBtns(st) {
+  const fire = document.getElementById("gp-fire"), cage = document.getElementById("gp-cage"), peek = document.getElementById("gp-peek"), cb = document.getElementById("gp-cagebox");
+  if (!st || st.lobby.state !== "playing") { fire.style.display = cage.style.display = peek.style.display = cb.style.display = "none"; return; }
+  const me = st.me, hider = me.role === "hider" && !me.caught;
+  fire.style.display = hider && me.gun > 0 ? "block" : "none";
+  cage.style.display = hider && grNearCage() ? "block" : "none";
+  const pb = me.role === "seeker" ? grBoxAt(GR.map.box_range - 5) : null;
+  peek.style.display = pb && pb.gun === null ? "block" : "none"; peek.textContent = me.peek ? "👁 " + Math.round(me.peek.progress * 100) + "%" : "👁 Заглянуть";
+  // клетка: выбор, пока сидишь
+  if (me.role === "hider" && me.caught && me.cage) {
+    cb.style.display = "block"; const left = me.cage_left; const key = JSON.stringify([me.cage_mode, left === null ? -1 : Math.ceil(left / 5)]);
+    if (cb._k !== key) {
+      cb._k = key; cb.innerHTML = "";
+      const t = document.createElement("div"); t.style.cssText = "font-weight:700;margin-bottom:4px"; t.textContent = "🔒 Ты в клетке. Облачка вернутся, если тебя выпустят."; cb.appendChild(t);
+      const b1 = document.createElement("button"); b1.className = me.cage_mode === "timer" ? "on" : ""; const ls = left === null ? 0 : Math.ceil(left); b1.textContent = left === null ? "⏳ Ждать 5 минут" : "⏳ Ждать: " + Math.floor(ls / 60) + ":" + String(ls % 60).padStart(2, "0"); b1.onclick = () => { GR.act.mode = "timer"; };
+      const b2 = document.createElement("button"); b2.className = me.cage_mode === "key" ? "on" : ""; b2.textContent = "🔑 Ждать ключ"; b2.onclick = () => { GR.act.mode = "key"; };
+      const b3 = document.createElement("button"); b3.textContent = "🔦 Стать помощником"; b3.onclick = () => { if (confirm("Помощник ловит прячущихся вместе с искателем, облачек за победу не получает. Стать?")) GR.act.helper = true; };
+      cb.append(b1, b2, b3);
+    }
+  } else cb.style.display = "none";
+}
 // сенсорный джойстик: палец на левой половине экрана
 (function () {
   const c = grCanvas(); let id = null, ox = 0, oy = 0;
@@ -3421,7 +3466,7 @@ function grDraw(ts) {
   if (!st || !GR.me) return;
   const playing = st.lobby.state === "playing", me = st.me;
   // своё движение предсказываем локально (та же скорость, те же деревья), сервер мягко поправляет
-  if (playing && !me.caught && !(me.role === "seeker" && st.freeze_left - (performance.now() - GR.lastResp) / 1000 > 0)) {
+  if (playing && !me.caught && !(me.role === "seeker" && (st.freeze_left - (performance.now() - GR.lastResp) / 1000 > 0 || me.frozen - (performance.now() - GR.lastResp) / 1000 > 0))) {
     const v = grInput(), sp = me.role === "seeker" ? M.seeker_speed : M.hider_speed;
     let nx = GR.me.x + v.x * sp * dt, ny = GR.me.y + v.y * sp * dt; const p = grPush(nx, ny, st); GR.me.x = p.x; GR.me.y = p.y;
   }
@@ -3441,26 +3486,43 @@ function grDraw(ts) {
   if (!WIN) ctx.fillStyle = "rgba(168,112,46,0.35)"; for (let i = 0; i < (WIN ? 0 : M.snow.length); i++) { const s = M.snow[i]; ctx.beginPath(); ctx.arc((s[0] * 7) % M.w, (s[1] * 5) % M.h, s[2] * 1.4, 0, 6.3); ctx.fill(); }
   ctx.fillStyle = "rgba(240,246,252,0.88)"; for (const s of (WIN ? [] : M.snow)) { ctx.beginPath(); ctx.arc(s[0], s[1], s[2] * 0.75, 0, 6.3); ctx.fill(); }
   ctx.strokeStyle = "#3b2a14"; ctx.lineWidth = 6; ctx.strokeRect(0, 0, M.w, M.h);
-  // коробки
+  // новогодние подарки (в осеннем виде остаются коробками)
   for (const mb of M.boxes) {
-    const b = st.boxes ? st.boxes.find(x => x.id === mb.id) : null, broken = b && b.broken;
-    ctx.fillStyle = broken ? "#4a3a28" : (WIN ? ["#d9304f", "#2f7fe0", "#27a05a", "#8d3cc9"][(mb.id - 1) % 4] : "#b98446"); ctx.fillRect(mb.x - 16, mb.y - 16, 32, 32);
-    if (WIN && !broken) { ctx.fillStyle = "#ffd45a"; ctx.fillRect(mb.x - 3, mb.y - 16, 6, 32); ctx.fillRect(mb.x - 16, mb.y - 3, 32, 6); } ctx.strokeStyle = "#5a3a14"; ctx.lineWidth = 3; ctx.strokeRect(mb.x - 16, mb.y - 16, 32, 32);
-    if (broken) { ctx.strokeStyle = "#2a1f12"; ctx.beginPath(); ctx.moveTo(mb.x - 16, mb.y - 16); ctx.lineTo(mb.x + 16, mb.y + 16); ctx.moveTo(mb.x + 16, mb.y - 16); ctx.lineTo(mb.x - 16, mb.y + 16); ctx.stroke(); }
-    else if (b && b.progress > 0) { ctx.fillStyle = "#222"; ctx.fillRect(mb.x - 20, mb.y - 28, 40, 7); ctx.fillStyle = "#ffb347"; ctx.fillRect(mb.x - 20, mb.y - 28, 40 * b.progress, 7); }
+    const b = st.boxes ? st.boxes.find(x => x.id === mb.id) : null, broken = b && b.broken; if (broken) { ctx.fillStyle = "rgba(60,70,100,0.35)"; ctx.beginPath(); ctx.ellipse(mb.x, mb.y + 8, 14, 5, 0, 0, 6.3); ctx.fill(); continue; }
+    const cols = [["#d9304f", "#ffd45a"], ["#2f7fe0", "#fff"], ["#27a05a", "#ff6b81"], ["#8d3cc9", "#ffd45a"], ["#e8892b", "#fff"]][(mb.id - 1) % 5];
+    ctx.fillStyle = "rgba(25,45,95,0.3)"; ctx.fillRect(mb.x - 14, mb.y + 12, 34, 7);
+    ctx.fillStyle = cols[0]; ctx.fillRect(mb.x - 16, mb.y - 14, 32, 30); ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(mb.x - 16, mb.y - 14, 32, 9);
+    ctx.fillStyle = cols[1]; ctx.fillRect(mb.x - 3, mb.y - 14, 6, 30); ctx.fillRect(mb.x - 16, mb.y - 1, 32, 5);
+    ctx.fillStyle = cols[0]; ctx.fillRect(mb.x - 19, mb.y - 20, 38, 8); ctx.fillStyle = cols[1]; ctx.fillRect(mb.x - 3, mb.y - 20, 6, 8);
+    ctx.beginPath(); ctx.arc(mb.x - 6, mb.y - 24, 6, 0, 6.3); ctx.arc(mb.x + 6, mb.y - 24, 6, 0, 6.3); ctx.fill();
+    if (b && b.gun !== null && b.gun !== undefined) { ctx.font = "16px sans-serif"; ctx.textAlign = "center"; ctx.fillText(b.gun ? "🔫" : "·", mb.x, mb.y - 30); }
+    if (b && b.progress > 0) { ctx.fillStyle = "#222"; ctx.fillRect(mb.x - 20, mb.y - 40, 40, 7); ctx.fillStyle = "#ffb347"; ctx.fillRect(mb.x - 20, mb.y - 40, 40 * b.progress, 7); }
+  }
+  // клетки (видны всем)
+  if (st.cages) for (const c of st.cages) {
+    const R = M.cage_r; ctx.fillStyle = "rgba(25,45,95,0.28)"; ctx.beginPath(); ctx.ellipse(c.x + 4, c.y + R * 0.7, R + 4, R * 0.55, 0, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = "#cfd8e6"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 6.3); ctx.stroke();
+    for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(c.x + k * R * 0.4, c.y - R * 0.95 * Math.cos(k * 0.5)); ctx.lineTo(c.x + k * R * 0.4, c.y + R * 0.95 * Math.cos(k * 0.5)); ctx.stroke(); }
+    ctx.fillStyle = "rgba(160,200,255,0.2)"; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 6.3); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.fillText(c.inside.length ? "🔒 " + c.inside.join(", ") : "🔒 клетка", c.x, c.y - R - 6);
   }
   // облачка
   if (st.clouds && WIN) for (const cl of st.clouds) { const bob = Math.sin(ts / 300 + cl.id) * 2; ctx.save(); ctx.translate(cl.x, cl.y + bob); ctx.rotate(ts / 1200); ctx.strokeStyle = "#fff"; ctx.shadowColor = "#7fd2ff"; ctx.shadowBlur = 10; ctx.lineWidth = 2.4; ctx.lineCap = "round"; for (let k = 0; k < 6; k++) { ctx.rotate(1.047); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -11); ctx.moveTo(0, -6); ctx.lineTo(-3, -9); ctx.moveTo(0, -6); ctx.lineTo(3, -9); ctx.stroke(); } ctx.restore(); }
   else if (st.clouds) for (const cl of st.clouds) { const bob = Math.sin(ts / 300 + cl.id) * 2; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cl.x - 7, cl.y + bob, 7, 0, 6.3); ctx.arc(cl.x + 1, cl.y - 4 + bob, 9, 0, 6.3); ctx.arc(cl.x + 9, cl.y + bob, 7, 0, 6.3); ctx.fill(); }
+  // выстрелы ледяной пушки и ключи-человечки
+  if (st.shots) for (const sh of st.shots) { ctx.save(); ctx.strokeStyle = sh.hit ? "#8be9ff" : "rgba(180,230,255,0.6)"; ctx.shadowColor = "#7fd8ff"; ctx.shadowBlur = 12; ctx.lineWidth = sh.hit ? 5 : 3; ctx.setLineDash(sh.hit ? [] : [10, 8]); ctx.beginPath(); ctx.moveTo(sh.x1, sh.y1); ctx.lineTo(sh.x2, sh.y2); ctx.stroke(); ctx.restore(); }
+  if (st.keys_fly) for (const k of st.keys_fly) { ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(k.x, k.y - 5, 4, 0, 6.3); ctx.fill(); ctx.fillRect(k.x - 1.5, k.y - 1, 3, 9); ctx.fillRect(k.x - 5, k.y + 3, 10, 2); }
   // игроки
   const people = [];
   for (const o of GR.others.values()) { const k = Math.min(1, dt * 8), age = Math.min(0.35, (performance.now() - o.t) / 1000); const px = o.tx + o.vx * age, py = o.ty + o.vy * age; o.x += (px - o.x) * k; o.y += (py - o.y) * k; people.push(o); }
-  people.push({ id: me.id, name: "ты", role: me.role, caught: me.caught, x: GR.me.x, y: GR.me.y, me: true });
+  people.push({ id: me.id, name: "ты", role: me.role, caught: me.caught, helper: me.helper, frozen: me.frozen || 0, x: GR.me.x, y: GR.me.y, me: true });
   for (const p of people) {
     if (p.near && !p.me) { const hue = (ts / 6) % 360; ctx.save(); ctx.shadowColor = "hsl(" + hue + ",100%,60%)"; ctx.shadowBlur = 28; ctx.lineWidth = 5; ctx.strokeStyle = "hsl(" + hue + ",100%,62%)"; ctx.beginPath(); ctx.arc(p.x, p.y, M.player_r + 6 + Math.sin(ts / 120) * 2, 0, 6.3); ctx.stroke(); ctx.shadowBlur = 16; ctx.lineWidth = 3; ctx.strokeStyle = "hsl(" + (hue + 120) % 360 + ",100%,65%)"; ctx.beginPath(); ctx.arc(p.x, p.y, M.player_r + 13, 0, 6.3); ctx.stroke(); ctx.restore(); }
     ctx.globalAlpha = p.caught ? 0.4 : 1; ctx.fillStyle = p.role === "seeker" ? "#e8503a" : (p.me ? "#ffd166" : "#7fc4ff"); ctx.beginPath(); ctx.arc(p.x, p.y, M.player_r, 0, 6.3); ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = p.me ? "#fff" : "rgba(0,0,0,0.5)"; ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.shadowColor = "#000"; ctx.shadowBlur = 3; ctx.fillText((p.role === "seeker" ? "🔦 " : "") + (p.name || ""), p.x, p.y - M.player_r - 6); ctx.shadowBlur = 0;
+    if (p.frozen > 0) { ctx.fillStyle = "rgba(150,225,255,0.55)"; ctx.beginPath(); ctx.arc(p.x, p.y, M.player_r + 6, 0, 6.3); ctx.fill(); ctx.strokeStyle = "#e8f9ff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, M.player_r + 6, 0, 6.3); ctx.stroke(); }
+    if (p.me && me.role === "hider" && me.gun > 0 && !me.caught) { const a = Math.atan2(GR.aim[1], GR.aim[0]); ctx.strokeStyle = "#7fd8ff"; ctx.lineWidth = 3; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 20, p.y + Math.sin(a) * 20); ctx.lineTo(p.x + Math.cos(a) * 90, p.y + Math.sin(a) * 90); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.shadowColor = "#000"; ctx.shadowBlur = 3; ctx.fillText((p.role === "seeker" ? "🔦 " : "") + (p.name || "") + (p.helper ? " (помощник)" : ""), p.x, p.y - M.player_r - 6); ctx.shadowBlur = 0;
   }
   // кусты поверх игроков (полупрозрачно: внутри куста себя видно)
   for (const b of M.bushes) { if (WIN) { ctx.fillStyle = "rgba(24,92,56,0.82)"; ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(245,250,255,0.85)"; ctx.beginPath(); ctx.ellipse(b[0] - b[2] * 0.2, b[1] - b[2] * 0.3, b[2] * 0.62, b[2] * 0.36, -0.3, 0, 6.3); ctx.fill(); continue; } ctx.fillStyle = "rgba(110,86,30,0.78)"; ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(196,120,40,0.65)"; ctx.beginPath(); ctx.arc(b[0] - b[2] * 0.25, b[1] - b[2] * 0.2, b[2] * 0.55, 0, 6.3); ctx.fill(); }
@@ -3479,14 +3541,14 @@ function grDraw(ts) {
     ctx.fillStyle = "#4a3018"; ctx.beginPath(); ctx.arc(t[0], t[1], t[2] * 0.45, 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(214,110,30,0.92)"; ctx.beginPath(); ctx.arc(t[0], t[1] - 6, t[2] * 1.15, 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(180,60,30,0.7)"; ctx.beginPath(); ctx.arc(t[0] + 5, t[1] - 10, t[2] * 0.7, 0, 6.3); ctx.fill(); }
   // туман: видно только вокруг себя (пойманные наблюдают без тумана)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (!me.caught && playing) { const cx = W / 2 + (GR.me.x - GR.cam.x) * scale, cy = H / 2 + (GR.me.y - GR.cam.y) * scale, R = M.vis_r * scale; const g = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R); g.addColorStop(0, "rgba(14,22,33,0)"); g.addColorStop(1, "rgba(14,22,33,0.94)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "rgba(14,22,33,0.94)"; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(cx, cy, R, 0, 6.3, true); ctx.fill("evenodd"); }
+  if (!me.caught && playing) { const cx = W / 2 + (GR.me.x - GR.cam.x) * scale, cy = H / 2 + (GR.me.y - GR.cam.y) * scale, R = M.vis_r * scale; const g = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R); const fog = WIN ? "rgba(18,30,58,0.86)" : "rgba(14,22,33,0.94)"; g.addColorStop(0, "rgba(14,22,33,0)"); g.addColorStop(1, fog); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = fog; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(cx, cy, R, 0, 6.3, true); ctx.fill("evenodd"); }
   // джойстик
   if (GR.joy) { const j = GR.joy; ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.arc(j.ox * dpr, j.oy * dpr, 50 * dpr, 0, 6.3); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.beginPath(); ctx.arc(j.px * dpr, j.py * dpr, 20 * dpr, 0, 6.3); ctx.fill(); }
-  const near = grNearBox(), act = document.getElementById("gp-act"); act.style.display = near && !near.by_me ? "block" : "none";
+  const near = grNearBox(), act = document.getElementById("gp-act"); act.style.display = near && !near.by_me ? "block" : "none"; grBtns(st);
 }
 function grPush(x, y, st) {
   const M = GR.map, R = M.player_r;
-  const circles = M.trees.slice(); for (const b of M.boxes) { const sb = st.boxes && st.boxes.find(q => q.id === b.id); if (!sb || !sb.broken) circles.push([b.x, b.y, 18]); }
+  const circles = M.trees.slice(); for (const b of M.boxes) { const sb = st.boxes && st.boxes.find(q => q.id === b.id); if (!sb || !sb.broken) circles.push([b.x, b.y, 18]); } for (const c of (st.cages || [])) circles.push([c.x, c.y, M.cage_r]);
   for (const c of circles) { const d = Math.hypot(x - c[0], y - c[1]), need = R + c[2]; if (d < need && d > 1e-6) { x = c[0] + (x - c[0]) / d * need; y = c[1] + (y - c[1]) / d * need; } }
   return { x: Math.min(Math.max(x, R), M.w - R), y: Math.min(Math.max(y, R), M.h - R) };
 }

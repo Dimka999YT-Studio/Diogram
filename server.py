@@ -2381,7 +2381,17 @@ def api_game_tick():
     if not user: return jsonify({"error": "Не авторизован"}), 401
     d = json_body()
     brk = to_int(d.get("brk"))
-    st = GAME_HUB.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")), brk if brk and 1 <= brk <= 4 else None)
+    act = {}
+    if d.get("cage") is True: act["cage"] = True
+    if d.get("helper") is True: act["helper"] = True
+    if d.get("mode") in ("timer", "key"): act["mode"] = d["mode"]
+    pk = to_int(d.get("peek"))
+    if pk and 1 <= pk <= game_world.GIFTS: act["peek"] = pk
+    fire = d.get("fire")
+    if isinstance(fire, list) and len(fire) == 2: act["fire"] = [_game_float(fire[0]), _game_float(fire[1])]
+    if d.get("key") in ("free", "open", "throw"):
+        act["key"] = d["key"]; act["target"] = to_int(d.get("target"))
+    st = GAME_HUB.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")), brk if brk and 1 <= brk <= game_world.GIFTS else None, act or None)
     if st is None: return jsonify({"in_lobby": False})
     st["in_lobby"] = True
     return jsonify(st)
