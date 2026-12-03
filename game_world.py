@@ -19,10 +19,26 @@ CATCH_DIST = 30.0        # касание искателем
 NEON_DIST = 100.0        # искатель ближе этого (около 5 шагов): у прячущегося он светится радужным неоном
 CLOUD_PICK = 28.0
 BOX_RANGE = 70.0
-BOX_TIME = 10.0          # клик по коробке и ждать 10 секунд
-BOX_DAMAGE = 25
+GIFTS = 10               # новогодние подарки: каждый снимает искателю 10 HP, 10 штук = искатель уничтожен
+GIFT_TIME = 5.0          # обычный подарок открывается 5 секунд
+GIFT_GUN_TIME = 10.0     # подарок с ледяной пушкой: 10 секунд
+GUN_GIFTS = 3            # сколько подарков за раунд с пушкой (случайные)
+BOX_TIME = GIFT_TIME     # для клиента (в карте)
+BOX_DAMAGE = 10
 SEEKER_HP = 100
-ROUND_SEC = 300          # 5 минут
+PEEK_TIME = 10.0         # искатель заглядывает в подарок: нужно стоять рядом 10 секунд
+ROUND_SEC = 600          # 10 минут
+CAGE_R = 24
+CAGE_RANGE = 62.0        # зайти в клетку или выпустить из неё можно, стоя ближе этого
+CAGE_WAIT = 300          # ждать в клетке 5 минут, потом выпускают сами
+GUN_RANGE = 420.0        # ледяная пушка бьёт по прямой: 1 патрон, можно промахнуться
+GUN_HIT_W = 22.0
+GUN_FREEZE = 60.0        # заморозка искателя пушкой
+KEY_FREEZE = 30.0        # заморозка брошенным ключом
+KEY_SPEED = 260.0        # ключ-человечек быстрее искателя и всегда догоняет
+KEY_HIT = 14.0
+FREEZE_IMMUNE = 15.0     # после разморозки искателя нельзя заморозить снова (иначе его держали бы всю игру)
+SHOT_SHOW = 1.5
 FREEZE_SEC = 8           # в начале раунда искатели стоят, прячущиеся разбегаются
 START_DELAY = 12         # когда в лобби есть искатель и прячущийся, раунд стартует через столько секунд
 FULL_START_DELAY = 3
@@ -38,40 +54,32 @@ CHAT_SEND = 12           # сколько последних сообщений 
 WIN_BONUS = 1
 
 
-# ---------------- карта (одна и та же для всех, считается один раз) ----------------
-def _build_map():
-    rnd = random.Random(20261103)
-    solid = []   # деревья: непроходимые круги
-    bushes = []  # кусты: проходимые, внутри игрока не видно
-    boxes = []
-    spawns = []
+# ---------------- карта сезона 2 «Прощальная» (зима, новогодняя ночь) ----------------
+# Данные из Secret-Diogram-/maps/newyear-2026-farewell/newyear_map.html (seed 20261231), выгружены один раз и лежат здесь как есть.
+# Осенняя карта сезона 1 (seed 20261103) сохранена в Secret-Diogram-/archive/season1-autumn-2026/.
+# ёлки: (x, y, r, big, size, hue); снеговики и фонари: (x, y, r, kind), kind 2 снеговик, 3 фонарь; все они непроходимы.
+WINTER = {
+    "trees": [(700, 440, 32, 1, 1.9, 0), (358, 297, 19, 0, 1.13, 167), (1082, 556, 16, 0, 0.9, 250), (1007, 785, 21, 0, 1.33, 98), (924, 103, 15, 0, 0.84, 31), (934, 319, 17, 0, 1.01, 250), (1205, 801, 16, 0, 0.89, 53), (89, 381, 20, 0, 1.22, 44), (1300, 673, 15, 0, 0.84, 286), (1296, 353, 21, 0, 1.34, 333), (356, 535, 15, 0, 0.85, 25), (806, 652, 16, 0, 0.91, 302), (137, 191, 18, 0, 1.09, 50), (531, 719, 17, 0, 0.96, 123), (93, 588, 16, 0, 0.9, 190), (604, 242, 19, 0, 1.15, 283), (929, 488, 20, 0, 1.22, 312), (1112, 94, 17, 0, 1.01, 34)],
+    "snowmen": [(563, 580, 17, 2), (809, 265, 17, 2), (1078, 335, 17, 2)],
+    "lamps": [(110, 110, 5, 3), (1290, 110, 5, 3), (110, 790, 5, 3), (1290, 790, 5, 3), (700, 175, 5, 3), (380, 450, 5, 3), (1020, 450, 5, 3), (700, 745, 5, 3)],
+    "bushes": [(446, 795, 28), (486, 433, 29), (221, 565, 25), (130, 464, 30), (376, 438, 33), (765, 523, 34), (760, 152, 26), (1306, 153, 34), (930, 214, 26), (1104, 215, 27), (225, 145, 29), (658, 319, 27), (1173, 555, 26), (699, 675, 32)],
+    # 10 новогодних подарков разбросаны по всей карте (минимум 230 между собой), 8 мест, где может появиться клетка (в раунде выбираются 1-3)
+    "boxes": [{'id': 1, 'x': 858, 'y': 401}, {'id': 2, 'x': 141, 'y': 295}, {'id': 3, 'x': 423, 'y': 649}, {'id': 4, 'x': 143, 'y': 718}, {'id': 5, 'x': 1138, 'y': 500}, {'id': 6, 'x': 1235, 'y': 270}, {'id': 7, 'x': 1020, 'y': 701}, {'id': 8, 'x': 991, 'y': 185}, {'id': 9, 'x': 316, 'y': 126}, {'id': 10, 'x': 480, 'y': 365}],
+    "cage_spots": [(518, 488), (192, 411), (466, 147), (1259, 485), (303, 768), (882, 583), (728, 338), (1175, 691)],
+    "flakes": [(621, 403), (1118, 506), (364, 753), (606, 174), (179, 89), (365, 369), (1333, 557), (649, 604), (922, 709)],
+    "pond": {'x': 235, 'y': 690, 'rx': 125, 'ry': 64},
+    "seeker": (700, 70),
+    "hiders": [(560, 835), (700, 850), (840, 835), (700, 800)],
+}
 
-    def free(x, y, r, margin=0):
-        for (ox, oy, orr) in solid + [(b[0], b[1], b[2]) for b in bushes] + [(b["x"], b["y"], 22) for b in boxes]:
-            if math.hypot(x - ox, y - oy) < r + orr + margin: return False
-        return True
-    anchors = [(380, 230), (1020, 230), (380, 670), (1020, 670)]
-    for i, (ax, ay) in enumerate(anchors):
-        boxes.append({"id": i + 1, "x": ax + rnd.randint(-60, 60), "y": ay + rnd.randint(-40, 40)})
-    for _ in range(900):
-        if len(solid) >= 44: break
-        x, y, r = rnd.randint(40, W - 40), rnd.randint(40, H - 40), rnd.randint(20, 28)
-        if math.hypot(x - W / 2, y - H / 2) < 110: continue   # центр свободен: там стартуют искатели
-        if free(x, y, r, 40): solid.append((x, y, r))
-    for _ in range(900):
-        if len(bushes) >= 16: break
-        x, y, r = rnd.randint(60, W - 60), rnd.randint(60, H - 60), rnd.randint(40, 55)
-        if all(math.hypot(x - sx, y - sy) > r + sr + 10 for sx, sy, sr in solid) and \
-           all(math.hypot(x - b[0], y - b[1]) > r + b[2] for b in bushes) and \
-           all(math.hypot(x - bx["x"], y - bx["y"]) > r + 30 for bx in boxes):
-            bushes.append((x, y, r))
-    for _ in range(400):
-        if len(spawns) >= 12: break
-        x, y = rnd.randint(60, W - 60), rnd.randint(60, H - 60)
-        if math.hypot(x - W / 2, y - H / 2) > 300 and free(x, y, PLAYER_R + 6, 20): spawns.append((x, y))
-    snow = [(rnd.randint(0, W), rnd.randint(0, H), rnd.randint(18, 60)) for _ in range(26)]
-    return {"w": W, "h": H, "trees": solid, "bushes": bushes, "boxes": boxes, "spawns": spawns, "snow": snow,
-            "start": (W / 2, H / 2), "vis_r": VIS_R, "box_time": BOX_TIME, "box_range": BOX_RANGE,
+
+def _build_map():
+    rnd = random.Random(20261231)
+    solid = [(t[0], t[1], t[2], 1 if t[3] else 0) for t in WINTER["trees"]] + list(WINTER["snowmen"]) + list(WINTER["lamps"])
+    snow = [(rnd.randint(0, W), rnd.randint(0, H), rnd.randint(18, 60)) for _ in range(26)]   # сугробы для фона
+    return {"w": W, "h": H, "trees": solid, "bushes": list(WINTER["bushes"]), "boxes": [dict(b) for b in WINTER["boxes"]],
+            "spawns": list(WINTER["hiders"]), "cage_spots": list(WINTER["cage_spots"]), "snow": snow, "flakes": list(WINTER["flakes"]), "pond": dict(WINTER["pond"]),
+            "start": WINTER["seeker"], "theme": "winter", "vis_r": VIS_R, "box_time": BOX_TIME, "box_range": BOX_RANGE, "cage_r": CAGE_R, "cage_range": CAGE_RANGE, "gun_range": GUN_RANGE,
             "player_r": PLAYER_R, "neon_dist": NEON_DIST, "hider_speed": HIDER_SPEED, "seeker_speed": SEEKER_SPEED}
 
 MAP = _build_map()
@@ -80,7 +88,8 @@ MAP = _build_map()
 def public_map():
     m = dict(MAP)
     m["trees"] = [list(t) for t in MAP["trees"]]; m["bushes"] = [list(b) for b in MAP["bushes"]]
-    m["snow"] = [list(s) for s in MAP["snow"]]; m["spawns"] = []; m["start"] = list(MAP["start"])
+    m["snow"] = [list(s) for s in MAP["snow"]]; m["spawns"] = []; m["cage_spots"] = []; m["start"] = list(MAP["start"])
+    m["flakes"] = []   # положение облачков (снежинок) игроку приходит в состоянии раунда, на карте их не отдаём
     return m
 
 
@@ -89,7 +98,8 @@ def _in_bush(x, y):
 
 
 def _push_out(x, y, extra_circles=()):
-    for (ox, oy, orr) in list(MAP["trees"]) + list(extra_circles):
+    for c in list(MAP["trees"]) + list(extra_circles):
+        ox, oy, orr = c[0], c[1], c[2]
         d = math.hypot(x - ox, y - oy); need = PLAYER_R + orr
         if d < need:
             if d < 1e-6: x += need; continue
@@ -107,6 +117,17 @@ class Player:
         self.caught = False
         self.clouds = 0
         self.breaking = None
+        self.helper = False        # помощник искателя (вышел из клетки искателем)
+        self.cage = None           # id клетки, если сидит в ней
+        self.cage_mode = "timer"   # timer: ждать 5 минут, key: ждать игрока с ключом
+        self.cage_at = 0.0
+        self.lost = 0              # облачка, оставшиеся «в клетке»: вернутся, если выпустят
+        self.gun = 0               # патроны ледяной пушки
+        self.frozen_until = 0.0
+        self.immune_until = 0.0
+        self.peeked = set()        # подарки, в которые заглянул этот искатель
+        self.peeking = None        # (id подарка, время начала)
+        self.face = (0.0, 1.0)     # куда смотрит (последнее движение)
 
 
 class Lobby:
@@ -118,6 +139,10 @@ class Lobby:
         self.start_at = None
         self.round_start = self.round_end = None
         self.boxes = []
+        self.cages = []
+        self.keys_fly = []
+        self.shots = []
+        self.shot_id = 0
         self.clouds = []
         self.seeker_hp = SEEKER_HP
         self.last_step = now
@@ -138,18 +163,20 @@ class Lobby:
         self.chat = self.chat[-CHAT_KEEP:]
 
     def seekers(self): return [p for p in self.players.values() if p.role == "seeker"]
+    def real_seekers(self): return [p for p in self.players.values() if p.role == "seeker" and not p.helper]
     def hiders(self): return [p for p in self.players.values() if p.role == "hider"]
 
 
 class Hub:
     """consume(uid) -> bool: списать попытку; credit(uid, clouds): начислить облачки. Оба вызываются под замком лобби."""
-    def __init__(self, consume=None, credit=None, clock=time.time):
+    def __init__(self, consume=None, credit=None, clock=time.time, key_use=None):
         self.lobbies = {}
         self.user_lobby = {}
         self.lock = threading.Lock()
         self.consume = consume or (lambda uid: True)
         self.credit = credit or (lambda uid, n: None)
         self.clock = clock
+        self.key_use = key_use    # key_use(uid) -> bool: списать ключ (донат-предмет); None = ключей пока нет ни у кого
 
     # ----- вход / выход -----
     def slots(self):
@@ -244,7 +271,7 @@ class Hub:
             return self.lobbies.get(num) if num else None
 
     # ----- ход времени -----
-    def tick(self, uid, dx, dy, brk=None):
+    def tick(self, uid, dx, dy, brk=None, act=None):
         """Один запрос игрока: применить ввод, досчитать мир, вернуть состояние. None, если игрок не в лобби."""
         lb = self.lobby_of(uid)
         if not lb: return None
@@ -255,8 +282,10 @@ class Hub:
             p.seen = now
             l = math.hypot(dx, dy)
             p.dx, p.dy = (dx / l, dy / l) if l > 1e-6 else (0.0, 0.0)
+            if l > 1e-6: p.face = (p.dx, p.dy)
+            self._step(lb, now)       # сначала досчитываем мир до «сейчас», потом применяем действие игрока
             if brk: self._start_break(lb, p, brk, now)
-            self._step(lb, now)
+            if act: self._act(lb, p, act, now)
             if uid not in lb.players: return None
             return self._state(lb, p, now)
 
@@ -268,6 +297,118 @@ class Hub:
         for b in lb.boxes:            # один человек ломает одну коробку
             if b["by"] == p.uid and b is not box: b["by"] = None; b["start"] = None
         box["by"] = p.uid; box["start"] = now; p.breaking = box_id
+
+
+    # ----- действия игрока -----
+    def _cage_of(self, lb, cid):
+        return next((c for c in lb.cages if c["id"] == cid), None)
+
+    def _release(self, lb, p, why):
+        c = self._cage_of(lb, p.cage)
+        p.caught = False; p.cage = None
+        if c: p.x, p.y = _push_out(c["x"], c["y"] + CAGE_R + PLAYER_R + 6, self._solids(lb))
+        if p.lost: p.clouds = min(MAX_CLOUDS_PER_GAME - WIN_BONUS, p.clouds + p.lost)
+        p.lost = 0
+        lb.event(f"{p.name} на свободе ({why})")
+
+    def _cage_in(self, lb, p, c, now):
+        p.caught = True; p.cage = c["id"]; p.cage_mode = "timer"; p.cage_at = now
+        p.lost = p.clouds; p.clouds = 0; p.dx = p.dy = 0.0
+        p.x, p.y = c["x"], c["y"]
+        if p.breaking:
+            for b in lb.boxes:
+                if b["by"] == p.uid: b["by"] = None; b["start"] = None
+            p.breaking = None
+
+    def _freeze(self, lb, s, secs, now):
+        """Заморозить искателя. False, если у него иммунитет после прошлой заморозки."""
+        if now < s.immune_until: return False
+        s.frozen_until = now + secs; s.immune_until = s.frozen_until + FREEZE_IMMUNE
+        s.dx = s.dy = 0.0
+        return True
+
+    def _act(self, lb, p, act, now):
+        if lb.state != "playing": return
+        if now < lb.round_start + FREEZE_SEC and p.role == "seeker": return
+        # заглянуть в подарок (искатель и помощник): стоять рядом PEEK_TIME секунд
+        pk = act.get("peek")
+        if pk and p.role == "seeker":
+            box = next((b for b in lb.boxes if b["id"] == pk and not b["broken"]), None)
+            if box and pk not in p.peeked and math.hypot(p.x - box["x"], p.y - box["y"]) <= BOX_RANGE:
+                p.peeking = (pk, now)
+        if p.role == "hider" and not p.caught:
+            if act.get("cage"):
+                c = min(lb.cages, key=lambda c: math.hypot(p.x - c["x"], p.y - c["y"]), default=None)
+                if c and math.hypot(p.x - c["x"], p.y - c["y"]) <= CAGE_RANGE:
+                    self._cage_in(lb, p, c, now); lb.event(f"{p.name} зашёл в клетку")
+            fire = act.get("fire")
+            if fire and p.gun > 0:
+                self._fire(lb, p, fire, now)
+            key = act.get("key")
+            if key and self.key_use is not None:
+                self._use_key(lb, p, key, act, now)
+        elif p.role == "hider" and p.caught:
+            mode = act.get("mode")
+            if mode in ("timer", "key"): p.cage_mode = mode
+            if act.get("helper"):
+                c = self._cage_of(lb, p.cage)
+                p.role = "seeker"; p.helper = True; p.caught = False; p.cage = None; p.lost = 0; p.cage_mode = "timer"
+                if c: p.x, p.y = _push_out(c["x"], c["y"] + CAGE_R + PLAYER_R + 6, self._solids(lb))
+                p.frozen_until = 0.0
+                lb.event(f"{p.name} стал помощником искателя")
+
+    def _fire(self, lb, p, fire, now):
+        try: ax, ay = float(fire[0]), float(fire[1])
+        except (TypeError, ValueError, IndexError, KeyError): ax, ay = p.face
+        l = math.hypot(ax, ay)
+        if not (l > 1e-6) or l == float("inf"): ax, ay = p.face; l = math.hypot(ax, ay) or 1.0
+        ax, ay = ax / l, ay / l
+        p.gun = 0
+        best = None
+        for s in lb.seekers():
+            rx, ry = s.x - p.x, s.y - p.y
+            along = rx * ax + ry * ay
+            if along < 0 or along > GUN_RANGE: continue
+            if abs(rx * ay - ry * ax) > GUN_HIT_W + PLAYER_R * 0.5: continue
+            if best is None or along < best[0]: best = (along, s)
+        lb.shot_id += 1
+        shot = {"id": lb.shot_id, "t": now, "x1": p.x, "y1": p.y, "x2": p.x + ax * GUN_RANGE, "y2": p.y + ay * GUN_RANGE, "hit": False}
+        if best:
+            s = best[1]
+            if self._freeze(lb, s, GUN_FREEZE, now):
+                shot["hit"] = True; shot["x2"], shot["y2"] = s.x, s.y
+                lb.event(f"{p.name} заморозил {s.name} на {int(GUN_FREEZE)} с!")
+            else:
+                lb.event(f"{p.name} попал в {s.name}, но он ещё не отошёл от заморозки")
+        else:
+            lb.event(f"{p.name} выстрелил из ледяной пушки: мимо")
+        lb.shots.append(shot); lb.shots = lb.shots[-6:]
+
+    def _use_key(self, lb, p, key, act, now):
+        if key == "free":
+            tid = act.get("target")
+            t = lb.players.get(tid)
+            if not t or t.role != "hider" or not t.caught or t.cage is None: return
+            c = self._cage_of(lb, t.cage)
+            if not c or math.hypot(p.x - c["x"], p.y - c["y"]) > CAGE_RANGE + 20: return
+            if not self.key_use(p.uid): return
+            self._release(lb, t, f"выпустил {p.name}")
+        elif key == "open":
+            box = next((b for b in lb.boxes if not b["broken"] and math.hypot(p.x - b["x"], p.y - b["y"]) <= BOX_RANGE), None)
+            if not box: return
+            if not self.key_use(p.uid): return
+            box["by"] = p.uid; box["start"] = now - 99.0     # на ближайшем шаге откроется
+            p.breaking = box["id"]
+        elif key == "throw":
+            seekers = [s for s in lb.seekers() if now >= s.immune_until]
+            if not seekers: return
+            s = min(seekers, key=lambda s: math.hypot(p.x - s.x, p.y - s.y))
+            if not self.key_use(p.uid): return
+            lb.keys_fly.append({"id": lb.shot_id + len(lb.keys_fly) + int(now * 1000) % 100000, "x": p.x, "y": p.y, "target": s.uid, "by": p.name})
+            lb.keys_fly = lb.keys_fly[-12:]
+
+    def _solids(self, lb):
+        return [(b["x"], b["y"], 18) for b in lb.boxes if not b["broken"]] + [(c["x"], c["y"], CAGE_R) for c in lb.cages]
 
     def _step(self, lb, now):
         if lb.state == "ended": return
@@ -313,62 +454,97 @@ class Hub:
         for i, p in enumerate(lb.hiders()):
             p.x, p.y = spawns[i % len(spawns)]
         for p in lb.seekers(): p.x, p.y = MAP["start"]
-        for p in lb.players.values(): p.dx = p.dy = 0.0; p.caught = False; p.clouds = 0; p.breaking = None
-        lb.boxes = [{"id": b["id"], "x": b["x"], "y": b["y"], "broken": False, "by": None, "start": None} for b in MAP["boxes"]]
+        for p in lb.players.values():
+            p.dx = p.dy = 0.0; p.caught = False; p.clouds = 0; p.breaking = None
+            p.helper = False; p.cage = None; p.cage_mode = "timer"; p.lost = 0; p.gun = 0
+            p.frozen_until = p.immune_until = 0.0; p.peeked = set(); p.peeking = None
+            p.role = "seeker" if p.staff else "hider"
+        guns = set(rnd.sample([b["id"] for b in MAP["boxes"]], GUN_GIFTS))      # три подарка с пушкой каждый раунд разные
+        lb.boxes = [{"id": b["id"], "x": b["x"], "y": b["y"], "broken": False, "by": None, "start": None, "gun": b["id"] in guns} for b in MAP["boxes"]]
+        n_cages = rnd.randint(1, 3)
+        lb.cages = [{"id": i + 1, "x": float(x), "y": float(y)} for i, (x, y) in enumerate(rnd.sample(MAP["cage_spots"], n_cages))]
+        lb.keys_fly = []; lb.shots = []
         lb.clouds = []
-        for i in range(CLOUDS_ON_MAP):
-            for _ in range(200):
-                x, y = rnd.randint(50, W - 50), rnd.randint(50, H - 50)
-                if _push_out(x, y) == (x, y) and not _in_bush(x, y): lb.clouds.append({"id": i + 1, "x": float(x), "y": float(y)}); break
+        for i, (x, y) in enumerate(MAP["flakes"][:CLOUDS_ON_MAP]):   # 9 снежинок-облачков на фиксированных местах карты
+            lb.clouds.append({"id": i + 1, "x": float(x), "y": float(y)})
         lb.seeker_hp = SEEKER_HP
         lb.state = "playing"; lb.round_start = now; lb.round_end = now + ROUND_SEC; lb.last_step = now; lb.start_at = None
         lb.event("Раунд начался! Искатели ждут 8 секунд")
 
     def _simulate(self, lb, t, dt):
-        boxes_pos = [(b["x"], b["y"], 18) for b in lb.boxes if not b["broken"]]
+        solids = self._solids(lb)
         frozen = t < lb.round_start + FREEZE_SEC
         for p in lb.players.values():
             if p.caught: continue
-            if p.role == "seeker" and frozen: continue
+            if p.role == "seeker" and (frozen or t < p.frozen_until): continue
             sp = SEEKER_SPEED if p.role == "seeker" else HIDER_SPEED
             if p.dx or p.dy:
-                p.x, p.y = _push_out(p.x + p.dx * sp * dt, p.y + p.dy * sp * dt, boxes_pos)
+                p.x, p.y = _push_out(p.x + p.dx * sp * dt, p.y + p.dy * sp * dt, solids)
         hiders = [p for p in lb.hiders() if not p.caught]
         if not frozen:
             for s in lb.seekers():
+                if t < s.frozen_until: continue          # замороженный искатель не ловит
                 for h in hiders:
-                    if not h.caught and math.hypot(s.x - h.x, s.y - h.y) <= CATCH_DIST:
-                        h.caught = True
-                        if h.breaking:
-                            for b in lb.boxes:
-                                if b["by"] == h.uid: b["by"] = None; b["start"] = None
-                            h.breaking = None
-                        lb.event(f"{s.name} поймал {h.name}" + (f", облачка ({h.clouds}) потеряны" if h.clouds else ""))
-                        h.clouds = 0
-        for h in hiders:
+                    if not h.caught and math.hypot(s.x - h.x, s.y - h.y) <= CATCH_DIST and lb.cages:
+                        c = min(lb.cages, key=lambda c: math.hypot(h.x - c["x"], h.y - c["y"]))
+                        lost = h.clouds
+                        self._cage_in(lb, h, c, t)
+                        lb.event(f"{s.name} посадил {h.name} в клетку" + (f", облачка ({lost}) остались в клетке" if lost else ""))
+        # клетки: 5 минут ожидания
+        for p in lb.players.values():
+            if p.caught and p.cage is not None and p.cage_mode == "timer" and t - p.cage_at >= CAGE_WAIT:
+                self._release(lb, p, "отсидел 5 минут")
+        for h in lb.hiders():
             if h.caught: continue
             for c in list(lb.clouds):
-                if h.clouds < MAX_CLOUDS_PER_GAME - WIN_BONUS and math.hypot(h.x - c["x"], h.y - c["y"]) <= CLOUD_PICK:
+                if h.clouds + h.lost < MAX_CLOUDS_PER_GAME - WIN_BONUS and math.hypot(h.x - c["x"], h.y - c["y"]) <= CLOUD_PICK:
                     lb.clouds.remove(c); h.clouds += 1
+        # подарки
         for b in lb.boxes:
             if b["broken"] or b["by"] is None: continue
             h = lb.players.get(b["by"])
-            if not h or h.caught or math.hypot(h.x - b["x"], h.y - b["y"]) > BOX_RANGE + 30:
+            if not h or h.caught or h.role != "hider" or math.hypot(h.x - b["x"], h.y - b["y"]) > BOX_RANGE + 30:
                 if h: h.breaking = None
                 b["by"] = None; b["start"] = None; continue
-            if t - b["start"] >= BOX_TIME:
+            need = GIFT_GUN_TIME if b["gun"] else GIFT_TIME
+            if t - b["start"] >= need:
                 b["broken"] = True; b["by"] = None; h.breaking = None
                 lb.seeker_hp = max(0, lb.seeker_hp - BOX_DAMAGE)
-                lb.event(f"{h.name} сломал коробку! Искателю −{BOX_DAMAGE} HP (осталось {lb.seeker_hp})")
+                extra = ""
+                if b["gun"]:
+                    h.gun = 1; extra = " В подарке была ледяная пушка!"
+                lb.event(f"{h.name} открыл подарок! Искателю −{BOX_DAMAGE} HP (осталось {lb.seeker_hp}).{extra}")
+        # заглядывание в подарки
+        for s in lb.seekers():
+            if not s.peeking: continue
+            pid, t0 = s.peeking
+            box = next((b for b in lb.boxes if b["id"] == pid), None)
+            if not box or box["broken"] or math.hypot(s.x - box["x"], s.y - box["y"]) > BOX_RANGE + 30:
+                s.peeking = None; continue
+            if t - t0 >= PEEK_TIME: s.peeked.add(pid); s.peeking = None
+        # ключи-человечки догоняют искателя
+        for k in list(lb.keys_fly):
+            s = lb.players.get(k["target"])
+            if not s or s.role != "seeker": lb.keys_fly.remove(k); continue
+            d = math.hypot(s.x - k["x"], s.y - k["y"])
+            if d <= KEY_HIT:
+                lb.keys_fly.remove(k)
+                if self._freeze(lb, s, KEY_FREEZE, t): lb.event(f"Ключ от {k['by']} заморозил {s.name} на {int(KEY_FREEZE)} с!")
+                else: lb.event(f"Ключ от {k['by']} попал в {s.name}, но он ещё не отошёл от заморозки")
+            else:
+                st = min(d, KEY_SPEED * dt); k["x"] += (s.x - k["x"]) / d * st; k["y"] += (s.y - k["y"]) / d * st
         self._check_end(lb, t)
 
     def _check_end(self, lb, now):
         if lb.state != "playing": return
         hiders = lb.hiders()
-        if lb.seeker_hp <= 0: return self._finish(lb, now, "hiders", "Все коробки сломаны: искатель уничтожен")
-        if not lb.seekers(): return self._finish(lb, now, "hiders", "Искатель ушёл")
-        if not hiders: return self._finish(lb, now, "abandoned", "Все прячущиеся вышли")
-        if all(h.caught for h in hiders): return self._finish(lb, now, "seekers", "Все прячущиеся пойманы")
+        helpers = [p for p in lb.players.values() if p.helper]
+        if lb.seeker_hp <= 0: return self._finish(lb, now, "hiders", "Все подарки открыты: искатель уничтожен")
+        if not lb.real_seekers() and not helpers: return self._finish(lb, now, "hiders", "Искатель ушёл")
+        if not hiders:
+            if helpers: return self._finish(lb, now, "seekers", "Все прячущиеся в клетках или стали помощниками")
+            return self._finish(lb, now, "abandoned", "Все прячущиеся вышли")
+        if all(h.caught for h in hiders): return self._finish(lb, now, "seekers", "Все прячущиеся сидят в клетках")
         if now >= lb.round_end: return self._finish(lb, now, "hiders", "Время вышло: прячущиеся продержались")
 
     def _finish(self, lb, now, winner, reason):
@@ -401,20 +577,31 @@ class Hub:
                     if o.role == "hider" and not o.caught and _in_bush(o.x, o.y) and d > BUSH_REVEAL: continue
                 sp = (SEEKER_SPEED if o.role == "seeker" else HIDER_SPEED)
                 ents.append({"id": o.uid, "name": o.name, "role": o.role, "x": round(o.x, 1), "y": round(o.y, 1),
-                             "vx": 0 if o.caught else round(o.dx * sp, 1), "vy": 0 if o.caught else round(o.dy * sp, 1), "caught": o.caught,
+                             "vx": 0 if o.caught or now < o.frozen_until else round(o.dx * sp, 1), "vy": 0 if o.caught or now < o.frozen_until else round(o.dy * sp, 1), "caught": o.caught,
+                             "helper": o.helper, "frozen": round(max(0.0, o.frozen_until - now), 1),
                              "near": bool(o.role == "seeker" and me.role == "hider" and not me.caught and math.hypot(me.x - o.x, me.y - o.y) <= NEON_DIST)})
             else:
                 ents.append({"id": o.uid, "name": o.name, "role": o.role})
         out = {"lobby": {"num": lb.num, "state": lb.state, "players": [{"name": o.name, "role": o.role, "me": o.uid == me.uid} for o in lb.players.values()],
                          "max": MAX_PLAYERS, "start_in": round(max(0.0, lb.start_at - now), 1) if lb.start_at else None,
                          "has_seeker": bool(lb.seekers())},
-               "me": {"id": me.uid, "role": me.role, "x": round(me.x, 1), "y": round(me.y, 1), "caught": me.caught, "clouds": me.clouds},
+               "me": {"id": me.uid, "role": me.role, "x": round(me.x, 1), "y": round(me.y, 1), "caught": me.caught, "clouds": me.clouds,
+                      "helper": me.helper, "cage": me.cage, "cage_mode": me.cage_mode, "gun": me.gun, "keys_on": self.key_use is not None,
+                      "frozen": round(max(0.0, me.frozen_until - now), 1), "lost": me.lost,
+                      "cage_left": round(max(0.0, CAGE_WAIT - (now - me.cage_at)), 1) if me.caught and me.cage is not None and me.cage_mode == "timer" else None,
+                      "peek": ({"id": me.peeking[0], "progress": round(min(1.0, (now - me.peeking[1]) / PEEK_TIME), 2)} if me.peeking else None),
+                      "face": [round(me.face[0], 2), round(me.face[1], 2)]},
                "others": ents, "events": lb.events[-6:], "chat": lb.chat[-CHAT_SEND:]}
         if lb.state == "playing":
             out["time_left"] = round(max(0.0, lb.round_end - now), 1)
             out["freeze_left"] = round(max(0.0, lb.round_start + FREEZE_SEC - now), 1)
             out["seeker_hp"] = lb.seeker_hp
-            out["boxes"] = [{"id": b["id"], "broken": b["broken"], "progress": round(min(1.0, (now - b["start"]) / BOX_TIME), 2) if b["by"] is not None and b["start"] else 0, "by_me": b["by"] == me.uid} for b in lb.boxes]
+            out["boxes"] = [{"id": b["id"], "broken": b["broken"], "by_me": b["by"] == me.uid,
+                             "progress": round(min(1.0, max(0.0, now - b["start"]) / (GIFT_GUN_TIME if b["gun"] else GIFT_TIME)), 2) if b["by"] is not None and b["start"] else 0,
+                             "gun": (b["gun"] if b["id"] in me.peeked else None)} for b in lb.boxes]
+            out["cages"] = [{"id": c["id"], "x": c["x"], "y": c["y"], "inside": [p.name for p in lb.players.values() if p.cage == c["id"]]} for c in lb.cages]
+            out["shots"] = [{"id": s["id"], "x1": round(s["x1"], 1), "y1": round(s["y1"], 1), "x2": round(s["x2"], 1), "y2": round(s["y2"], 1), "hit": s["hit"]} for s in lb.shots if now - s["t"] <= SHOT_SHOW and (spectator or math.hypot(me.x - s["x1"], me.y - s["y1"]) <= VIS_R + 200)]
+            out["keys_fly"] = [{"id": k["id"], "x": round(k["x"], 1), "y": round(k["y"], 1)} for k in lb.keys_fly if sees(k["x"], k["y"])]
             out["clouds"] = [{"id": c["id"], "x": c["x"], "y": c["y"]} for c in lb.clouds if sees(c["x"], c["y"])]
         if lb.state == "ended": out["result"] = lb.result
         return out

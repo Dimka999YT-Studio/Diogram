@@ -108,11 +108,12 @@ DIO_BOT_ID = 1000011
 # Сезон и текст меняются здесь. Сама игра (сюжет, очки, топ-3) подключается отдельно.
 GAME_BOT_ID = 1000014
 MSK = timezone(timedelta(hours=3))
-GAME_SEASON = {"title": "Осенний сезон", "ends_at": datetime(2026, 12, 1, 0, 0, tzinfo=MSK)}
-GAME_INVITE_TEXT = ("🍂 Осенний сезон\n\n"
-                    "В осенний сезон у меня было 3 праздника. Сейчас ноябрь, скоро зима и новый вайб, поэтому играй в игру и получи шанс выиграть призы! 🎁\n\n"
-                    "⏳ Конец игры: 1 декабря, 00:00 (МСК)")
-GAME_ENDED_TEXT = "🍂 Осенний сезон закончился. Следи за новостями: скоро будет новый сезон!"
+GAME_SEASON = {"title": "Зимний сезон", "ends_at": datetime(2027, 1, 1, 0, 0, tzinfo=MSK)}
+GAME_INVITE_TEXT = ("❄️ Зимний сезон: «Прощальная»\n\n"
+                    "Новый сезон игры в прятки в мессенджере Diogram! Зимняя карта с ёлками, снеговиками и подарочными коробками. "
+                    "Играй, собирай снежинки и получи шанс выиграть призы! 🎁\n\n"
+                    "⏳ Конец игры: 1 января 2027, 00:00 (МСК)")
+GAME_ENDED_TEXT = "❄️ Зимний сезон закончился. Следи за новостями: скоро будет новый сезон!"
 
 def game_active():
     return datetime.now(timezone.utc) < GAME_SEASON["ends_at"]
@@ -2380,7 +2381,17 @@ def api_game_tick():
     if not user: return jsonify({"error": "Не авторизован"}), 401
     d = json_body()
     brk = to_int(d.get("brk"))
-    st = GAME_HUB.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")), brk if brk and 1 <= brk <= 4 else None)
+    act = {}
+    if d.get("cage") is True: act["cage"] = True
+    if d.get("helper") is True: act["helper"] = True
+    if d.get("mode") in ("timer", "key"): act["mode"] = d["mode"]
+    pk = to_int(d.get("peek"))
+    if pk and 1 <= pk <= game_world.GIFTS: act["peek"] = pk
+    fire = d.get("fire")
+    if isinstance(fire, list) and len(fire) == 2: act["fire"] = [_game_float(fire[0]), _game_float(fire[1])]
+    if d.get("key") in ("free", "open", "throw"):
+        act["key"] = d["key"]; act["target"] = to_int(d.get("target"))
+    st = GAME_HUB.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")), brk if brk and 1 <= brk <= game_world.GIFTS else None, act or None)
     if st is None: return jsonify({"in_lobby": False})
     st["in_lobby"] = True
     return jsonify(st)
