@@ -186,7 +186,7 @@
   .gp-log { position: absolute; left: 10px; top: 80px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; max-width: 70%; line-height: 1.4; }
   .gp-act { position: absolute; right: 16px; bottom: 24px; padding: 16px 18px; border: 0; border-radius: 50%; background: #ff9f43; color: #1a1206; font-weight: 800; font-size: 14px; display: none; cursor: pointer; }
   .gp-act2 { position: absolute; right: 16px; padding: 12px 14px; border: 0; border-radius: 16px; background: #5ac8fa; color: #06202e; font-weight: 800; font-size: 13px; display: none; cursor: pointer; }
-  #gp-fire { bottom: 100px; background: #7fd8ff; } #gp-cage { bottom: 150px; background: #ffd166; } #gp-peek { bottom: 100px; right: 90px; background: #c9b6ff; }
+  #gp-fire { bottom: 100px; background: #7fd8ff; } #gp-peek { bottom: 100px; right: 90px; background: #c9b6ff; }
   #gp-cagebox { position: absolute; left: 12px; right: 12px; bottom: 16px; background: rgba(14,22,33,0.92); border-radius: 16px; padding: 12px; color: #fff; display: none; text-align: center; }
   #gp-cagebox button { margin: 4px; padding: 9px 12px; border: 0; border-radius: 12px; font-weight: 700; cursor: pointer; background: #2c3e55; color: #fff; } #gp-cagebox button.on { background: #ff9f43; color: #1a1206; }
   .gp-center { position: absolute; left: 16px; right: 16px; top: 25%; background: rgba(14,22,33,0.9); border-radius: 16px; padding: 16px; text-align: center; color: #fff; display: none; }
@@ -793,7 +793,6 @@
     <form class="gp-chatbar" id="gp-chatbar" autocomplete="off"><span class="rb-chip" id="gp-chat-rb" title="Сообщение стоит 1 радужный круг"></span><input id="gp-chat-input" maxlength="100" placeholder="Сообщение лобби…" enterkeyhint="send"><button class="gp-btn" type="submit">➤</button></form>
     <button class="gp-act" id="gp-act">🎁<br>Открыть</button>
     <button class="gp-act2" id="gp-fire">🔫 Огонь</button>
-    <button class="gp-act2" id="gp-cage">🔒 В клетку</button>
     <button class="gp-act2" id="gp-peek">👁 Заглянуть</button>
     <div id="gp-cagebox"></div>
     <div class="gp-center" id="gp-center"></div>
@@ -3066,8 +3065,8 @@ async function gameMenu(box) {
   document.getElementById("game-title").textContent = "❄️ " + st.title;
   const rank = st.in_top ? (st.rank ? "#" + st.rank : "—") : "вне топа";
   box.innerHTML = '<div class="game-stats"><div class="game-stat"><b>☁ ' + (parseInt(st.clouds, 10) || 0) + '</b><span>облачка</span></div><div class="game-stat"><b>' + (parseInt(st.games_left, 10) || 0) + '</b><span>игр сегодня</span></div><div class="game-stat"><b>' + escapeHtml(rank) + '</b><span>место</span></div></div>' +
-    '<div class="game-menu"><button class="primary" data-g="play">🎮 Играть</button><button data-g="top">🏆 Топ 3</button><button data-g="general">🎁 Общее</button><button data-g="daily" style="grid-column:1/-1;">⏳ Ежедневный лимитированный бонус</button><button data-g="rainbow" style="grid-column:1/-1;">🌈 Радужные круги</button><button data-g="exit" style="grid-column:1/-1;">🚪 Выход</button></div>' +
-    '<div class="game-note">' + (st.active ? 'Сезон идёт до ' + escapeHtml(gameEndsText(st.ends_at)) + ' (МСК). Призы получают трое лучших по облачкам.' : 'Сезон закончился. Призы скоро будут выданы.') + '</div>';
+    '<div class="game-menu"><button class="primary" data-g="play">🎮 Играть</button><button data-g="top"' + (st.top_on ? '' : ' style="opacity:.55;"') + '>🏆 Топ 3' + (st.top_on ? '' : '<br><small>настраивается</small>') + '</button><button data-g="general">🎁 Общее</button><button data-g="daily" style="grid-column:1/-1;">⏳ Ежедневный лимитированный бонус</button><button data-g="rainbow" style="grid-column:1/-1;">🌈 Радужные круги</button><button data-g="exit" style="grid-column:1/-1;">🚪 Выход</button></div>' +
+    '<div class="game-note">' + (st.active ? 'Сезон идёт до ' + escapeHtml(gameEndsText(st.ends_at)) + ' (МСК). Топ 3 и призы пока настраиваются.' : 'Сезон закончился. Призы скоро будут выданы.') + '</div>';
 }
 function dailyRewardText(t) {
   const r = []; if (t.reward_rainbow) r.push("🌈 " + t.reward_rainbow + " радужн. кругов"); if (t.reward_clouds) r.push("☁ " + t.reward_clouds + " облачков"); return r.join(" + ");
@@ -3145,6 +3144,7 @@ async function rbBuy(btn) {
 async function gameTop(box) {
   const data = await api("/api/game/top");
   let h = '<div class="game-h">🏆 Топ 3 по облачкам</div>';
+  if (data.configuring) { box.innerHTML = h + '<div class="empty-state">Топ пока настраивается. Облачка копятся, скоро топ и призы заработают.</div>'; return; }
   if (!data.top.length) h += '<div class="empty-state">Пока никого. Станешь первым?</div>';
   const medals = ["🥇", "🥈", "🥉"];
   for (const t of data.top) {
@@ -3169,7 +3169,7 @@ async function gamePlay(box) {
     let h = '<div class="game-h">🎮 Играть</div><div class="game-note" style="margin-top:-4px;">' + (d.staff ? 'Ты сотрудник: всегда искатель, игры не тратятся, в топе не участвуешь.' : 'Ты прячешься, пока тебя не поймал искатель. Игр осталось: <b>' + left + '</b>.') + '</div>';
     h += '<div style="margin:0 16px 12px;"><button class="btn" data-lobby="auto"' + (d.active && (d.staff || d.games_left > 0) ? '' : ' disabled') + '>⚡ Быстрый вход</button></div>';
     for (const sl of d.slots) h += gameLobbyRow(sl, d.active && (d.staff || d.games_left > 0));
-    h += '<div class="game-note">Правила (зимний сезон): на карте 9 снежинок-облачков и 10 новогодних подарков. Прячущиеся собирают облачка и открывают подарки (нажать и ждать 5 секунд, подарок с ледяной пушкой 10 секунд): каждый подарок снимает у искателя 10 из 100 HP. В подарке может быть ледяная пушка: 1 патрон, летит по прямой, можно промахнуться, замораживает искателя на 1 минуту. Искатель сажает пойманных в клетки (1–3 на карте, они видны всем); можно и самому зайти в клетку. В клетке выбираешь: ждать 5 минут, ждать выпускающего с ключом или стать помощником искателя (без облачек за победу). Облачка, оставшиеся в клетке, вернутся, если тебя выпустят. Раунд 10 минут. Если победили прячущиеся, всем им +1 облачко. Если все прячущиеся в клетках, побеждают искатели.</div>';
+    h += '<div class="game-note">Правила (зимний сезон): на карте 9 облачков и 10 новогодних подарков. Прячущиеся собирают облачка и открывают подарки (нажать и ждать 5 секунд, подарок с ледяной пушкой 10 секунд): каждый подарок снимает у искателя 10 из 100 HP. В подарке может быть ледяная пушка: 1 патрон, летит по прямой, можно промахнуться, замораживает искателя на 1 минуту. Клетки (1–3 на карте, видны всем) это ловушки: кто на неё наступил или кого поймал искатель, тот сидит в клетке. В клетке выбираешь: ждать 5 минут, ждать выпускающего с ключом или стать помощником искателя (без облачек за победу). Облачка, оставшиеся в клетке, вернутся, если тебя выпустят. Раунд 10 минут. Если победили прячущиеся, всем им +1 облачко. Если все прячущиеся в клетках, побеждают искатели.</div>';
     box.innerHTML = h;
   };
   await render();
@@ -3403,7 +3403,7 @@ async function grBackToLobbies(msg) {
   gameView = "menu"; show("screen-game"); gameRender();
 }
 document.getElementById("gp-exit").onclick = () => { if (GR.st && GR.st.lobby.state === "playing" && !confirm("Выйти из раунда? Облачки раунда пропадут.")) return; grBackToLobbies(); };
-window.addEventListener("keydown", (e) => { if (!GR.on) return; if (e.target && e.target.id === "gp-chat-input") { if (e.code === "Escape") grChatClose(); return; } if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault(); GR.keys[e.code] = true; if (e.code === "KeyE" || e.code === "Space") grTryBreak(); if (e.code === "KeyF") grFire(); if (e.code === "KeyC") grEnterCage(); if (e.code === "KeyQ") grPeek(); });
+window.addEventListener("keydown", (e) => { if (!GR.on) return; if (e.target && e.target.id === "gp-chat-input") { if (e.code === "Escape") grChatClose(); return; } if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault(); GR.keys[e.code] = true; if (e.code === "KeyE" || e.code === "Space") grTryBreak(); if (e.code === "KeyF") grFire(); if (e.code === "KeyQ") grPeek(); });
 window.addEventListener("keyup", (e) => { GR.keys[e.code] = false; });
 function grNearBox() {
   if (!GR.st || !GR.me || GR.st.lobby.state !== "playing" || GR.st.me.role !== "hider" || GR.st.me.caught) return null;
@@ -3421,19 +3421,16 @@ function grNearCage() {
   for (const c of GR.st.cages) { const d = Math.hypot(GR.me.x - c.x, GR.me.y - c.y); if (d <= bd) { bd = d; best = c; } }
   return best;
 }
-function grEnterCage() { const st = GR.st; if (st && st.lobby.state === "playing" && st.me.role === "hider" && !st.me.caught && grNearCage()) GR.act.cage = true; }
 function grFire() { const st = GR.st; if (st && st.lobby.state === "playing" && st.me.role === "hider" && !st.me.caught && st.me.gun > 0) GR.act.fire = GR.aim.slice(); }
 function grPeek() { const st = GR.st; if (!st || st.lobby.state !== "playing" || st.me.role !== "seeker" || st.me.peek) return; const b = grBoxAt(GR.map.box_range - 5); if (b && b.gun === null) GR.act.peek = b.id; }
 document.getElementById("gp-act").addEventListener("click", grTryBreak);
 document.getElementById("gp-fire").addEventListener("click", grFire);
-document.getElementById("gp-cage").addEventListener("click", grEnterCage);
 document.getElementById("gp-peek").addEventListener("click", grPeek);
 function grBtns(st) {
-  const fire = document.getElementById("gp-fire"), cage = document.getElementById("gp-cage"), peek = document.getElementById("gp-peek"), cb = document.getElementById("gp-cagebox");
-  if (!st || st.lobby.state !== "playing") { fire.style.display = cage.style.display = peek.style.display = cb.style.display = "none"; return; }
+  const fire = document.getElementById("gp-fire"), peek = document.getElementById("gp-peek"), cb = document.getElementById("gp-cagebox");
+  if (!st || st.lobby.state !== "playing") { fire.style.display = peek.style.display = cb.style.display = "none"; return; }
   const me = st.me, hider = me.role === "hider" && !me.caught;
   fire.style.display = hider && me.gun > 0 ? "block" : "none";
-  cage.style.display = hider && grNearCage() ? "block" : "none";
   const pb = me.role === "seeker" ? grBoxAt(GR.map.box_range - 5) : null;
   peek.style.display = pb && pb.gun === null ? "block" : "none"; peek.textContent = me.peek ? "👁 " + Math.round(me.peek.progress * 100) + "%" : "👁 Заглянуть";
   // клетка: выбор, пока сидишь
@@ -3457,6 +3454,154 @@ function grBtns(st) {
   const end = (e) => { for (const t of e.changedTouches) if (t.identifier === id) { id = null; GR.joy = null; } };
   c.addEventListener("touchend", end); c.addEventListener("touchcancel", end);
 })();
+// ---------- зимняя карта «Прощальная»: отрисовка из Secret-Diogram-/maps/newyear-2026-farewell (спрайты собираются один раз) ----------
+const GW = { ready: false, T: 0 };
+function gwRng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gwMk(w, h) { const c = document.createElement("canvas"); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; }
+const gwHi = x => { x = Math.floor(x) % 36; return x < 0 ? x + 36 : (x || 0); };
+const gwHsl = (h, s, l, a) => "hsla(" + (((h % 360) + 360) % 360) + "," + s + "%," + l + "%," + (a == null ? 1 : a) + ")";
+function gwStarPoly(g, cx, cy, ro, ri, n, rot) { g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, rad = i % 2 ? ri : ro; const x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); }
+function gwInit(M) {
+  if (GW.ready) return; const SEED = 20261231, Wd = M.w, Hd = M.h, P = M.pond;
+  // земля: снег, сугробы, тропа, пруд, надпись, забор
+  const ground = gwMk(Wd, Hd), g = ground.getContext("2d"), r = gwRng(SEED + 1), rv = (a, b) => a + (b - a) * r();
+  const base = g.createLinearGradient(0, 0, Wd, Hd); base.addColorStop(0, "#eef4ff"); base.addColorStop(.5, "#dbe8fb"); base.addColorStop(1, "#c8daf3"); g.fillStyle = base; g.fillRect(0, 0, Wd, Hd);
+  for (let i = 0; i < 90; i++) {
+    const x = rv(0, Wd), y = rv(0, Hd), rx = rv(60, 230), ry = rv(18, 70), a = rv(-.5, .5);
+    g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = "rgba(120,150,205,.17)"; g.beginPath(); g.ellipse(10, 14, rx, ry, 0, 0, 7); g.fill();
+    const gr = g.createRadialGradient(-rx * .2, -ry * .3, 2, 0, 0, rx); gr.addColorStop(0, "rgba(255,255,255,.85)"); gr.addColorStop(.7, "rgba(255,255,255,.35)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, 7); g.fill(); g.restore();
+  }
+  g.lineWidth = 1.4;
+  for (let i = 0; i < 260; i++) { const x = rv(0, Wd), y = rv(0, Hd), l = rv(40, 130), a = rv(-.25, .25); g.strokeStyle = r() < .5 ? "rgba(130,160,215,.20)" : "rgba(255,255,255,.55)"; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + l * .3, y - 8 + a * 40, x + l * .7, y + 8 + a * 40, x + l, y + a * 60); g.stroke(); }
+  g.save(); g.lineCap = "round"; g.lineJoin = "round"; const path = [[700, 70], [640, 200], [740, 330], [660, 520], [760, 640], [700, 800]];
+  for (const [w, col] of [[46, "rgba(150,175,225,.22)"], [30, "rgba(150,175,225,.22)"], [18, "rgba(255,255,255,.18)"]]) {
+    g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(path[0][0], path[0][1]);
+    for (let i = 1; i < path.length - 1; i++) { const mx = (path[i][0] + path[i + 1][0]) / 2, my = (path[i][1] + path[i + 1][1]) / 2; g.quadraticCurveTo(path[i][0], path[i][1], mx, my); }
+    g.lineTo(path[path.length - 1][0], path[path.length - 1][1]); g.stroke();
+  }
+  g.restore();
+  function tracks(x0, y0, x1, y1, step, col) { const d = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0); for (let s = 0, k = 0; s < d; s += step, k++) { const px = x0 + Math.cos(a) * s - Math.sin(a) * (k % 2 ? 5 : -5), py = y0 + Math.sin(a) * s + Math.cos(a) * (k % 2 ? 5 : -5); g.fillStyle = col; g.beginPath(); g.ellipse(px, py, 3.2, 2, a, 0, 7); g.fill(); } }
+  tracks(1050, 120, 880, 250, 13, "rgba(95,125,185,.34)"); tracks(160, 330, 300, 470, 11, "rgba(95,125,185,.30)"); tracks(1180, 600, 1010, 700, 13, "rgba(95,125,185,.30)");
+  g.save(); g.translate(P.x, P.y); g.fillStyle = "rgba(255,255,255,.9)"; g.beginPath(); g.ellipse(0, 0, P.rx + 16, P.ry + 12, 0, 0, 7); g.fill();
+  g.fillStyle = "rgba(120,150,205,.35)"; g.beginPath(); g.ellipse(2, 3, P.rx + 4, P.ry + 3, 0, 0, 7); g.fill();
+  const ice = g.createRadialGradient(-P.rx * .3, -P.ry * .4, 6, 0, 0, P.rx); ice.addColorStop(0, "#c9f0ff"); ice.addColorStop(.55, "#78c3ea"); ice.addColorStop(1, "#3f8fc5"); g.fillStyle = ice; g.beginPath(); g.ellipse(0, 0, P.rx, P.ry, 0, 0, 7); g.fill();
+  g.strokeStyle = "rgba(255,255,255,.75)"; g.lineWidth = 1.2;
+  for (let i = 0; i < 14; i++) { let x = rv(-P.rx * .8, P.rx * .8), y = rv(-P.ry * .7, P.ry * .7); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += rv(-26, 26); y += rv(-14, 14); g.lineTo(x, y); } g.stroke(); }
+  g.fillStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.ellipse(-P.rx * .3, -P.ry * .4, P.rx * .28, P.ry * .12, -.3, 0, 7); g.fill(); g.restore();
+  for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283; g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.ellipse(P.x + Math.cos(a) * (P.rx + 8), P.y + Math.sin(a) * (P.ry + 6), rv(9, 18), rv(6, 11), a, 0, 7); g.fill(); }
+  g.save(); g.translate(700, 802); g.rotate(-.04); g.textAlign = "center"; g.textBaseline = "middle"; g.font = "italic 700 54px Georgia, 'Times New Roman', serif";
+  g.fillStyle = "rgba(255,255,255,.85)"; g.fillText("Прощай, 2026", -1, -2); g.fillStyle = "rgba(95,125,185,.55)"; g.fillText("Прощай, 2026", 1, 2); g.restore();
+  for (let i = 0; i < 7000; i++) { g.fillStyle = r() < .5 ? "rgba(255,255,255,.55)" : "rgba(140,170,225,.22)"; g.fillRect(rv(0, Wd), rv(0, Hd), r() < .15 ? 2 : 1, 1); }
+  g.lineCap = "round";
+  const fence = (x0, y0, x1, y1) => {
+    g.strokeStyle = "rgba(60,40,30,.9)"; g.lineWidth = 3; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x0, y0 - 1); g.lineTo(x1, y1 - 1); g.stroke();
+    const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 34); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; g.fillStyle = "#4a3224"; g.beginPath(); g.arc(x, y, 4.2, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(x - .8, y - .9, 3, 0, 7); g.fill(); }
+  };
+  fence(10, 10, Wd - 10, 10); fence(10, Hd - 10, Wd - 10, Hd - 10); fence(10, 10, 10, Hd - 10); fence(Wd - 10, 10, Wd - 10, Hd - 10);
+  const ed = g.createRadialGradient(Wd / 2, Hd / 2, Hd * .45, Wd / 2, Hd / 2, Wd * .62); ed.addColorStop(0, "rgba(40,70,140,0)"); ed.addColorStop(1, "rgba(40,70,140,.35)"); g.fillStyle = ed; g.fillRect(0, 0, Wd, Hd);
+  GW.ground = ground;
+  // ёлки: x, y, r, big, size, hue
+  const rr0 = (rn, a, b) => a + (b - a) * rn();
+  const garland = (t) => { const R0 = 50 * t.size, N = Math.round(34 * t.size + 18), turns = 2.6 + t.size * .5, out = [], a0 = (t.hue || 0) * .0174; for (let i = 0; i < N; i++) { const u = i / (N - 1), a = a0 + u * turns * 6.283, rad = R0 * (.93 - .74 * u); out.push({ dx: Math.cos(a) * rad, dy: Math.sin(a) * rad }); } return out; };
+  GW.trees = (M.deco_trees || []).map((d, i) => {
+    const t = { x: d[0], y: d[1], big: !!d[3], size: d[4], hue: d[5] }; t.vis = 50 * t.size; t.bulbs = garland(t);
+    const R0 = t.vis, pad = 28, S = Math.ceil(R0 * 2 + pad * 2), c = gwMk(S, S), g2 = c.getContext("2d"), cx = S / 2, cy = S / 2, rn = gwRng(SEED + 100 + i);
+    g2.fillStyle = "rgba(25,45,95,.30)"; g2.beginPath(); g2.ellipse(cx + R0 * .16, cy + R0 * .20, R0 * 1.02, R0 * .95, 0, 0, 7); g2.fill();
+    for (let k = 0; k < 5; k++) {
+      const rk = R0 * (1 - k * .17), n = 11 + k, rot = rn() * 6.28, lum = 15 + k * 4.5;
+      gwStarPoly(g2, cx, cy, rk, rk * .66, n, rot);
+      const gr = g2.createRadialGradient(cx - rk * .25, cy - rk * .3, 2, cx, cy, rk); gr.addColorStop(0, gwHsl(150, 55, lum + 9)); gr.addColorStop(1, gwHsl(155, 60, lum - 5));
+      g2.fillStyle = gr; g2.fill(); g2.strokeStyle = "rgba(2,22,16,.65)"; g2.lineWidth = 1.2; g2.stroke();
+      for (let j = 0; j < n; j++) { const a = rot + j * 2 * Math.PI / n, lit = .45 + .55 * Math.max(0, Math.cos(a - (-2.4))); if (rn() > lit) continue; const px = cx + Math.cos(a) * rk * .88, py = cy + Math.sin(a) * rk * .88; g2.fillStyle = "rgba(240,248,255,.93)"; g2.beginPath(); g2.ellipse(px, py, rk * .075, rk * .045, a, 0, 7); g2.fill(); }
+    }
+    g2.fillStyle = "rgba(245,250,255,.8)"; for (let j = 0; j < 7; j++) { g2.beginPath(); g2.ellipse(cx + rr0(rn, -R0 * .22, R0 * .06), cy + rr0(rn, -R0 * .24, R0 * .05), R0 * .08, R0 * .05, rn() * 3, 0, 7); g2.fill(); }
+    g2.strokeStyle = "rgba(15,12,8,.85)"; g2.lineWidth = 1.4; g2.beginPath(); t.bulbs.forEach((p, k) => k ? g2.lineTo(cx + p.dx, cy + p.dy) : g2.moveTo(cx + p.dx, cy + p.dy)); g2.stroke();
+    t.sprite = { c, S }; return t;
+  });
+  // кусты
+  GW.bushes = M.bushes.map((b0, i) => {
+    const b = { x: b0[0], y: b0[1], r: b0[2] }, S = Math.ceil(b.r * 3.2), c = gwMk(S, S), g2 = c.getContext("2d"), cx = S / 2, cy = S / 2, rn = gwRng(SEED + 300 + i);
+    g2.fillStyle = "rgba(25,45,95,.28)"; g2.beginPath(); g2.ellipse(cx + 5, cy + 7, b.r * 1.15, b.r * 1.0, 0, 0, 7); g2.fill();
+    const blobs = []; for (let k = 0; k < 9; k++) { const a = rn() * 6.283, d = rn() * b.r * .6; blobs.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, rad: b.r * rr0(rn, .38, .6) }); }
+    blobs.forEach(o => { const gr = g2.createRadialGradient(o.x - o.rad * .3, o.y - o.rad * .3, 1, o.x, o.y, o.rad); gr.addColorStop(0, "#2f8a56"); gr.addColorStop(1, "#124a2f"); g2.fillStyle = gr; g2.beginPath(); g2.arc(o.x, o.y, o.rad, 0, 7); g2.fill(); g2.strokeStyle = "rgba(2,22,16,.5)"; g2.lineWidth = 1; g2.stroke(); });
+    blobs.forEach(o => { g2.fillStyle = "rgba(245,250,255,.9)"; g2.beginPath(); g2.ellipse(o.x - o.rad * .25, o.y - o.rad * .35, o.rad * .62, o.rad * .36, -.3, 0, 7); g2.fill(); });
+    for (let k = 0; k < 6; k++) { g2.fillStyle = "#e0354f"; g2.beginPath(); g2.arc(cx + rr0(rn, -b.r * .6, b.r * .6), cy + rr0(rn, -b.r * .5, b.r * .6), 1.8, 0, 7); g2.fill(); }
+    b.sprite = c; return b;
+  });
+  // снеговики и фонари (в M.trees: 4-й элемент 2 и 3)
+  GW.snowmen = M.trees.filter(t => t[3] === 2).map((s, i) => {
+    const S = 80, c = gwMk(S, S), g2 = c.getContext("2d"), cx = S / 2, cy = S / 2; g2.translate(cx, cy); g2.rotate(i * 2.1 + .7);
+    g2.fillStyle = "rgba(25,45,95,.35)"; g2.beginPath(); g2.ellipse(6, 8, 20, 18, 0, 0, 7); g2.fill();
+    let gr = g2.createRadialGradient(-5, -5, 2, 0, 0, 18); gr.addColorStop(0, "#fff"); gr.addColorStop(1, "#bcd0ee"); g2.fillStyle = gr; g2.beginPath(); g2.arc(0, 0, 17, 0, 7); g2.fill();
+    g2.fillStyle = "#d8262f"; g2.fillRect(-18, -2, 36, 6); g2.fillRect(8, 2, 5, 14);
+    gr = g2.createRadialGradient(-12, -5, 2, -9, 0, 12); gr.addColorStop(0, "#fff"); gr.addColorStop(1, "#c4d6f0"); g2.fillStyle = gr; g2.beginPath(); g2.arc(-9, 0, 11, 0, 7); g2.fill();
+    g2.fillStyle = "#1a2030"; g2.beginPath(); g2.arc(-13, -4, 1.6, 0, 7); g2.arc(-13, 4, 1.6, 0, 7); g2.fill();
+    g2.fillStyle = "#ff7a1a"; g2.beginPath(); g2.moveTo(-18, -1.5); g2.lineTo(-27, 0); g2.lineTo(-18, 1.5); g2.fill();
+    g2.fillStyle = "#23283a"; g2.beginPath(); g2.arc(-5, 0, 7, 0, 7); g2.fill(); g2.fillStyle = "#c93a3a"; g2.beginPath(); g2.arc(-5, 0, 7, 0, 7); g2.arc(-5, 0, 4.2, 0, 7, true); g2.fill();
+    return { x: s[0], y: s[1], sprite: c };
+  });
+  GW.lamps = M.trees.filter(t => t[3] === 3).map(l => ({ x: l[0], y: l[1] }));
+  // подарки (стиль коробок карты): 10 штук, цвета по кругу
+  const COL = [["#d9304f", "#ffd45a"], ["#2f7fe0", "#ffffff"], ["#27a05a", "#ffd45a"], ["#8d3cc9", "#ffe9a8"], ["#e8892b", "#ffffff"]];
+  GW.gifts = M.boxes.map((b, i) => {
+    const S = 72, c = gwMk(S, S), g2 = c.getContext("2d"), col = COL[i % 5]; g2.translate(S / 2, S / 2 + 4); g2.rotate(((i * 37) % 11 - 5) * 0.08);
+    g2.fillStyle = "rgba(25,45,95,.35)"; g2.fillRect(-14, -12, 32, 32);
+    g2.fillStyle = col[0]; g2.fillRect(-16, -16, 32, 32); g2.strokeStyle = "rgba(0,0,0,.35)"; g2.lineWidth = 1.5; g2.strokeRect(-16, -16, 32, 32);
+    g2.fillStyle = col[1]; g2.fillRect(-3.5, -16, 7, 32); g2.fillRect(-16, -3.5, 32, 7);
+    g2.beginPath(); g2.ellipse(-6, -19, 7, 4.5, -.6, 0, 7); g2.ellipse(6, -19, 7, 4.5, .6, 0, 7); g2.fill(); g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.arc(0, -19, 3.4, 0, 7); g2.fill();
+    g2.fillStyle = "rgba(255,255,255,.85)"; g2.beginPath(); g2.ellipse(-9, -11, 8, 3.2, 0, 0, 7); g2.fill();
+    return c;
+  });
+  // свет: лампочки, свечение, тёплый свет фонарей, «дыры» в ночи
+  GW.bulb = []; GW.glow = [];
+  for (let h = 0; h < 36; h++) {
+    let c = gwMk(32, 32), g2 = c.getContext("2d"), gr = g2.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.18, gwHsl(h * 10, 100, 78, 1)); gr.addColorStop(.45, gwHsl(h * 10, 100, 58, .55)); gr.addColorStop(1, gwHsl(h * 10, 100, 50, 0)); g2.fillStyle = gr; g2.fillRect(0, 0, 32, 32); GW.bulb.push(c);
+    c = gwMk(128, 128); g2 = c.getContext("2d"); gr = g2.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, gwHsl(h * 10, 100, 62, .55)); gr.addColorStop(.5, gwHsl(h * 10, 100, 55, .20)); gr.addColorStop(1, gwHsl(h * 10, 100, 50, 0)); g2.fillStyle = gr; g2.fillRect(0, 0, 128, 128); GW.glow.push(c);
+  }
+  GW.warm = gwMk(128, 128); { const g2 = GW.warm.getContext("2d"), gr = g2.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, "rgba(255,214,140,.7)"); gr.addColorStop(.5, "rgba(255,190,100,.22)"); gr.addColorStop(1, "rgba(255,170,80,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 128, 128); }
+  GW.hole = gwMk(256, 256); { const g2 = GW.hole.getContext("2d"), gr = g2.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(.55, "rgba(0,0,0,.55)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 256, 256); }
+  GW.dark = gwMk(10, 10); GW.snow = []; for (let i = 0; i < 260; i++) GW.snow.push({ x: Math.random(), y: Math.random(), z: Math.random(), p: Math.random() * 6.28 });
+  GW.steps = []; GW.stepAcc = 0; GW.ready = true;
+}
+// облачко: пушистое, с ледяным свечением (сбор монеты раунда)
+function gwCloud(g, x, y, T, id) {
+  const bob = Math.sin(T * 3 + id) * 2.5; g.save(); g.translate(x, y + bob);
+  g.fillStyle = "rgba(25,45,95,.22)"; g.beginPath(); g.ellipse(2, 13 - bob * .3, 13, 4, 0, 0, 7); g.fill();
+  const puffs = [[-9, 2, 7], [-2, -4, 9], [7, -2, 8], [11, 3, 6], [0, 3, 8]];
+  for (const [px, py, pr] of puffs) { const gr = g.createRadialGradient(px - pr * .3, py - pr * .35, 1, px, py, pr); gr.addColorStop(0, "#ffffff"); gr.addColorStop(1, "#bfe6ff"); g.fillStyle = gr; g.beginPath(); g.arc(px, py, pr, 0, 7); g.fill(); }
+  g.fillStyle = "rgba(255,255,255,.9)"; g.beginPath(); g.arc(-3, -6, 3, 0, 7); g.fill(); g.restore();
+}
+function gwFrame(ctx, k, ox, oy, ts, st, me, W, H, vis, aliveFog) {
+  const T = ts / 1000, M = GR.map;
+  // ночь: тёмное полотно с «дырами» вокруг света (как на карте в репозитории)
+  const dk = GW.dark; if (dk.width !== W || dk.height !== H) { dk.width = W; dk.height = H; }
+  const dg = dk.getContext("2d"); dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = "source-over"; dg.clearRect(0, 0, W, H); dg.fillStyle = "rgba(6,12,44,.62)"; dg.fillRect(0, 0, W, H);
+  dg.setTransform(k, 0, 0, k, ox, oy); dg.globalCompositeOperation = "destination-out";
+  const L = []; GW.trees.forEach(t => L.push([t.x, t.y, t.vis * (t.big ? 2.1 : 1.8), .85])); GW.lamps.forEach(l => L.push([l.x, l.y, 95, .8])); L.push([GR.me.x, GR.me.y, 150, 1]);
+  (st.clouds || []).forEach(c => L.push([c.x, c.y, 46, .8])); (st.boxes || []).forEach(b => { if (!b.broken) { const m = M.boxes.find(x => x.id === b.id); if (m) L.push([m.x, m.y, 60, .75]); } }); (st.cages || []).forEach(c => L.push([c.x, c.y, 60, .75]));
+  for (const l of L) { dg.globalAlpha = Math.min(1, l[3]); dg.drawImage(GW.hole, l[0] - l[2], l[1] - l[2], l[2] * 2, l[2] * 2); }
+  dg.globalAlpha = 1; dg.globalCompositeOperation = "source-over";
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(dk, 0, 0); ctx.restore();
+  // свечение: радужный свет ёлок, тёплые фонари, мигающие лампочки гирлянд, звёзды на макушках
+  ctx.globalCompositeOperation = "lighter";
+  GW.trees.forEach(t => { const R0 = t.vis, big = t.big ? 1.25 : 1; for (let j = 0; j < 4; j++) { const a = T * .35 + j * 1.571 + t.hue, h = Math.floor(((T * 30 + j * 90 + t.hue) % 360) / 10) % 36, rad = R0 * 1.55 * big; ctx.globalAlpha = .26; ctx.drawImage(GW.glow[gwHi(h)], t.x + Math.cos(a) * R0 * .55 - rad, t.y + Math.sin(a) * R0 * .55 - rad, rad * 2, rad * 2); } });
+  GW.lamps.forEach(l => { ctx.globalAlpha = .6; ctx.drawImage(GW.warm, l.x - 60, l.y - 60, 120, 120); });
+  ctx.globalAlpha = 1;
+  GW.trees.forEach(t => { const sz = 6.5 * (.75 + t.size * .25); t.bulbs.forEach((b, i) => { const h = Math.floor(((i * 23 + T * 55 + t.hue) % 360) / 10) % 36, tw = .55 + .45 * Math.sin(T * 3.1 + i * 1.7 + t.hue); ctx.globalAlpha = tw * .9; ctx.drawImage(GW.bulb[gwHi(h)], t.x + b.dx - sz, t.y + b.dy - sz, sz * 2, sz * 2); }); });
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  GW.trees.forEach(t => { const size = 9 * (t.big ? 1.9 : 1) * (.8 + t.size * .2); ctx.save(); ctx.translate(t.x, t.y); ctx.rotate((T + t.hue) * .4); ctx.globalCompositeOperation = "lighter"; ctx.drawImage(GW.bulb[gwHi((T + t.hue) * 20)], -size * 1.5, -size * 1.5, size * 3, size * 3); ctx.globalCompositeOperation = "source-over"; gwStarPoly(ctx, 0, 0, size, size * .42, 5, -Math.PI / 2); ctx.fillStyle = "#ffe27a"; ctx.fill(); ctx.strokeStyle = "#fff6c8"; ctx.lineWidth = 1.3; ctx.stroke(); ctx.restore(); });
+  // облачка: свечение и сам облачный значок поверх ночи
+  ctx.globalCompositeOperation = "lighter"; (st.clouds || []).forEach(c => { ctx.globalAlpha = .75 + .25 * Math.sin(T * 3 + c.x); ctx.drawImage(GW.bulb[18], c.x - 24, c.y - 24, 48, 48); }); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  (st.clouds || []).forEach(c => gwCloud(ctx, c.x, c.y, T, c.id));
+  for (let i = 0; i < 90; i++) { const x = (i * 193.7) % M.w, y = (i * 311.3) % M.h, tw = Math.sin(T * 2.2 + i * 2.1); if (tw < .78) continue; ctx.fillStyle = "rgba(255,255,255," + ((tw - .78) * 3) + ")"; ctx.fillRect(x - 1, y - 1, 3, 3); }
+}
+function gwScreen(ctx, W, H, dt, dpr, T) {   // снегопад и виньетка в экранных координатах
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const f of GW.snow) { const sp = 22 + f.z * 70, wind = 18 + Math.sin(T * .6 + f.p) * 14; f.y += sp * dt * dpr / H; f.x += wind * dt * dpr / W * (.4 + f.z); f.p += dt; if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); } if (f.x > 1.02) f.x = -.02;
+    const px = f.x * W + Math.sin(T * 1.3 + f.p * 3) * 6 * f.z * dpr, py = f.y * H, rad = (.8 + f.z * 2.3) * dpr; ctx.fillStyle = "rgba(255,255,255," + (.35 + f.z * .55) + ")"; ctx.beginPath(); ctx.arc(px, py, rad, 0, 7); ctx.fill(); }
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.hypot(W, H) * .6); vg.addColorStop(0, "rgba(0,0,10,0)"); vg.addColorStop(1, "rgba(0,0,10,.5)"); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+}
 let grLast = 0;
 function grDraw(ts) {
   if (!GR.on) return; GR.raf = requestAnimationFrame(grDraw);
@@ -3475,26 +3620,28 @@ function grDraw(ts) {
   const scale = Math.min(W, H) * 0.5 / M.vis_r;
   GR.cam.x += (GR.me.x - GR.cam.x) * Math.min(1, dt * 10); GR.cam.y += (GR.me.y - GR.cam.y) * Math.min(1, dt * 10);
   ctx.setTransform(scale, 0, 0, scale, W / 2 - GR.cam.x * scale, H / 2 - GR.cam.y * scale);
-  const WIN = M.theme === "winter";
+  const WIN = M.theme === "winter"; if (WIN) gwInit(M);
   // земля: осенняя трава, снег пятнами (зимняя карта: сплошной снег, сугробы, пруд со льдом)
   ctx.fillStyle = WIN ? "#dbe8fb" : "#6e5430"; ctx.fillRect(0, 0, M.w, M.h);
-  if (WIN) {
+  if (false) {
     ctx.fillStyle = "rgba(120,150,205,0.18)"; for (const s of M.snow) { ctx.beginPath(); ctx.ellipse(s[0] + 8, s[1] + 10, s[2] * 1.6, s[2] * 0.7, 0, 0, 6.3); ctx.fill(); }
     ctx.fillStyle = "rgba(255,255,255,0.75)"; for (const s of M.snow) { ctx.beginPath(); ctx.ellipse(s[0], s[1], s[2] * 1.5, s[2] * 0.62, 0, 0, 6.3); ctx.fill(); }
     if (M.pond) { ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.beginPath(); ctx.ellipse(M.pond.x, M.pond.y, M.pond.rx + 14, M.pond.ry + 10, 0, 0, 6.3); ctx.fill(); ctx.fillStyle = "#78c3ea"; ctx.beginPath(); ctx.ellipse(M.pond.x, M.pond.y, M.pond.rx, M.pond.ry, 0, 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.beginPath(); ctx.ellipse(M.pond.x - M.pond.rx * 0.3, M.pond.y - M.pond.ry * 0.4, M.pond.rx * 0.28, M.pond.ry * 0.12, -0.3, 0, 6.3); ctx.fill(); }
   }
   if (!WIN) ctx.fillStyle = "rgba(168,112,46,0.35)"; for (let i = 0; i < (WIN ? 0 : M.snow.length); i++) { const s = M.snow[i]; ctx.beginPath(); ctx.arc((s[0] * 7) % M.w, (s[1] * 5) % M.h, s[2] * 1.4, 0, 6.3); ctx.fill(); }
   ctx.fillStyle = "rgba(240,246,252,0.88)"; for (const s of (WIN ? [] : M.snow)) { ctx.beginPath(); ctx.arc(s[0], s[1], s[2] * 0.75, 0, 6.3); ctx.fill(); }
-  ctx.strokeStyle = "#3b2a14"; ctx.lineWidth = 6; ctx.strokeRect(0, 0, M.w, M.h);
+  if (!WIN) { ctx.strokeStyle = "#3b2a14"; ctx.lineWidth = 6; ctx.strokeRect(0, 0, M.w, M.h); }
+  if (WIN) {
+    ctx.drawImage(GW.ground, 0, 0);
+    const T0 = ts / 1000, lp = GW.lastPos;
+    if (playing && !me.caught && lp && Math.hypot(GR.me.x - lp.x, GR.me.y - lp.y) > 16) { const a = Math.atan2(GR.me.y - lp.y, GR.me.x - lp.x), sd = GW.steps.length % 2 ? 4 : -4; GW.steps.push({ x: GR.me.x - Math.sin(a) * sd, y: GR.me.y + Math.cos(a) * sd, a, t: T0 }); if (GW.steps.length > 160) GW.steps.shift(); GW.lastPos = { x: GR.me.x, y: GR.me.y }; }
+    if (!lp) GW.lastPos = { x: GR.me.x, y: GR.me.y };
+    for (const sp of GW.steps) { const al = Math.max(0, 1 - (T0 - sp.t) / 14); if (al <= 0) continue; ctx.fillStyle = "rgba(90,120,180," + (.42 * al) + ")"; ctx.beginPath(); ctx.ellipse(sp.x, sp.y, 4, 2.6, sp.a, 0, 7); ctx.fill(); }
+  }
   // новогодние подарки (в осеннем виде остаются коробками)
   for (const mb of M.boxes) {
     const b = st.boxes ? st.boxes.find(x => x.id === mb.id) : null, broken = b && b.broken; if (broken) { ctx.fillStyle = "rgba(60,70,100,0.35)"; ctx.beginPath(); ctx.ellipse(mb.x, mb.y + 8, 14, 5, 0, 0, 6.3); ctx.fill(); continue; }
-    const cols = [["#d9304f", "#ffd45a"], ["#2f7fe0", "#fff"], ["#27a05a", "#ff6b81"], ["#8d3cc9", "#ffd45a"], ["#e8892b", "#fff"]][(mb.id - 1) % 5];
-    ctx.fillStyle = "rgba(25,45,95,0.3)"; ctx.fillRect(mb.x - 14, mb.y + 12, 34, 7);
-    ctx.fillStyle = cols[0]; ctx.fillRect(mb.x - 16, mb.y - 14, 32, 30); ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(mb.x - 16, mb.y - 14, 32, 9);
-    ctx.fillStyle = cols[1]; ctx.fillRect(mb.x - 3, mb.y - 14, 6, 30); ctx.fillRect(mb.x - 16, mb.y - 1, 32, 5);
-    ctx.fillStyle = cols[0]; ctx.fillRect(mb.x - 19, mb.y - 20, 38, 8); ctx.fillStyle = cols[1]; ctx.fillRect(mb.x - 3, mb.y - 20, 6, 8);
-    ctx.beginPath(); ctx.arc(mb.x - 6, mb.y - 24, 6, 0, 6.3); ctx.arc(mb.x + 6, mb.y - 24, 6, 0, 6.3); ctx.fill();
+    if (GW.ready && GW.gifts[mb.id - 1]) ctx.drawImage(GW.gifts[mb.id - 1], mb.x - 36, mb.y - 40); else { ctx.fillStyle = "#d9304f"; ctx.fillRect(mb.x - 16, mb.y - 16, 32, 32); }
     if (b && b.gun !== null && b.gun !== undefined) { ctx.font = "16px sans-serif"; ctx.textAlign = "center"; ctx.fillText(b.gun ? "🔫" : "·", mb.x, mb.y - 30); }
     if (b && b.progress > 0) { ctx.fillStyle = "#222"; ctx.fillRect(mb.x - 20, mb.y - 40, 40, 7); ctx.fillStyle = "#ffb347"; ctx.fillRect(mb.x - 20, mb.y - 40, 40 * b.progress, 7); }
   }
@@ -3507,8 +3654,12 @@ function grDraw(ts) {
     ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.fillText(c.inside.length ? "🔒 " + c.inside.join(", ") : "🔒 клетка", c.x, c.y - R - 6);
   }
   // облачка
-  if (st.clouds && WIN) for (const cl of st.clouds) { const bob = Math.sin(ts / 300 + cl.id) * 2; ctx.save(); ctx.translate(cl.x, cl.y + bob); ctx.rotate(ts / 1200); ctx.strokeStyle = "#fff"; ctx.shadowColor = "#7fd2ff"; ctx.shadowBlur = 10; ctx.lineWidth = 2.4; ctx.lineCap = "round"; for (let k = 0; k < 6; k++) { ctx.rotate(1.047); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -11); ctx.moveTo(0, -6); ctx.lineTo(-3, -9); ctx.moveTo(0, -6); ctx.lineTo(3, -9); ctx.stroke(); } ctx.restore(); }
+  if (st.clouds && WIN) { /* облачка зимой рисует gwFrame поверх ночи */ }
   else if (st.clouds) for (const cl of st.clouds) { const bob = Math.sin(ts / 300 + cl.id) * 2; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cl.x - 7, cl.y + bob, 7, 0, 6.3); ctx.arc(cl.x + 1, cl.y - 4 + bob, 9, 0, 6.3); ctx.arc(cl.x + 9, cl.y + bob, 7, 0, 6.3); ctx.fill(); }
+  if (WIN) {
+    for (const sm of GW.snowmen) ctx.drawImage(sm.sprite, sm.x - 40, sm.y - 40);
+    for (const l of GW.lamps) { ctx.fillStyle = "rgba(25,45,95,.3)"; ctx.beginPath(); ctx.ellipse(l.x + 3, l.y + 4, 7, 6, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#2a2f45"; ctx.beginPath(); ctx.arc(l.x, l.y, 5, 0, 7); ctx.fill(); ctx.fillStyle = "#fff4c8"; ctx.beginPath(); ctx.arc(l.x, l.y, 3, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.beginPath(); ctx.arc(l.x - 1.2, l.y - 1.4, 2.2, 0, 7); ctx.fill(); }
+  }
   // выстрелы ледяной пушки и ключи-человечки
   if (st.shots) for (const sh of st.shots) { ctx.save(); ctx.strokeStyle = sh.hit ? "#8be9ff" : "rgba(180,230,255,0.6)"; ctx.shadowColor = "#7fd8ff"; ctx.shadowBlur = 12; ctx.lineWidth = sh.hit ? 5 : 3; ctx.setLineDash(sh.hit ? [] : [10, 8]); ctx.beginPath(); ctx.moveTo(sh.x1, sh.y1); ctx.lineTo(sh.x2, sh.y2); ctx.stroke(); ctx.restore(); }
   if (st.keys_fly) for (const k of st.keys_fly) { ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(k.x, k.y - 5, 4, 0, 6.3); ctx.fill(); ctx.fillRect(k.x - 1.5, k.y - 1, 3, 9); ctx.fillRect(k.x - 5, k.y + 3, 10, 2); }
@@ -3524,10 +3675,15 @@ function grDraw(ts) {
     if (p.me && me.role === "hider" && me.gun > 0 && !me.caught) { const a = Math.atan2(GR.aim[1], GR.aim[0]); ctx.strokeStyle = "#7fd8ff"; ctx.lineWidth = 3; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 20, p.y + Math.sin(a) * 20); ctx.lineTo(p.x + Math.cos(a) * 90, p.y + Math.sin(a) * 90); ctx.stroke(); ctx.setLineDash([]); }
     ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.shadowColor = "#000"; ctx.shadowBlur = 3; ctx.fillText((p.role === "seeker" ? "🔦 " : "") + (p.name || "") + (p.helper ? " (помощник)" : ""), p.x, p.y - M.player_r - 6); ctx.shadowBlur = 0;
   }
+  if (WIN) {
+    for (const b of GW.bushes) ctx.drawImage(b.sprite, b.x - b.sprite.width / 2, b.y - b.sprite.height / 2);
+    for (const t of GW.trees) ctx.drawImage(t.sprite.c, t.x - t.sprite.S / 2, t.y - t.sprite.S / 2);
+    gwFrame(ctx, scale, W / 2 - GR.cam.x * scale, H / 2 - GR.cam.y * scale, ts, st, me, W, H);
+  }
   // кусты поверх игроков (полупрозрачно: внутри куста себя видно)
-  for (const b of M.bushes) { if (WIN) { ctx.fillStyle = "rgba(24,92,56,0.82)"; ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(245,250,255,0.85)"; ctx.beginPath(); ctx.ellipse(b[0] - b[2] * 0.2, b[1] - b[2] * 0.3, b[2] * 0.62, b[2] * 0.36, -0.3, 0, 6.3); ctx.fill(); continue; } ctx.fillStyle = "rgba(110,86,30,0.78)"; ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(196,120,40,0.65)"; ctx.beginPath(); ctx.arc(b[0] - b[2] * 0.25, b[1] - b[2] * 0.2, b[2] * 0.55, 0, 6.3); ctx.fill(); }
+  for (const b of (WIN ? [] : M.bushes)) { if (WIN) { ctx.fillStyle = "rgba(24,92,56,0.82)"; ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(245,250,255,0.85)"; ctx.beginPath(); ctx.ellipse(b[0] - b[2] * 0.2, b[1] - b[2] * 0.3, b[2] * 0.62, b[2] * 0.36, -0.3, 0, 6.3); ctx.fill(); continue; } ctx.fillStyle = "rgba(110,86,30,0.78)"; ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(196,120,40,0.65)"; ctx.beginPath(); ctx.arc(b[0] - b[2] * 0.25, b[1] - b[2] * 0.2, b[2] * 0.55, 0, 6.3); ctx.fill(); }
   // деревья: ствол и оранжево-красная крона
-  for (const t of M.trees) {
+  for (const t of (WIN ? [] : M.trees)) {
     if (WIN) {
       if (t[3] === 2) { ctx.fillStyle = "rgba(25,45,95,0.3)"; ctx.beginPath(); ctx.ellipse(t[0] + 5, t[1] + 7, t[2] + 3, t[2], 0, 0, 6.3); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(t[0], t[1], t[2], 0, 6.3); ctx.fill(); ctx.fillStyle = "#d8262f"; ctx.fillRect(t[0] - t[2], t[1] - 2, t[2] * 2, 5); ctx.fillStyle = "#23283a"; ctx.beginPath(); ctx.arc(t[0] - 4, t[1], 6, 0, 6.3); ctx.fill(); continue; }
       if (t[3] === 3) { ctx.fillStyle = "rgba(255,214,140,0.35)"; ctx.beginPath(); ctx.arc(t[0], t[1], 34, 0, 6.3); ctx.fill(); ctx.fillStyle = "#2a2f45"; ctx.beginPath(); ctx.arc(t[0], t[1], t[2], 0, 6.3); ctx.fill(); ctx.fillStyle = "#ffe9a8"; ctx.beginPath(); ctx.arc(t[0], t[1], 2.5, 0, 6.3); ctx.fill(); continue; }
@@ -3541,14 +3697,15 @@ function grDraw(ts) {
     ctx.fillStyle = "#4a3018"; ctx.beginPath(); ctx.arc(t[0], t[1], t[2] * 0.45, 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(214,110,30,0.92)"; ctx.beginPath(); ctx.arc(t[0], t[1] - 6, t[2] * 1.15, 0, 6.3); ctx.fill(); ctx.fillStyle = "rgba(180,60,30,0.7)"; ctx.beginPath(); ctx.arc(t[0] + 5, t[1] - 10, t[2] * 0.7, 0, 6.3); ctx.fill(); }
   // туман: видно только вокруг себя (пойманные наблюдают без тумана)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (!me.caught && playing) { const cx = W / 2 + (GR.me.x - GR.cam.x) * scale, cy = H / 2 + (GR.me.y - GR.cam.y) * scale, R = M.vis_r * scale; const g = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R); const fog = WIN ? "rgba(18,30,58,0.86)" : "rgba(14,22,33,0.94)"; g.addColorStop(0, "rgba(14,22,33,0)"); g.addColorStop(1, fog); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = fog; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(cx, cy, R, 0, 6.3, true); ctx.fill("evenodd"); }
+  if (!me.caught && playing) { const cx = W / 2 + (GR.me.x - GR.cam.x) * scale, cy = H / 2 + (GR.me.y - GR.cam.y) * scale, R = M.vis_r * scale; const g = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R); const fog = WIN ? "rgba(8,14,40,0.8)" : "rgba(14,22,33,0.94)"; g.addColorStop(0, "rgba(14,22,33,0)"); g.addColorStop(1, fog); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = fog; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(cx + R, cy); ctx.arc(cx, cy, R, 0, 6.3, true); ctx.fill("evenodd"); }
+  if (WIN) gwScreen(ctx, W, H, dt, dpr, ts / 1000);
   // джойстик
   if (GR.joy) { const j = GR.joy; ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.arc(j.ox * dpr, j.oy * dpr, 50 * dpr, 0, 6.3); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.beginPath(); ctx.arc(j.px * dpr, j.py * dpr, 20 * dpr, 0, 6.3); ctx.fill(); }
   const near = grNearBox(), act = document.getElementById("gp-act"); act.style.display = near && !near.by_me ? "block" : "none"; grBtns(st);
 }
 function grPush(x, y, st) {
   const M = GR.map, R = M.player_r;
-  const circles = M.trees.slice(); for (const b of M.boxes) { const sb = st.boxes && st.boxes.find(q => q.id === b.id); if (!sb || !sb.broken) circles.push([b.x, b.y, 18]); } for (const c of (st.cages || [])) circles.push([c.x, c.y, M.cage_r]);
+  const circles = M.trees.slice(); for (const b of M.boxes) { const sb = st.boxes && st.boxes.find(q => q.id === b.id); if (!sb || !sb.broken) circles.push([b.x, b.y, 18]); }
   for (const c of circles) { const d = Math.hypot(x - c[0], y - c[1]), need = R + c[2]; if (d < need && d > 1e-6) { x = c[0] + (x - c[0]) / d * need; y = c[1] + (y - c[1]) / d * need; } }
   return { x: Math.min(Math.max(x, R), M.w - R), y: Math.min(Math.max(y, R), M.h - R) };
 }
