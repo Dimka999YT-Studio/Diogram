@@ -785,6 +785,7 @@
       <span class="gp-chip" id="gp-time"></span>
       <span class="gp-spacer"></span>
       <span class="gp-chip" id="gp-clouds"></span>
+      <button class="gp-btn" id="gp-lite-btn" title="Графика">🎨</button>
       <button class="gp-btn" id="gp-chat-btn" title="Чат лобби">💬</button>
     </div>
     <div class="gp-hud" style="top:36px;"><span class="gp-chip" id="gp-role"></span><span class="gp-chip" id="gp-hp" style="display:none;"></span><span class="gp-chip" id="gp-boxes" style="display:none;"></span></div>
@@ -3065,7 +3066,7 @@ async function gameMenu(box) {
   document.getElementById("game-title").textContent = "❄️ " + st.title;
   const rank = st.in_top ? (st.rank ? "#" + st.rank : "—") : "вне топа";
   box.innerHTML = '<div class="game-stats"><div class="game-stat"><b>☁ ' + (parseInt(st.clouds, 10) || 0) + '</b><span>облачка</span></div><div class="game-stat"><b>' + (parseInt(st.games_left, 10) || 0) + '</b><span>игр сегодня</span></div><div class="game-stat"><b>' + escapeHtml(rank) + '</b><span>место</span></div></div>' +
-    '<div class="game-menu"><button class="primary" data-g="play">🎮 Играть</button><button data-g="top"' + (st.top_on ? '' : ' style="opacity:.55;"') + '>🏆 Топ 3' + (st.top_on ? '' : '<br><small>настраивается</small>') + '</button><button data-g="general">🎁 Общее</button><button data-g="daily" style="grid-column:1/-1;">⏳ Ежедневный лимитированный бонус</button><button data-g="rainbow" style="grid-column:1/-1;">🌈 Радужные круги</button><button data-g="exit" style="grid-column:1/-1;">🚪 Выход</button></div>' +
+    '<div class="game-menu"><button class="primary" data-g="play">🎮 Играть</button><button data-g="top"' + (st.top_on ? '' : ' style="opacity:.55;"') + '>🏆 Топ 3' + (st.top_on ? '' : '<br><small>настраивается</small>') + '</button><button data-g="general">🎁 Общее</button><button data-g="daily" style="grid-column:1/-1;">⏳ Ежедневный лимитированный бонус</button><button data-g="rainbow" style="grid-column:1/-1;">🌈 Радужные круги</button><button data-g="gfx" style="grid-column:1/-1;">🎨 Графика: ' + (grLite() ? 'упрощённая' : 'полная') + '</button><button data-g="exit" style="grid-column:1/-1;">🚪 Выход</button></div>' +
     '<div class="game-note">' + (st.active ? 'Сезон идёт до ' + escapeHtml(gameEndsText(st.ends_at)) + ' (МСК). Топ 3 и призы пока настраиваются.' : 'Сезон закончился. Призы скоро будут выданы.') + '</div>';
 }
 function dailyRewardText(t) {
@@ -3262,7 +3263,7 @@ document.getElementById("game-body").addEventListener("click", async (e) => {
       if (v !== "resume") await api("/api/game/join", { method: "POST", body: JSON.stringify(v === "auto" ? {} : { lobby: parseInt(v, 10) }) });
       gameStopLobbyPoll(); await gameRunStart(); return;
     }
-    if (g) { gameStopLobbyPoll(); const v = g.getAttribute("data-g"); if (v === "exit") { show("screen-list"); loadList(); return; } gameView = v; await gameRender(); return; }
+    if (g) { gameStopLobbyPoll(); const v = g.getAttribute("data-g"); if (v === "exit") { show("screen-list"); loadList(); return; } if (v === "gfx") { grSetLite(!grLite()); gameView = "menu"; await gameRender(); return; } gameView = v; await gameRender(); return; }
     if (cb && !cb.disabled) {
       const key = cb.getAttribute("data-case"); const title = cb.getAttribute("data-title") || "кейс";
       const src = cb.getAttribute("data-src") === "inventory" ? "inventory" : "di";
@@ -3282,7 +3283,7 @@ document.getElementById("btn-game-back").onclick = () => { gameStopLobbyPoll(); 
 // ---------- КАРТА: клиент (рисует и отправляет ввод; всё решает сервер) ----------
 const GR = { on: false, map: null, st: null, me: { x: 0, y: 0 }, srv: { x: 0, y: 0 }, others: new Map(), keys: {}, joy: null, brk: 0, act: {}, lastResp: 0, loopId: 0, cam: { x: 0, y: 0 }, raf: 0 };
 function grCanvas() { return document.getElementById("game-canvas"); }
-function grResize() { const c = grCanvas(), r = c.parentElement.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); c.width = Math.max(1, Math.floor(r.width * dpr)); c.height = Math.max(1, Math.floor(r.height * dpr)); c._dpr = dpr; }
+function grResize() { const c = grCanvas(), r = c.parentElement.getBoundingClientRect(), dpr = grLite() ? 1 : Math.min(2, window.devicePixelRatio || 1); c.width = Math.max(1, Math.floor(r.width * dpr)); c.height = Math.max(1, Math.floor(r.height * dpr)); c._dpr = dpr; }
 window.addEventListener("resize", () => { if (GR.on) grResize(); });
 async function gameRunStart() {
   show("screen-gameplay"); grResize();
@@ -3333,6 +3334,7 @@ function grChatRbShow() {
 }
 function grChatOpen() { GRC.open = true; grChatRb(); const bar = document.getElementById("gp-chatbar"); bar.style.display = "flex"; document.getElementById("gp-chat-input").focus(); for (const d of document.getElementById("gp-chat").children) d.style.opacity = "1"; }
 function grChatClose() { GRC.open = false; const bar = document.getElementById("gp-chatbar"); bar.style.display = "none"; const i = document.getElementById("gp-chat-input"); i.blur(); GR.keys = {}; }
+document.getElementById("gp-lite-btn").addEventListener("click", () => { const on = !grLite(); grSetLite(on); const b = document.getElementById("gp-lite-btn"); b.textContent = on ? "🎨 Проще" : "🎨 Полная"; setTimeout(() => { b.textContent = "🎨"; }, 1800); });
 document.getElementById("gp-chat-btn").addEventListener("click", () => { GRC.open ? grChatClose() : grChatOpen(); });
 document.getElementById("gp-chatbar").addEventListener("submit", async (e) => {
   e.preventDefault(); const i = document.getElementById("gp-chat-input"); const text = i.value.trim(); if (!text) { grChatClose(); return; }
@@ -3455,6 +3457,11 @@ function grBtns(st) {
   c.addEventListener("touchend", end); c.addEventListener("touchcancel", end);
 })();
 // ---------- зимняя карта «Прощальная»: отрисовка из Secret-Diogram-/maps/newyear-2026-farewell (спрайты собираются один раз) ----------
+function grLite() {   // упрощённая графика: выбор игрока; без выбора включается сама на слабых устройствах
+  try { const v = localStorage.getItem("gr_lite"); if (v === "1") return true; if (v === "0") return false; } catch (e) {}
+  return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
+}
+function grSetLite(on) { try { localStorage.setItem("gr_lite", on ? "1" : "0"); } catch (e) {} if (document.getElementById("screen-gameplay").classList.contains("active")) grResize(); }
 const GW = { ready: false, T: 0 };
 function gwRng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function gwMk(w, h) { const c = document.createElement("canvas"); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; }
@@ -3574,6 +3581,10 @@ function gwCloud(g, x, y, T, id) {
 }
 function gwFrame(ctx, k, ox, oy, ts, st, me, W, H, vis, aliveFog) {
   const T = ts / 1000, M = GR.map;
+  if (grLite()) {   // упрощённо: без ночного слоя, свечения и мигающих лампочек; только облачка
+    GW.trees.forEach(t => { const size = 9 * (t.big ? 1.9 : 1) * (.8 + t.size * .2); ctx.save(); ctx.translate(t.x, t.y); gwStarPoly(ctx, 0, 0, size, size * .42, 5, -Math.PI / 2); ctx.fillStyle = "#ffe27a"; ctx.fill(); ctx.restore(); });
+    (st.clouds || []).forEach(c => gwCloud(ctx, c.x, c.y, T, c.id)); return;
+  }
   // ночь: тёмное полотно с «дырами» вокруг света (как на карте в репозитории)
   const dk = GW.dark; if (dk.width !== W || dk.height !== H) { dk.width = W; dk.height = H; }
   const dg = dk.getContext("2d"); dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = "source-over"; dg.clearRect(0, 0, W, H); dg.fillStyle = "rgba(6,12,44,.62)"; dg.fillRect(0, 0, W, H);
@@ -3597,7 +3608,7 @@ function gwFrame(ctx, k, ox, oy, ts, st, me, W, H, vis, aliveFog) {
   for (let i = 0; i < 90; i++) { const x = (i * 193.7) % M.w, y = (i * 311.3) % M.h, tw = Math.sin(T * 2.2 + i * 2.1); if (tw < .78) continue; ctx.fillStyle = "rgba(255,255,255," + ((tw - .78) * 3) + ")"; ctx.fillRect(x - 1, y - 1, 3, 3); }
 }
 function gwScreen(ctx, W, H, dt, dpr, T) {   // снегопад и виньетка в экранных координатах
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); if (grLite()) return;
   for (const f of GW.snow) { const sp = 22 + f.z * 70, wind = 18 + Math.sin(T * .6 + f.p) * 14; f.y += sp * dt * dpr / H; f.x += wind * dt * dpr / W * (.4 + f.z); f.p += dt; if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); } if (f.x > 1.02) f.x = -.02;
     const px = f.x * W + Math.sin(T * 1.3 + f.p * 3) * 6 * f.z * dpr, py = f.y * H, rad = (.8 + f.z * 2.3) * dpr; ctx.fillStyle = "rgba(255,255,255," + (.35 + f.z * .55) + ")"; ctx.beginPath(); ctx.arc(px, py, rad, 0, 7); ctx.fill(); }
   const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.hypot(W, H) * .6); vg.addColorStop(0, "rgba(0,0,10,0)"); vg.addColorStop(1, "rgba(0,0,10,.5)"); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
