@@ -29,7 +29,7 @@ SEEKER_HP = 100
 PEEK_TIME = 10.0         # искатель заглядывает в подарок: нужно стоять рядом 10 секунд
 ROUND_SEC = 600          # 10 минут
 CAGE_R = 24
-CAGE_RANGE = 62.0        # зайти в клетку или выпустить из неё можно, стоя ближе этого
+CAGE_RANGE = 62.0        # выпустить из клетки ключом можно, стоя ближе этого; ловушка срабатывает при наступании (CAGE_R)
 CAGE_WAIT = 300          # ждать в клетке 5 минут, потом выпускают сами
 GUN_RANGE = 420.0        # ледяная пушка бьёт по прямой: 1 патрон, можно промахнуться
 GUN_HIT_W = 22.0
@@ -89,6 +89,7 @@ def public_map():
     m = dict(MAP)
     m["trees"] = [list(t) for t in MAP["trees"]]; m["bushes"] = [list(b) for b in MAP["bushes"]]
     m["snow"] = [list(s) for s in MAP["snow"]]; m["spawns"] = []; m["cage_spots"] = []; m["start"] = list(MAP["start"])
+    m["deco_trees"] = [list(t) for t in WINTER["trees"]]       # ёлки для отрисовки: x, y, r, big, size, hue
     m["flakes"] = []   # положение облачков (снежинок) игроку приходит в состоянии раунда, на карте их не отдаём
     return m
 
@@ -337,10 +338,6 @@ class Hub:
             if box and pk not in p.peeked and math.hypot(p.x - box["x"], p.y - box["y"]) <= BOX_RANGE:
                 p.peeking = (pk, now)
         if p.role == "hider" and not p.caught:
-            if act.get("cage"):
-                c = min(lb.cages, key=lambda c: math.hypot(p.x - c["x"], p.y - c["y"]), default=None)
-                if c and math.hypot(p.x - c["x"], p.y - c["y"]) <= CAGE_RANGE:
-                    self._cage_in(lb, p, c, now); lb.event(f"{p.name} зашёл в клетку")
             fire = act.get("fire")
             if fire and p.gun > 0:
                 self._fire(lb, p, fire, now)
@@ -408,7 +405,7 @@ class Hub:
             lb.keys_fly = lb.keys_fly[-12:]
 
     def _solids(self, lb):
-        return [(b["x"], b["y"], 18) for b in lb.boxes if not b["broken"]] + [(c["x"], c["y"], CAGE_R) for c in lb.cages]
+        return [(b["x"], b["y"], 18) for b in lb.boxes if not b["broken"]]     # клетки проходимые: это ловушки
 
     def _step(self, lb, now):
         if lb.state == "ended": return
@@ -490,6 +487,12 @@ class Hub:
                         lost = h.clouds
                         self._cage_in(lb, h, c, t)
                         lb.event(f"{s.name} посадил {h.name} в клетку" + (f", облачка ({lost}) остались в клетке" if lost else ""))
+        # клетка-ловушка: прячущийся наступил на неё и пойман
+        for h in hiders:
+            if h.caught: continue
+            for c in lb.cages:
+                if math.hypot(h.x - c["x"], h.y - c["y"]) <= CAGE_R:
+                    self._cage_in(lb, h, c, t); lb.event(f"{h.name} наступил на клетку и пойман"); break
         # клетки: 5 минут ожидания
         for p in lb.players.values():
             if p.caught and p.cage is not None and p.cage_mode == "timer" and t - p.cage_at >= CAGE_WAIT:

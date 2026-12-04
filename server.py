@@ -110,10 +110,12 @@ GAME_BOT_ID = 1000014
 MSK = timezone(timedelta(hours=3))
 GAME_SEASON = {"title": "Зимний сезон", "ends_at": datetime(2027, 1, 1, 0, 0, tzinfo=MSK)}
 GAME_INVITE_TEXT = ("❄️ Зимний сезон: «Прощальная»\n\n"
-                    "Новый сезон игры в прятки в мессенджере Diogram! Зимняя карта с ёлками, снеговиками и подарочными коробками. "
-                    "Играй, собирай снежинки и получи шанс выиграть призы! 🎁\n\n"
+                    "Новый сезон игры в прятки в мессенджере Diogram! Зимняя карта с ёлками, снеговиками и новогодними подарками. "
+                    "Играй, собирай облачка и открывай подарки! 🎁\n\n"
                     "⏳ Конец игры: 1 января 2027, 00:00 (МСК)")
 GAME_ENDED_TEXT = "❄️ Зимний сезон закончился. Следи за новостями: скоро будет новый сезон!"
+
+GAME_TOP_ON = os.environ.get("GAME_TOP_ON", "") == "1"   # топ 3 включается переменной окружения GAME_TOP_ON=1
 
 def game_active():
     return datetime.now(timezone.utc) < GAME_SEASON["ends_at"]
@@ -1509,13 +1511,15 @@ def api_game_me():
     user = get_current_user()
     if not user: return jsonify({"error": "Не авторизован"}), 401
     st = game.my_state(user)
-    st.update({"title": GAME_SEASON["title"], "ends_at": GAME_SEASON["ends_at"].isoformat(), "active": game_active(), "balance": user.get("balance", 0)})
+    st.update({"title": GAME_SEASON["title"], "ends_at": GAME_SEASON["ends_at"].isoformat(), "active": game_active(), "balance": user.get("balance", 0), "top_on": GAME_TOP_ON})
     return jsonify(st)
 
 @app.route("/api/game/top")
 def api_game_top():
     user = get_current_user()
     if not user: return jsonify({"error": "Не авторизован"}), 401
+    if not GAME_TOP_ON:   # топ пока настраивается: список призёров не отдаём
+        return jsonify({"top": [], "configuring": True, "active": game_active(), "ends_at": GAME_SEASON["ends_at"].isoformat()})
     rows = game.top(3)
     users = get_users_by_ids([r["user_id"] for r in rows])
     items = [dict(_game_user_card(users[r["user_id"]], r["total"]), place=i + 1) for i, r in enumerate(rows) if r["user_id"] in users]
@@ -2382,7 +2386,6 @@ def api_game_tick():
     d = json_body()
     brk = to_int(d.get("brk"))
     act = {}
-    if d.get("cage") is True: act["cage"] = True
     if d.get("helper") is True: act["helper"] = True
     if d.get("mode") in ("timer", "key"): act["mode"] = d["mode"]
     pk = to_int(d.get("peek"))
