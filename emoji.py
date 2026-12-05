@@ -118,6 +118,13 @@ def mine(uid):
     return [v for v in (pack_view(pack_id=i) for i in ids) if v]
 
 
+def others(uid, limit=30):
+    """Наборы, которые у uid ещё не сохранены (чтобы первый набор можно было открыть и сохранить без отправленных эмодзи)."""
+    saved = {r["pack_id"] for r in supabase.table("emoji_saved").select("pack_id").eq("user_id", uid).limit(MAX_SAVED).execute().data or []}
+    ids = [p["id"] for p in supabase.table("emoji_packs").select("id").order("id", desc=True).limit(limit + len(saved)).execute().data or [] if p["id"] not in saved][:limit]
+    return [v for v in (pack_view(pack_id=i) for i in ids) if v and v["items"]]
+
+
 def set_status(uid, eid):
     if eid is None:
         supabase.table("emoji_status").delete().eq("user_id", uid).execute()
