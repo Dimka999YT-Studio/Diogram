@@ -447,6 +447,37 @@
   .em-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
   .em-pgrid .em-cell { border-radius: 10px; }
   .aads-slot { flex-shrink: 0; min-height: 0; background: #0e1621; border-top: 1px solid #0e1621; }
+
+  /* ВИДЕО */
+  .vid-tabs { display: flex; gap: 6px; padding: 8px 12px; background: #17212b; flex-shrink: 0; }
+  .vid-tab { flex: 1; text-align: center; padding: 8px 6px; border-radius: 10px; background: #0e1621; color: #8a93a6; font-size: 14px; cursor: pointer; border: 1px solid transparent; }
+  .vid-tab.active { color: #fff; background: #2b5278; border-color: #3b6ea5; }
+  .vid-list { flex: 1; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-content: start; }
+  .vid-card { background: #17212b; border-radius: 14px; overflow: hidden; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  .vid-card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+  .vid-thumb { position: relative; aspect-ratio: 16/9; background: linear-gradient(135deg, #1d2b3a, #0e1621); display: flex; align-items: center; justify-content: center; font-size: 38px; }
+  .vid-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .vid-thumb .vid-play { position: absolute; width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 20px; display: flex; align-items: center; justify-content: center; }
+  .vid-info { padding: 10px 12px 12px; }
+  .vid-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .vid-meta { color: #8a93a6; font-size: 12.5px; }
+  .vid-watch { flex: 1; overflow-y: auto; }
+  .vid-player { width: 100%; max-height: 62vh; background: #000; display: block; }
+  .vid-body { padding: 12px 14px 20px; max-width: 900px; margin: 0 auto; }
+  .vid-h { font-size: 18px; font-weight: 700; margin: 4px 0 6px; }
+  .vid-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .vid-btn { padding: 9px 14px; border-radius: 22px; background: #17212b; color: #fff; border: 1px solid #2b3a4b; font-size: 14px; cursor: pointer; }
+  .vid-btn.on { background: #c43d5a; border-color: #c43d5a; }
+  .vid-btn.danger { color: #ff7b7b; }
+  .vid-author { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #1d2b3a; border-bottom: 1px solid #1d2b3a; }
+  .vid-author .avatar { width: 40px; height: 40px; flex-shrink: 0; }
+  .vid-author .vid-an { flex: 1; min-width: 0; cursor: pointer; }
+  .vid-follow { padding: 8px 16px; border-radius: 20px; background: #5b8bff; color: #fff; border: 0; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .vid-follow.on { background: #2b3a4b; color: #cfd8e6; }
+  .vid-descr { color: #cfd8e6; font-size: 14px; margin-top: 12px; }
+  .vid-prog { height: 8px; border-radius: 6px; background: #0e1621; overflow: hidden; margin: 10px 0; display: none; }
+  .vid-prog > div { height: 100%; width: 0; background: linear-gradient(90deg, #5b8bff, #8a63ff); transition: width .2s; }
+  .vlink { color: #5b8bff; cursor: pointer; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -820,6 +851,17 @@
     <div class="gp-center" id="gp-center"></div>
   </div>
 
+  <!-- VIDEO -->
+  <div class="screen" id="screen-videos">
+    <div class="header"><button class="header-icon" id="btn-videos-back">←</button><h1>🎬 Видео</h1><button class="header-icon" id="btn-vid-upload" title="Загрузить видео" style="display:none;">⬆️</button></div>
+    <div class="vid-tabs"><div class="vid-tab active" data-m="all">Все</div><div class="vid-tab" data-m="subs">Подписки</div><div class="vid-tab" data-m="mine" id="vid-tab-mine" style="display:none;">Мои</div></div>
+    <div class="vid-list" id="vid-list"><div class="empty-state">Загрузка...</div></div>
+  </div>
+  <div class="screen" id="screen-video">
+    <div class="header"><button class="header-icon" id="btn-video-back">←</button><h1 id="video-head">Видео</h1></div>
+    <div class="vid-watch" id="video-watch"></div>
+  </div>
+
   <!-- SHOP (Магазин) -->
   <div class="screen" id="screen-shop">
     <div class="header"><button class="header-icon" id="btn-shop-back">←</button><h1>🛒 Магазин</h1></div>
@@ -940,6 +982,7 @@
   <div class="menu-title">Меню</div>
   <div class="menu-item" id="menu-profile"><span class="icon">👤</span> Профиль</div>
   <div class="menu-item" id="menu-shop"><span class="icon">🛒</span> Магазин</div>
+  <div class="menu-item" id="menu-videos"><span class="icon">🎬</span> Видео</div>
   <div class="menu-item" id="menu-promo"><span class="icon">🎟</span> Промокод</div>
   <div class="menu-item" id="menu-frig"><span class="icon">🏷️</span> Frigdmant</div>
   <div class="menu-item" id="menu-new-channel"><span class="icon">📢</span> Новый канал</div>
@@ -953,6 +996,12 @@
 <div class="modal" id="modal-gold"><div class="modal-bg" onclick="closeModal('modal-gold')"></div><div class="modal-content" style="max-height:88vh;overflow-y:auto;"><div class="modal-title" id="gold-title">Голда</div><div id="gold-body"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-gold')">Закрыть</button></div></div></div>
 <div class="modal" id="modal-promo"><div class="modal-bg" onclick="closeModal('modal-promo')"></div><div class="modal-content promo-modal"><div class="promo-ico">🎟</div><div class="modal-title">Промокод</div><div class="promo-hint">Введи код и получи награду: Di, PDG, кейсы, облачка или юзернейм</div><input type="text" id="promo-input" class="promo-field" placeholder="КОД" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"><div id="promo-result" class="promo-result"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-promo')">Закрыть</button><button class="btn" id="promo-go">Активировать</button></div></div></div>
 <div class="modal" id="modal-emoji"><div class="modal-bg" onclick="closeModal('modal-emoji')"></div><div class="modal-content"><div class="em-title" id="em-title">Набор эмодзи</div><div class="em-sub" id="em-sub"></div><div class="em-grid" id="em-grid"></div><div class="em-row" id="em-actions"></div><button class="btn btn-secondary" onclick="closeModal('modal-emoji')">Закрыть</button></div></div>
+<div class="modal" id="modal-vupload"><div class="modal-bg" onclick="vidUploadClose()"></div><div class="modal-content"><div class="modal-title">⬆️ Новое видео</div>
+<input type="file" id="vup-file" accept="video/mp4,video/webm" style="margin-bottom:10px;width:100%;">
+<input type="text" id="vup-title" maxlength="100" placeholder="Название" style="width:100%;margin-bottom:8px;">
+<textarea id="vup-descr" maxlength="1000" rows="3" placeholder="Описание (необязательно)" style="width:100%;margin-bottom:8px;"></textarea>
+<div class="vid-prog" id="vup-prog"><div id="vup-bar"></div></div><div class="balance-sub" id="vup-note" style="margin-bottom:8px;"></div>
+<button class="btn btn-primary" id="vup-go">Загрузить</button> <button class="btn btn-secondary" onclick="vidUploadClose()">Отмена</button></div></div>
 <div class="modal" id="modal-forward"><div class="modal-bg" onclick="closeModal('modal-forward')"></div><div class="modal-content"><div class="modal-title">↪ Переслать</div><div id="forward-list" style="max-height:55vh;overflow-y:auto;"></div><button class="btn btn-secondary" onclick="closeModal('modal-forward')">Отмена</button></div></div>
 <div class="modal" id="modal-poll"><div class="modal-bg" onclick="closeModal('modal-poll')"></div><div class="modal-content"><div class="modal-title">📊 Новый опрос</div><input type="text" id="poll-question" placeholder="Вопрос" maxlength="255" style="margin-bottom:10px;"><textarea id="poll-options" placeholder="Варианты — каждый с новой строки (от 2 до 10)" rows="5" style="resize:none;"></textarea><label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;"><input type="checkbox" id="poll-multiple" style="width:auto;"> Можно выбрать несколько</label><div class="error" id="modal-poll-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-poll')">Отмена</button><button class="btn" id="btn-poll-send">Отправить</button></div></div></div>
 <div class="modal" id="modal-link-group"><div class="modal-bg" onclick="closeModal('modal-link-group')"></div><div class="modal-content"><div class="modal-title">Группа для комментариев</div><div style="font-size:13px;color:#7e8b99;margin-bottom:12px;">Посты канала будут дублироваться в группу, а под ними появится кнопка «Комментарии». Подписчики, которые комментируют, добавляются в группу.</div><div id="link-group-list"></div><div class="error" id="modal-link-group-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-link-group')">Закрыть</button></div></div></div>
@@ -1159,7 +1208,9 @@ function bind(id, handler, event) {
 function linkify(text) {
   const escaped = escapeHtml(text || "");
   const withEmoji = escaped.replace(/\u27e6e:(\d{1,12})\u27e7/g, '<img class="cemoji" data-eid="$1" src="/api/emoji/i/$1" alt="🙂">');
-  const html = withEmoji.replace(/@([a-zA-Z][a-zA-Z0-9_]{0,31})/g, function(match, username) {
+  const vre = new RegExp(location.origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/\\?v=(\\d{1,12})", "g");
+  const withVid = withEmoji.replace(vre, '<span class="vlink" data-v="$1">🎬 Открыть видео</span>');
+  const html = withVid.replace(/@([a-zA-Z][a-zA-Z0-9_]{0,31})/g, function(match, username) {
     return '<span class="mention" data-username="' + username + '">' + match + '</span>';
   });
   return '<span class="pre-line">' + html + '</span>';   // переносы строк в тексте сообщения сохраняются
@@ -1239,6 +1290,7 @@ document.getElementById("btn-verify").onclick = async () => {
 function afterLogin() {
   if (!currentUser.profile_completed) { show("screen-profile-setup"); return; }
   startHeartbeat(); show("screen-list"); loadList(); startListPolling();
+  vidDeepLink();
   if (currentUser.role === "owner") { document.getElementById("btn-emoji").style.display = ""; loadEmojiPacks(); }
   if (currentUser.role === "owner" || currentUser.role === "developer") {
     document.getElementById("menu-admin").style.display = "flex"; startAdminPoll();
@@ -3929,6 +3981,149 @@ const menuSheet = document.getElementById("menu-sheet");
 function openMenu() { overlay.classList.add("active"); menuSheet.classList.add("active"); }
 function closeMenu() { overlay.classList.remove("active"); menuSheet.classList.remove("active"); }
 overlay.onclick = closeMenu;
+
+// ===== Видео: лента, просмотр, лайки, подписка, загрузка (пока только owner и developer) =====
+const VID = { state: null, mode: "all", list: [], more: false, cur: null, busy: false };
+function vidAgo(iso) { const d = (Date.now() - new Date(iso)) / 1000; if (d < 60) return "только что"; if (d < 3600) return Math.floor(d / 60) + " мин назад"; if (d < 86400) return Math.floor(d / 3600) + " ч назад"; return fmtDate(iso); }
+function vidName(a) { a = a || {}; return (a.first_name || a.username || "Автор"); }
+async function openVideos() {
+  show("screen-videos");
+  const box = document.getElementById("vid-list");
+  try { VID.state = await api("/api/videos/state"); } catch (e) { if (e.message !== "banned") box.textContent = "Ошибка: " + e.message; return; }
+  document.getElementById("btn-vid-upload").style.display = VID.state.can_upload ? "" : "none";
+  document.getElementById("vid-tab-mine").style.display = VID.state.can_upload ? "" : "none";
+  if (!VID.state.enabled) { box.innerHTML = '<div class="empty-state">Раздел видео ещё настраивается.</div>'; return; }
+  await loadVideos(true);
+}
+async function loadVideos(reset) {
+  if (VID.busy) return; VID.busy = true;
+  const box = document.getElementById("vid-list");
+  try {
+    if (reset) { VID.list = []; box.innerHTML = '<div class="empty-state">Загрузка...</div>'; }
+    const before = VID.list.length ? "&before=" + VID.list[VID.list.length - 1].id : "";
+    const r = await api("/api/videos?mode=" + VID.mode + before);
+    VID.list = VID.list.concat(r.videos || []); VID.more = !!r.more; renderVideoList();
+  } catch (e) { if (e.message !== "banned") box.textContent = "Ошибка: " + e.message; }
+  VID.busy = false;
+}
+function renderVideoList() {
+  const box = document.getElementById("vid-list"); box.textContent = "";
+  if (!VID.list.length) { box.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">' + (VID.mode === "subs" ? "Подпишись на авторов, и их видео появятся здесь." : "Видео пока нет.") + '</div>'; return; }
+  for (const v of VID.list) {
+    const c = document.createElement("div"); c.className = "vid-card";
+    const th = document.createElement("div"); th.className = "vid-thumb";
+    if (v.poster_url) { const im = document.createElement("img"); im.src = v.poster_url; im.alt = ""; im.loading = "lazy"; th.appendChild(im); } else th.textContent = "🎬";
+    const pl = document.createElement("div"); pl.className = "vid-play"; pl.textContent = "▶"; th.appendChild(pl);
+    const inf = document.createElement("div"); inf.className = "vid-info";
+    const t = document.createElement("div"); t.className = "vid-title"; t.textContent = v.title;
+    const m = document.createElement("div"); m.className = "vid-meta"; m.textContent = vidName(v.author) + " · 👁 " + v.views + " · ❤ " + v.likes + " · " + vidAgo(v.created_at);
+    inf.appendChild(t); inf.appendChild(m); c.appendChild(th); c.appendChild(inf); c.onclick = () => openVideo(v.id); box.appendChild(c);
+  }
+  if (VID.more) { const b = document.createElement("button"); b.className = "btn btn-secondary"; b.style.gridColumn = "1/-1"; b.textContent = "Показать ещё"; b.onclick = () => loadVideos(false); box.appendChild(b); }
+}
+document.querySelectorAll(".vid-tab").forEach(t => t.onclick = () => { document.querySelectorAll(".vid-tab").forEach(x => x.classList.toggle("active", x === t)); VID.mode = t.dataset.m; loadVideos(true); });
+function vidStop() { const p = document.getElementById("video-player"); if (p) { try { p.pause(); } catch (e) {} p.removeAttribute("src"); p.load(); } }
+async function openVideo(id) {
+  show("screen-video"); const box = document.getElementById("video-watch"); box.innerHTML = '<div class="empty-state">Загрузка...</div>';
+  try { const r = await api("/api/videos/" + id); VID.cur = r.video; renderVideo(); }
+  catch (e) { if (e.message !== "banned") box.innerHTML = '<div class="empty-state">' + escapeHtml(e.message === "Видео не найдено" ? "Видео удалено или не существует" : e.message) + '</div>'; }
+}
+function renderVideo() {
+  const v = VID.cur, box = document.getElementById("video-watch"); box.textContent = "";
+  document.getElementById("video-head").textContent = "Видео";
+  const p = document.createElement("video"); p.id = "video-player"; p.className = "vid-player"; p.controls = true; p.playsInline = true; p.preload = "metadata";
+  if (v.poster_url) p.poster = v.poster_url; p.src = v.video_url;
+  let counted = false; p.addEventListener("play", () => { if (counted) return; counted = true; api("/api/videos/" + v.id + "/view", { method: "POST", body: "{}" }).catch(() => {}); });
+  const body = document.createElement("div"); body.className = "vid-body";
+  const a = v.author || {}, me = currentUser && currentUser.id === v.author_id;
+  body.innerHTML = '<div class="vid-h">' + escapeHtml(v.title) + '</div><div class="vid-meta">👁 ' + v.views + ' · ' + vidAgo(v.created_at) + '</div>' +
+    '<div class="vid-actions"><button class="vid-btn' + (v.liked ? " on" : "") + '" id="vid-like">' + (v.liked ? "❤" : "🤍") + ' ' + v.likes + '</button><button class="vid-btn" id="vid-share">🔗 Поделиться</button>' +
+    ((me || (currentUser && ["owner", "moderator"].includes(currentUser.role))) ? '<button class="vid-btn danger" id="vid-del">🗑 Удалить</button>' : "") + '</div>' +
+    '<div class="vid-author"><div class="avatar" id="vid-av"></div><div class="vid-an" id="vid-an"><div class="list-name">' + orgBadges(a.orgs) + escapeHtml(vidName(a)) + roleIcon(a.role) + verifiedMark(a.verified, a.status_emoji) + '</div><div class="vid-meta" id="vid-fc"></div></div>' + (me ? "" : '<button class="vid-follow" id="vid-fol"></button>') + '</div>' +
+    (v.descr ? '<div class="vid-descr">' + linkify(v.descr) + '</div>' : "");
+  box.appendChild(p); box.appendChild(body);
+  const av = document.getElementById("vid-av"); if (a.avatar_url) { try { av.appendChild(avatarEl(a.avatar_url)); } catch (e) { av.textContent = initial(vidName(a)); } } else av.textContent = initial(vidName(a));
+  document.getElementById("vid-an").onclick = () => openUserProfile(v.author_id);
+  const fc = document.getElementById("vid-fc"); const setFc = n => { fc.textContent = (n || 0) + " подписчиков"; }; setFc((v.author_stats || {}).followers);
+  const fol = document.getElementById("vid-fol");
+  const paintFol = () => { if (!fol) return; fol.textContent = v.following ? "✓ Вы подписаны" : "Подписаться"; fol.classList.toggle("on", !!v.following); };
+  paintFol();
+  if (fol) fol.onclick = async () => { try { const r = await api("/api/videos/follow", { method: "POST", body: JSON.stringify({ author_id: v.author_id, on: !v.following }) }); v.following = r.following; setFc(r.followers); paintFol(); } catch (e) { alert(e.message); } };
+  document.getElementById("vid-like").onclick = async () => { try { const r = await api("/api/videos/" + v.id + "/like", { method: "POST", body: JSON.stringify({ on: !v.liked }) }); v.liked = r.liked; v.likes = r.likes; const b = document.getElementById("vid-like"); b.textContent = (v.liked ? "❤" : "🤍") + " " + v.likes; b.classList.toggle("on", v.liked); } catch (e) { alert(e.message); } };
+  document.getElementById("vid-share").onclick = () => vidShare(v);
+  const del = document.getElementById("vid-del");
+  if (del) del.onclick = async () => { if (!confirm("Удалить видео?")) return; try { await api("/api/videos/" + v.id, { method: "DELETE" }); vidStop(); showToast("Видео удалено"); openVideos(); } catch (e) { alert(e.message); } };
+}
+function vidLink(id) { return location.origin + "/?v=" + id; }
+async function vidShare(v) {
+  const box = document.getElementById("forward-list"); box.textContent = "Загрузка..."; openModal("modal-forward");
+  box.textContent = "";
+  box.appendChild(listRow("🔗", "Скопировать ссылку", vidLink(v.id), 0, () => { closeModal("modal-forward"); copyText(vidLink(v.id)); }));
+  try {
+    const data = await api("/api/all_list");
+    for (const it of (data.items || []).filter(i => i.type === "chat" || i.type === "group")) {
+      const isGroup = it.type === "group", u = it.other_user || {};
+      const name = isGroup ? (it.name || "Группа") : (u.first_name || u.username || "Без имени");
+      box.appendChild(listRow(isGroup ? "👥" : initial(name), name, isGroup ? "группа" : (u.username ? "@" + u.username : ""), 0, async () => {
+        closeModal("modal-forward");
+        try { await api("/api/send", { method: "POST", body: JSON.stringify({ chat_id: it.chat_id, text: "🎬 " + v.title + "\n" + vidLink(v.id) }) }); showToast("Отправлено: " + name); }
+        catch (e) { if (e.message !== "banned") alert("Ошибка: " + e.message); }
+      }));
+    }
+  } catch (e) { box.appendChild(Object.assign(document.createElement("div"), { textContent: "Чаты не загрузились: " + e.message })); }
+}
+document.addEventListener("click", ev => { const el = ev.target.closest && ev.target.closest(".vlink"); if (el) { ev.preventDefault(); ev.stopPropagation(); openVideo(+el.getAttribute("data-v")); } });
+// Загрузка: файл и кадр-постер уходят напрямую в хранилище второго проекта по подписанной ссылке, потом сервер проверяет файл
+function vidUploadClose() { closeModal("modal-vupload"); }
+function vidPoster(file) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(file), v = document.createElement("video"); v.muted = true; v.preload = "metadata"; v.playsInline = true;
+    const done = b => { URL.revokeObjectURL(url); res(b); }; v.onerror = () => done(null);
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+    v.onseeked = () => {
+      try {
+        const w = Math.min(480, v.videoWidth || 480), h = Math.round(w * (v.videoHeight || 270) / (v.videoWidth || 480)), c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(v, 0, 0, w, h);
+        const tryQ = q => c.toBlob(b => { if (b && b.size > 380 * 1024 && q > 0.35) tryQ(q - 0.2); else done(b); }, "image/jpeg", q); tryQ(0.8);
+      } catch (e) { done(null); }
+    };
+    v.src = url; setTimeout(() => done(null), 8000);
+  });
+}
+function vidPut(slot, apikey, blob, onProg) {
+  return new Promise((ok, fail) => {
+    const x = new XMLHttpRequest(); x.open("PUT", slot.url);
+    x.setRequestHeader("apikey", apikey); x.setRequestHeader("Authorization", "Bearer " + apikey); x.setRequestHeader("x-upsert", "false");
+    if (onProg) x.upload.onprogress = e => { if (e.lengthComputable) onProg(e.loaded / e.total); };
+    x.onload = () => (x.status >= 200 && x.status < 300) ? ok() : fail(new Error("Хранилище отклонило файл (" + x.status + ")"));
+    x.onerror = () => fail(new Error("Не удалось отправить файл")); x.ontimeout = () => fail(new Error("Время загрузки вышло")); x.timeout = 20 * 60 * 1000;
+    const fd = new FormData(); fd.append("cacheControl", "3600"); fd.append("", blob); x.send(fd);
+  });
+}
+async function vidUploadGo() {
+  const f = document.getElementById("vup-file").files[0], title = document.getElementById("vup-title").value.trim(), descr = document.getElementById("vup-descr").value.trim();
+  const note = document.getElementById("vup-note"), prog = document.getElementById("vup-prog"), bar = document.getElementById("vup-bar"), go = document.getElementById("vup-go");
+  if (!f) { note.textContent = "Выбери файл MP4 или WebM"; return; }
+  if (!title) { note.textContent = "Напиши название"; return; }
+  go.disabled = true; prog.style.display = "block"; bar.style.width = "0"; note.textContent = "Готовлю...";
+  try {
+    const poster = await vidPoster(f);
+    const slot = await api("/api/videos/upload_url", { method: "POST", body: JSON.stringify({ mime: f.type, size: f.size, poster: !!poster }) });
+    note.textContent = "Загружаю видео...";
+    await vidPut(slot.video, slot.apikey, f, p => { bar.style.width = Math.round(p * 100) + "%"; });
+    let posterPath = null;
+    if (poster && slot.poster) { try { await vidPut(slot.poster, slot.apikey, poster); posterPath = slot.poster.path; } catch (e) { posterPath = null; } }
+    note.textContent = "Сохраняю...";
+    await api("/api/videos/create", { method: "POST", body: JSON.stringify({ path: slot.video.path, poster: posterPath, title, descr }) });
+    vidUploadClose(); showToast("Видео загружено"); VID.mode = "all"; document.querySelectorAll(".vid-tab").forEach(x => x.classList.toggle("active", x.dataset.m === "all")); loadVideos(true);
+  } catch (e) { note.textContent = "Ошибка: " + e.message; }
+  go.disabled = false;
+}
+document.getElementById("btn-vid-upload").onclick = () => { document.getElementById("vup-file").value = ""; document.getElementById("vup-title").value = ""; document.getElementById("vup-descr").value = ""; document.getElementById("vup-note").textContent = "MP4 или WebM, до " + ((VID.state || {}).max_mb || 50) + " МБ"; document.getElementById("vup-prog").style.display = "none"; openModal("modal-vupload"); };
+document.getElementById("vup-go").onclick = vidUploadGo;
+document.getElementById("btn-videos-back").onclick = () => show("screen-list");
+document.getElementById("btn-video-back").onclick = () => { vidStop(); openVideos(); };
+document.getElementById("menu-videos").onclick = () => { closeMenu(); openVideos(); };
+function vidDeepLink() { try { const q = new URLSearchParams(location.search).get("v"); if (q && /^\d{1,12}$/.test(q)) { history.replaceState(null, "", location.pathname); openVideo(+q); } } catch (e) {} }
 document.getElementById("btn-menu").onclick = openMenu;
 document.getElementById("menu-profile").onclick = () => { closeMenu(); openProfile(); };
 document.getElementById("menu-shop").onclick = () => { closeMenu(); openShop(); };
