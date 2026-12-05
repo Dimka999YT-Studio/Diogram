@@ -485,6 +485,13 @@
         </div>
       </div>
     </div>
+    <div class="aads-slot">
+<!-- BEGIN AADS AD UNIT 2464251 -->
+<div id="aads-frame" style="width: 100%;margin: auto;position: relative; z-index: 99998;">
+  <iframe data-aa='2464251' src='//acceptable.a-ads.com/2464251/?size=Adaptive' style='border:0; padding:0; width:70%; height:auto; overflow:hidden;display: block;margin: auto'></iframe>
+</div>
+<!-- END AADS AD UNIT 2464251 -->
+    </div>
   </div>
 
   <!-- PROFILE SETUP -->
@@ -519,13 +526,6 @@
     </div>
     <div class="list" id="list-container">
       <div class="empty-state">Загрузка...</div>
-    </div>
-    <div class="aads-slot">
-<!-- BEGIN AADS AD UNIT 2464251 -->
-<div id="aads-frame" style="width: 100%;margin: auto;position: relative; z-index: 99998;">
-  <iframe data-aa='2464251' src='//acceptable.a-ads.com/2464251/?size=Adaptive' style='border:0; padding:0; width:70%; height:auto; overflow:hidden;display: block;margin: auto'></iframe>
-</div>
-<!-- END AADS AD UNIT 2464251 -->
     </div>
   </div>
 
@@ -1121,7 +1121,11 @@ async function api(path, opts = {}) {
   return data;
 }
 
-function show(id) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); document.getElementById(id).classList.add("active"); }
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); const scr = document.getElementById(id); scr.classList.add("active");
+  // Реклама A-ADS стоит на экране входа и в списке чатов; один блок переезжает на показанный экран (в скрытом экране баннер не виден)
+  if (id === "screen-auth" || id === "screen-list") { const slot = document.querySelector(".aads-slot"); if (slot && slot.parentNode !== scr) scr.appendChild(slot); }
+}
 function setError(id, msg) { document.getElementById(id).textContent = msg || ""; }
 function escapeHtml(t) { const d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; }
 // escapeHtml НЕ экранирует кавычки, поэтому для значений внутри атрибутов (src="", data-x="") нужен escapeAttr.
