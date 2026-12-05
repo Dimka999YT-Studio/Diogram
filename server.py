@@ -78,6 +78,7 @@ import vnumbers
 import tg_game
 import orgs
 import emoji
+import videos
 
 _flask_jsonify = jsonify
 def jsonify(*args, **kwargs):
@@ -569,8 +570,9 @@ def _csp():
     # Без SUPABASE_URL (локальный запуск) остаётся запасной вариант с подстановкой.
     host = urllib.parse.urlparse(sb).hostname if sb.startswith("https://") else None
     storage = ("https://" + host) if host else "https://*.supabase.co"
+    vh = videos.host_url()   # второй проект Supabase с видео: ролики, постеры и прямая загрузка из браузера
     return ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-            f"img-src 'self' data: blob: {storage}; media-src 'self' blob: {storage}; connect-src 'self'; font-src 'self'; "
+            f"img-src 'self' data: blob: {storage} {vh}; media-src 'self' blob: {storage} {vh}; connect-src 'self' {vh}; font-src 'self'; "
             "frame-src https://acceptable.a-ads.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 CSP_HEADER = _csp()
 
@@ -1744,6 +1746,97 @@ def api_tgbot_admin_me():
     tg, d, err = _bot_call()
     if err: return err
     return _bot_safe(lambda: {"is_owner": _bot_owner(tg)})
+
+# ==================== ВИДЕО ====================
+def _video_pack(items, viewer):
+    """Ролики с авторами (публичные поля) для ответа."""
+    from db import get_users_by_ids
+    users = get_users_by_ids([i["author_id"] for i in items])
+    for i in items: i["author"] = user_public_dict(users.get(i["author_id"]))
+    return items
+
+def _video_guard():
+    user = get_current_user()
+    if not user: return None, (jsonify({"error": "Не авторизован"}), 401)
+    if not videos.enabled(): return None, (jsonify({"error": "Раздел видео пока не настроен", "disabled": True}), 503)
+    return user, None
+
+@app.route("/api/videos/state")
+def api_videos_state():
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    return jsonify({"enabled": videos.enabled(), "can_upload": videos.can_upload(user), "max_mb": videos.MAX_MB})
+
+@app.route("/api/videos")
+def api_videos():
+    user, err = _video_guard()
+    if err: return err
+    mode = request.args.get("mode") if request.args.get("mode") in ("all", "subs", "mine") else "all"
+    items = videos.feed(user["id"], mode, int_arg("author", 0) or None, int_arg("before", 0) or None)
+    return jsonify({"videos": _video_pack(items, user), "more": len(items) >= videos.PAGE})
+
+@app.route("/api/videos/<int:vid>")
+def api_video_get(vid):
+    user, err = _video_guard()
+    if err: return err
+    v = videos.one(user["id"], vid)
+    if not v: return jsonify({"error": "Видео не найдено"}), 404
+    v["author_stats"] = videos.author_stats(v["author_id"], user["id"])
+    return jsonify({"video": _video_pack([v], user)[0]})
+
+@app.route("/api/videos/upload_url", methods=["POST"])
+def api_video_upload_url():
+    user, err = _video_guard()
+    if err: return err
+    if not videos.can_upload(user): return jsonify({"error": "Пока видео загружают только владелец и разработчики"}), 403
+    if not check_rate_limit(f"vidup_{user['id']}", 10, 3600): return jsonify({"error": "Слишком много загрузок, подожди"}), 429
+    d = json_body()
+    r, e = videos.upload_slot(user["id"], str_field(d, "mime"), to_int(d.get("size")), bool(d.get("poster", True)))
+    return (jsonify({"error": e}), 400) if e else jsonify(r)
+
+@app.route("/api/videos/create", methods=["POST"])
+def api_video_create():
+    user, err = _video_guard()
+    if err: return err
+    if not videos.can_upload(user): return jsonify({"error": "Нет доступа"}), 403
+    d = json_body()
+    v, e = videos.create(user["id"], str_field(d, "title"), str_field(d, "descr"), str_field(d, "path"), str_field(d, "poster") or None)
+    if e: return jsonify({"error": e}), 400
+    return jsonify({"ok": True, "id": v["id"]})
+
+@app.route("/api/videos/<int:vid>/like", methods=["POST"])
+def api_video_like(vid):
+    user, err = _video_guard()
+    if err: return err
+    if not check_rate_limit(f"vidlike_{user['id']}", 60, 60): return jsonify({"error": "Слишком часто"}), 429
+    on = bool(json_body().get("on", True))
+    if not videos.set_like(vid, user["id"], on): return jsonify({"error": "Видео не найдено"}), 404
+    v = videos.one(user["id"], vid)
+    return jsonify({"ok": True, "liked": on, "likes": (v or {}).get("likes", 0)})
+
+@app.route("/api/videos/<int:vid>/view", methods=["POST"])
+def api_video_view(vid):
+    user, err = _video_guard()
+    if err: return err
+    if check_rate_limit(f"vidview_{user['id']}_{vid}", 1, 3600): videos.add_view(vid)   # один просмотр в час на человека
+    return jsonify({"ok": True})
+
+@app.route("/api/videos/<int:vid>", methods=["DELETE"])
+def api_video_delete(vid):
+    user, err = _video_guard()
+    if err: return err
+    e = videos.remove(vid, user)
+    return (jsonify({"error": e}), 403 if e == "Нет доступа" else 404) if e else jsonify({"ok": True})
+
+@app.route("/api/videos/follow", methods=["POST"])
+def api_video_follow():
+    user, err = _video_guard()
+    if err: return err
+    if not check_rate_limit(f"vidfol_{user['id']}", 30, 60): return jsonify({"error": "Слишком часто"}), 429
+    d = json_body(); author = to_int(d.get("author_id"))
+    if not author or not get_user_by_id(author): return jsonify({"error": "Автор не найден"}), 404
+    e = videos.set_follow(author, user["id"], bool(d.get("on", True)))
+    return (jsonify({"error": e}), 400) if e else jsonify({"ok": True, "following": bool(d.get("on", True)), **videos.author_stats(author, user["id"])})
 
 @app.route("/api/tgbot/admin/emoji", methods=["POST"])
 def api_tgbot_admin_emoji():
