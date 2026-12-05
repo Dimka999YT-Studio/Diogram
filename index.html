@@ -485,13 +485,6 @@
         </div>
       </div>
     </div>
-    <div class="aads-slot">
-<!-- BEGIN AADS AD UNIT 2464251 -->
-<div id="aads-frame" style="width: 100%;margin: auto;position: relative; z-index: 99998;">
-  <iframe data-aa='2464251' src='//acceptable.a-ads.com/2464251/?size=Adaptive' style='border:0; padding:0; width:70%; height:auto; overflow:hidden;display: block;margin: auto'></iframe>
-</div>
-<!-- END AADS AD UNIT 2464251 -->
-    </div>
   </div>
 
   <!-- PROFILE SETUP -->
@@ -914,7 +907,7 @@
       <div class="doc-section"><h3>10. Возраст</h3><p>Diogram с 12 лет. Младше — нужно согласие родителей.</p></div>
       <div class="doc-section"><h3>11. Проверка «ты человек» (капча)</h3><p>При подозрительной активности (много неудачных входов, всплеск регистраций с одного адреса, спам-отправки) мы просим нарисовать круг. Мы сохраняем сам рисунок: точки линии, время и тип устройства (сенсорный экран или мышь). <b>Мы не связываем рисунок с аккаунтом, email или IP-адресом.</b> Рисунки могут храниться бессрочно и передаваться третьим лицам, в том числе для обучения нейросетей. Камера и микрофон не используются. Если не согласен, не проходи проверку; удалить рисунок по запросу мы не сможем, так как не знаем, чей он.</p></div>
       <div class="doc-section"><h3>12. Чат в играх</h3><p>Сообщения из чата лобби в игре «Прятки» видят игроки лобби. Для модерации мы сохраняем их на 30 дней вместе с твоим именем, ID, ролью в раунде и временем, затем удаляем. Доступ к ним есть только у владельца. Личные чаты это не затрагивает.</p></div>
-      <div class="doc-section"><h3>13. Реклама</h3><p>Внизу списка чатов и в мини-приложениях бота Telegram показывается реклама рекламной сети A-ADS. Рекламную сеть открывает твой браузер, поэтому ей доступны данные, которые браузер передаёт любому сайту (например, IP-адрес и тип устройства). Содержимое твоих сообщений и твой аккаунт Diogram ей не передаются. Рекламу выбирает и показывает A-ADS, мы за неё не отвечаем.</p></div>
+      <div class="doc-section"><h3>13. Реклама</h3><p>На сайте Diogram рекламные блоки A-ADS отключены и не загружаются. Рекламные интеграции в Telegram-ботах и других отдельных сервисах регулируются отдельно.</p></div>
       <div class="doc-section"><h3>13. Изменения</h3><p>Можем обновлять политику. О серьёзных изменениях сообщим в мессенджере.</p></div>
     </div>
   </div>
@@ -1123,8 +1116,6 @@ async function api(path, opts = {}) {
 
 function show(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); const scr = document.getElementById(id); scr.classList.add("active");
-  // Реклама A-ADS стоит на экране входа и в списке чатов; один блок переезжает на показанный экран (в скрытом экране баннер не виден)
-  if (id === "screen-auth" || id === "screen-list") { const slot = document.querySelector(".aads-slot"); if (slot && slot.parentNode !== scr) scr.appendChild(slot); }
 }
 function setError(id, msg) { document.getElementById(id).textContent = msg || ""; }
 function escapeHtml(t) { const d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; }
