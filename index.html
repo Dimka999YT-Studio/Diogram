@@ -1534,12 +1534,12 @@ document.addEventListener("click", function(e) {
   const el = e.target.closest && e.target.closest(".cemoji");
   if (el) { e.preventDefault(); e.stopPropagation(); const id = +el.getAttribute("data-eid"); if (id) openEmojiPack(id); }
 });
-let EM_MINE = [];
+let EM_MINE = [], EM_OTHERS = [];
 async function loadEmojiPacks() {
   if (!currentUser || currentUser.role !== "owner") return;
-  try { EM_MINE = (await api("/api/emoji/mine")).packs || []; } catch (e) { EM_MINE = []; }
+  try { const r = await api("/api/emoji/mine"); EM_MINE = r.packs || []; EM_OTHERS = r.others || []; } catch (e) { EM_MINE = []; EM_OTHERS = []; }
   const panel = document.getElementById("emoji-panel"); if (!panel) return;
-  panel.innerHTML = EM_MINE.length ? "" : '<div class="em-sub">Сохранённых наборов нет. Нажми на эмодзи в чате и выбери «Сохранить набор».</div>';
+  panel.innerHTML = EM_MINE.length ? "" : '<div class="em-sub">Сохранённых наборов нет. Открой набор ниже и нажми «Сохранить набор».</div>';
   for (const p of EM_MINE) {
     const n = document.createElement("div"); n.className = "em-pname"; n.textContent = p.name; panel.appendChild(n);
     const g = document.createElement("div"); g.className = "em-pgrid";
@@ -1549,6 +1549,16 @@ async function loadEmojiPacks() {
       g.appendChild(c);
     }
     panel.appendChild(g);
+  }
+  if (EM_OTHERS.length) {
+    const h = document.createElement("div"); h.className = "em-pname"; h.textContent = "Новые наборы (нажми, чтобы открыть и сохранить)"; panel.appendChild(h);
+    const row = document.createElement("div"); row.className = "em-row";
+    for (const p of EM_OTHERS) {
+      const b = document.createElement("button"); b.className = "btn btn-secondary"; b.textContent = "📦 " + p.name + " (" + p.items.length + ")";
+      b.onclick = () => { panel.classList.remove("open"); openEmojiPack(p.items[0].id); };
+      row.appendChild(b);
+    }
+    panel.appendChild(row);
   }
 }
 (function() {

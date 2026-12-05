@@ -1799,7 +1799,7 @@ def api_emoji_mine():
     user = get_current_user()
     if not user: return jsonify({"error": "Не авторизован"}), 401
     if user.get("role") != "owner": return jsonify({"packs": []})
-    return jsonify({"packs": emoji.mine(user["id"])})
+    return jsonify({"packs": emoji.mine(user["id"]), "others": emoji.others(user["id"])})
 
 @app.route("/api/emoji/status", methods=["POST"])
 def api_emoji_status():
