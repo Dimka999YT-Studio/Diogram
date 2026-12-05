@@ -77,13 +77,14 @@ import gold
 import vnumbers
 import tg_game
 import orgs
+import emoji
 
 _flask_jsonify = jsonify
 def jsonify(*args, **kwargs):
     """Как flask.jsonify, но каждому пользователю в ответе дописывает orgs (значки организаций, orgs.annotate)."""
     try:
-        if len(args) == 1 and not kwargs: orgs.annotate(args[0])
-        elif kwargs and not args: orgs.annotate(kwargs)
+        if len(args) == 1 and not kwargs: orgs.annotate(args[0]); emoji.annotate(args[0])
+        elif kwargs and not args: orgs.annotate(kwargs); emoji.annotate(kwargs)
     except Exception as e: print(f"[orgs] annotate {e!r}")
     return _flask_jsonify(*args, **kwargs)
 
@@ -1409,7 +1410,7 @@ def api_send():
     user = get_current_user()
     if not user: return jsonify({"error": "Не авторизован"}), 401
     data = json_body()
-    chat_id = to_int(data.get("chat_id")); text = strip_fwd_mark(str_field(data, "text")).strip()
+    chat_id = to_int(data.get("chat_id")); text = no_emoji(strip_fwd_mark(str_field(data, "text")), user).strip()
     if not chat_id or not text: return jsonify({"error": "chat_id и text обязательны"}), 400
     if len(text) > 4000: return jsonify({"error": "Сообщение слишком длинное"}), 400
     # Антиспам: не больше 20 сообщений за 10 секунд с одного аккаунта (раньше лимита не было вообще).
@@ -1743,6 +1744,71 @@ def api_tgbot_admin_me():
     tg, d, err = _bot_call()
     if err: return err
     return _bot_safe(lambda: {"is_owner": _bot_owner(tg)})
+
+@app.route("/api/tgbot/admin/emoji", methods=["POST"])
+def api_tgbot_admin_emoji():
+    """Наборы кастомных эмодзи из бота (только owner): list | create {name} | add {pack, b64} | delete {pack}."""
+    def go(tg, d):
+        act = str(d.get("action") or "")
+        if act == "list": return {"packs": emoji.list_packs()}
+        if act == "create":
+            p, err = emoji.create_pack(d.get("name"), 1)
+            return {"error": err} if err else {"pack": p}
+        if act == "add":
+            import base64
+            pid = to_int(d.get("pack"))
+            if not pid: return {"error": "Нет набора"}
+            try: raw = base64.b64decode(str(d.get("b64") or ""), validate=False)
+            except Exception: return {"error": "Неверный файл"}
+            it, err = emoji.add_item(pid, raw)
+            return {"error": err} if err else {"item": it}
+        if act == "delete":
+            pid = to_int(d.get("pack"))
+            if not pid: return {"error": "Нет набора"}
+            emoji.delete_pack(pid); return {"ok": True}
+        return {"error": "Неизвестное действие"}
+    return _bot_admin(go)
+
+@app.route("/api/emoji/i/<int:eid>")
+def api_emoji_img(eid):
+    u = emoji.url_of(eid)
+    if not u: return "", 404
+    r = redirect(u, code=302); r.headers["Cache-Control"] = "public, max-age=86400"
+    return r
+
+@app.route("/api/emoji/of/<int:eid>")
+def api_emoji_of(eid):
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    v = emoji.pack_view(eid=eid, uid=user["id"])
+    if not v: return jsonify({"error": "Набор не найден"}), 404
+    v["can_save"] = user.get("role") == "owner"
+    return jsonify(v)
+
+@app.route("/api/emoji/pack/<int:pid>/save", methods=["POST"])
+def api_emoji_save(pid):
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    if user.get("role") != "owner": return jsonify({"error": "Пока только у владельца"}), 403
+    on = bool(json_body().get("on", True))
+    err = emoji.set_saved(user["id"], pid, on)
+    return (jsonify({"error": err}), 400) if err else jsonify({"ok": True, "saved": on})
+
+@app.route("/api/emoji/mine")
+def api_emoji_mine():
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    if user.get("role") != "owner": return jsonify({"packs": []})
+    return jsonify({"packs": emoji.mine(user["id"])})
+
+@app.route("/api/emoji/status", methods=["POST"])
+def api_emoji_status():
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    if user.get("role") != "owner": return jsonify({"error": "Пока только у владельца"}), 403
+    eid = to_int(json_body().get("emoji_id"))
+    err = emoji.set_status(user["id"], eid or None)
+    return (jsonify({"error": err}), 400) if err else jsonify({"ok": True, "status_emoji": eid or None})
 
 @app.route("/api/tgbot/admin/stats", methods=["POST"])
 def api_tgbot_admin_stats(): return _bot_admin(lambda tg, d: tgbot.admin_stats())
@@ -2637,6 +2703,9 @@ def sign_channel_attachments(posts):
 # из пользовательского текста и подписей к фото он вырезается, иначе можно было бы подделать «переслано от @owner».
 FWD_MARK = "\u2063"
 def strip_fwd_mark(t): return t.replace(FWD_MARK, "") if isinstance(t, str) else t
+def no_emoji(t, user):
+    """Кастомные эмодзи (токены ⟦e:ID⟧) пока только у owner: у остальных токены вырезаются."""
+    return t if (user or {}).get("role") == "owner" else emoji.strip_tokens(t)
 
 def sign_attachments(messages):
     """Подменяет attachment_url на временную ссылку. Вызывать для каждого ответа, где сообщения уходят участнику чата."""
@@ -2784,7 +2853,7 @@ def api_upload_photo():
     file = request.files["file"]
     mime = file.mimetype or ""
     if mime not in ALLOWED_MIME: return jsonify({"error": "Только JPG, PNG, WEBP, GIF"}), 400
-    caption = strip_fwd_mark(request.form.get("caption") or "").strip()
+    caption = no_emoji(strip_fwd_mark(request.form.get("caption") or ""), user).strip()
     if len(caption) > 500: return jsonify({"error": "Подпись максимум 500 символов"}), 400
     try:
         file_bytes = file.read(); processed, ext = _process_image(file_bytes, mime)
@@ -3049,6 +3118,7 @@ def api_channel_send(channel_id):
     poll, err = parse_poll(data)
     if err: return jsonify({"error": err}), 400
     text = poll["question"] if poll else str_field(data, "text")
+    text = no_emoji(text, user)
     if not text: return jsonify({"error": "Текст обязателен"}), 400
     if len(text) > 4000: return jsonify({"error": "Слишком длинное"}), 400
     lg = linked_group(ch)
@@ -3073,7 +3143,7 @@ def api_channel_send_photo(channel_id):
     file = request.files["file"]
     mime = file.mimetype or ""
     if mime not in ALLOWED_MIME: return jsonify({"error": "Только JPG, PNG, WEBP, GIF"}), 400
-    caption = strip_fwd_mark(request.form.get("caption") or "").strip()
+    caption = no_emoji(strip_fwd_mark(request.form.get("caption") or ""), user).strip()
     if len(caption) > 500: return jsonify({"error": "Подпись максимум 500 символов"}), 400
     try:
         processed, ext = _process_image(file.read(), mime)
@@ -3192,7 +3262,7 @@ def api_channel_comment_send(channel_id, msg_id):
     if not user: return jsonify({"error": "Не авторизован"}), 401
     ch, post, lg, err = comments_context(channel_id, msg_id, user)
     if err: return err
-    text = str_field(json_body(), "text")
+    text = no_emoji(str_field(json_body(), "text"), user)
     if not text: return jsonify({"error": "Текст обязателен"}), 400
     if len(text) > 2000: return jsonify({"error": "Слишком длинный комментарий"}), 400
     if not check_rate_limit(f"comment_{user['id']}", 10, 30): return jsonify({"error": "Слишком часто. Подожди пару секунд."}), 429

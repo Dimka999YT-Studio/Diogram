@@ -222,7 +222,7 @@
   .file-dl { background: rgba(255,255,255,0.15); border: none; color: #fff; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-family: inherit; text-decoration: none; display: inline-block; }
   .audio-player { width: 100%; margin-top: 6px; }
 
-  .input-area { display: flex; gap: 8px; padding: 10px 12px; background: #17212b; border-top: 1px solid #0e1621; flex-shrink: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); align-items: center; }
+  .input-area { position: relative; display: flex; gap: 8px; padding: 10px 12px; background: #17212b; border-top: 1px solid #0e1621; flex-shrink: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); align-items: center; }
   .input-area input, .input-area textarea { flex: 1; background: #242f3d; border: none; outline: none; color: #fff; font-size: 15px; padding: 11px 16px; border-radius: 22px; font-family: inherit; }
   .input-area textarea { resize: none; display: block; line-height: 1.35; max-height: 120px; overflow-y: auto; box-sizing: border-box; min-width: 0; }
   .input-btn { width: 40px; height: 40px; border-radius: 50%; background: transparent; border: none; color: #7e8b99; cursor: pointer; font-size: 20px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -428,6 +428,24 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   ::-webkit-scrollbar { width: 4px; }
   ::-webkit-scrollbar-thumb { background: #242f3d; border-radius: 2px; }
+
+  .cemoji { width: 1.35em; height: 1.35em; vertical-align: -0.3em; margin: 0 1px; object-fit: contain; cursor: pointer; transition: transform .15s; }
+  .cemoji:hover { transform: scale(1.18); }
+  .cemoji-status { width: 1.15em; height: 1.15em; margin-left: 4px; vertical-align: -0.2em; filter: drop-shadow(0 0 4px rgba(255,200,80,.55)); }
+  .em-title { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
+  .em-sub { color: #8a93a6; font-size: 13px; margin-bottom: 12px; }
+  .em-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 8px; max-height: 42vh; overflow-y: auto; padding: 10px; border-radius: 14px; background: rgba(120,130,160,.10); margin-bottom: 12px; }
+  .em-cell { aspect-ratio: 1; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.04); border: 2px solid transparent; cursor: pointer; transition: transform .12s, border-color .12s, background .12s; }
+  .em-cell:hover { transform: translateY(-2px) scale(1.06); background: rgba(91,139,255,.18); }
+  .em-cell.sel { border-color: #5b8bff; background: rgba(91,139,255,.25); box-shadow: 0 0 12px rgba(91,139,255,.45); }
+  .em-cell img { width: 78%; height: 78%; object-fit: contain; pointer-events: none; }
+  .em-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .em-row .btn { flex: 1; min-width: 130px; }
+  #emoji-panel { display: none; position: absolute; left: 8px; right: 8px; bottom: 100%; margin-bottom: 6px; max-height: 46vh; overflow-y: auto; padding: 10px; border-radius: 16px; background: var(--bg-card, #1b2030); border: 1px solid rgba(120,130,160,.3); box-shadow: 0 10px 30px rgba(0,0,0,.4); z-index: 30; }
+  #emoji-panel.open { display: block; }
+  .em-pname { font-size: 12px; color: #8a93a6; margin: 6px 2px 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .em-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+  .em-pgrid .em-cell { border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -533,6 +551,8 @@
       <button class="photo-preview-close" id="photo-preview-close">✕</button>
     </div>
     <div class="input-area">
+      <button class="input-btn" id="btn-emoji" style="display:none;" title="Мои эмодзи">😀</button>
+      <div id="emoji-panel"></div>
       <button class="input-btn" id="btn-attach-photo">📎</button>
       <textarea id="msg-input" rows="1" placeholder="Сообщение..." autocomplete="off"></textarea>
       <button class="send-btn" id="send-btn">➤</button>
@@ -930,6 +950,7 @@
 <div class="modal" id="modal-captcha-view"><div class="modal-bg" onclick="closeModal('modal-captcha-view')"></div><div class="modal-content promo-modal"><div class="modal-title" id="cv-title">Рисунок</div><canvas id="cv-canvas" width="280" height="280" class="captcha-canvas"></canvas><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-captcha-view')">Закрыть</button><button class="btn" id="cv-replay">▶ Повторить</button></div></div></div>
 <div class="modal" id="modal-gold"><div class="modal-bg" onclick="closeModal('modal-gold')"></div><div class="modal-content" style="max-height:88vh;overflow-y:auto;"><div class="modal-title" id="gold-title">Голда</div><div id="gold-body"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-gold')">Закрыть</button></div></div></div>
 <div class="modal" id="modal-promo"><div class="modal-bg" onclick="closeModal('modal-promo')"></div><div class="modal-content promo-modal"><div class="promo-ico">🎟</div><div class="modal-title">Промокод</div><div class="promo-hint">Введи код и получи награду: Di, PDG, кейсы, облачка или юзернейм</div><input type="text" id="promo-input" class="promo-field" placeholder="КОД" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"><div id="promo-result" class="promo-result"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-promo')">Закрыть</button><button class="btn" id="promo-go">Активировать</button></div></div></div>
+<div class="modal" id="modal-emoji"><div class="modal-bg" onclick="closeModal('modal-emoji')"></div><div class="modal-content"><div class="em-title" id="em-title">Набор эмодзи</div><div class="em-sub" id="em-sub"></div><div class="em-grid" id="em-grid"></div><div class="em-row" id="em-actions"></div><button class="btn btn-secondary" onclick="closeModal('modal-emoji')">Закрыть</button></div></div>
 <div class="modal" id="modal-forward"><div class="modal-bg" onclick="closeModal('modal-forward')"></div><div class="modal-content"><div class="modal-title">↪ Переслать</div><div id="forward-list" style="max-height:55vh;overflow-y:auto;"></div><button class="btn btn-secondary" onclick="closeModal('modal-forward')">Отмена</button></div></div>
 <div class="modal" id="modal-poll"><div class="modal-bg" onclick="closeModal('modal-poll')"></div><div class="modal-content"><div class="modal-title">📊 Новый опрос</div><input type="text" id="poll-question" placeholder="Вопрос" maxlength="255" style="margin-bottom:10px;"><textarea id="poll-options" placeholder="Варианты — каждый с новой строки (от 2 до 10)" rows="5" style="resize:none;"></textarea><label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;"><input type="checkbox" id="poll-multiple" style="width:auto;"> Можно выбрать несколько</label><div class="error" id="modal-poll-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-poll')">Отмена</button><button class="btn" id="btn-poll-send">Отправить</button></div></div></div>
 <div class="modal" id="modal-link-group"><div class="modal-bg" onclick="closeModal('modal-link-group')"></div><div class="modal-content"><div class="modal-title">Группа для комментариев</div><div style="font-size:13px;color:#7e8b99;margin-bottom:12px;">Посты канала будут дублироваться в группу, а под ними появится кнопка «Комментарии». Подписчики, которые комментируют, добавляются в группу.</div><div id="link-group-list"></div><div class="error" id="modal-link-group-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-link-group')">Закрыть</button></div></div></div>
@@ -1116,7 +1137,8 @@ function initial(name) { return (name && name[0] ? name[0] : "?").toUpperCase();
 function roleIcon(role) { return role === "owner" ? '<span class="role-icon">👑</span>' : role === "developer" ? '<span class="role-icon">⚡</span>' : role === "moderator" ? '<span class="role-icon">🛡️</span>' : ""; }
 function orgBadges(orgs) { return (orgs || []).map(o => o.icon_url ? '<img class="org-badge" src="' + escapeAttr(o.icon_url) + '" title="Верифицирован организацией «' + escapeAttr(o.name) + '»" alt="">' : "").join(""); }
 // Значок организации стоит В НАЧАЛЕ имени (orgBadges), обычная галочка В КОНЦЕ (verifiedMark).
-function verifiedMark(v) { return v ? '<span class="verified">✓</span>' : ""; }
+function verifiedMark(v, se) { return (v ? '<span class="verified">✓</span>' : "") + (se ? '<img class="cemoji cemoji-status" data-eid="' + (+se) + '" src="/api/emoji/i/' + (+se) + '" alt="">' : ""); }
+function emojiPlain(t) { return String(t == null ? "" : t).replace(/\u27e6e:\d+\u27e7/g, "🙂"); }
 function fmtTime(iso) { if (!iso) return ""; const d = new Date(iso); const diff = (Date.now() - d) / 1000; if (diff < 60) return "сейчас"; if (diff < 3600) return Math.floor(diff / 60) + " мин"; return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }); }
 function statusText(u) { if (!u) return "—"; if (u.is_online) return "онлайн"; if (u.last_seen) { const d = new Date(u.last_seen); const diff = (Date.now() - d) / 1000; if (diff < 60) return "был(а) только что"; if (diff < 3600) return "был(а) " + Math.floor(diff / 60) + " мин назад"; if (diff < 86400) return "был(а) " + Math.floor(diff / 3600) + " ч назад"; return "был(а) " + d.toLocaleDateString("ru-RU"); } return "не в сети"; }
 function fmtSize(bytes) { if (bytes < 1024) return bytes + " Б"; if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " КБ"; return (bytes / 1048576).toFixed(2) + " МБ"; }
@@ -1132,7 +1154,8 @@ function bind(id, handler, event) {
 
 function linkify(text) {
   const escaped = escapeHtml(text || "");
-  const html = escaped.replace(/@([a-zA-Z][a-zA-Z0-9_]{0,31})/g, function(match, username) {
+  const withEmoji = escaped.replace(/\u27e6e:(\d{1,12})\u27e7/g, '<img class="cemoji" data-eid="$1" src="/api/emoji/i/$1" alt="🙂">');
+  const html = withEmoji.replace(/@([a-zA-Z][a-zA-Z0-9_]{0,31})/g, function(match, username) {
     return '<span class="mention" data-username="' + username + '">' + match + '</span>';
   });
   return '<span class="pre-line">' + html + '</span>';   // переносы строк в тексте сообщения сохраняются
@@ -1212,6 +1235,7 @@ document.getElementById("btn-verify").onclick = async () => {
 function afterLogin() {
   if (!currentUser.profile_completed) { show("screen-profile-setup"); return; }
   startHeartbeat(); show("screen-list"); loadList(); startListPolling();
+  if (currentUser.role === "owner") { document.getElementById("btn-emoji").style.display = ""; loadEmojiPacks(); }
   if (currentUser.role === "owner" || currentUser.role === "developer") {
     document.getElementById("menu-admin").style.display = "flex"; startAdminPoll();
   }
@@ -1329,7 +1353,7 @@ async function loadList() {
         const last = item.last_message_type === "photo" ? "📷 Фото" : item.last_message_type === "file" ? "📎 Файл" : (lastText || "Нет сообщений");
         el.innerHTML = ''; el.appendChild(av);
         const info = document.createElement("div"); info.className = "list-info";
-        info.innerHTML = '<div class="list-name">' + orgBadges(u.orgs) + escapeHtml(name) + roleIcon(u.role) + verifiedMark(u.verified) + '</div><div class="list-last">' + escapeHtml(last) + '</div>';
+        info.innerHTML = '<div class="list-name">' + orgBadges(u.orgs) + escapeHtml(name) + roleIcon(u.role) + verifiedMark(u.verified, u.status_emoji) + '</div><div class="list-last">' + escapeHtml(emojiPlain(last)) + '</div>';
         el.appendChild(info);
         const meta = document.createElement("div"); meta.className = "list-meta";
         meta.innerHTML = '<div class="list-time">' + fmtTime(item.last_message_at) + '</div>' + (item.unread_count > 0 ? '<div class="badge-unread">' + item.unread_count + '</div>' : '');
@@ -1359,7 +1383,7 @@ async function openChat(chatId, otherUser) {
   document.getElementById("typing").style.display = "none";   // «печатает…» от прошлого чата не должно переезжать в новый
   lastMessageTime = "1970-01-01T00:00:00+00:00";
   const name = otherUser.name || otherUser.first_name || otherUser.username || "Чат";
-  document.getElementById("chat-title").innerHTML = (otherUser.is_group ? "" : orgBadges(otherUser.orgs)) + escapeHtml(name) + (otherUser.is_group ? "" : roleIcon(otherUser.role) + verifiedMark(otherUser.verified));
+  document.getElementById("chat-title").innerHTML = (otherUser.is_group ? "" : orgBadges(otherUser.orgs)) + escapeHtml(name) + (otherUser.is_group ? "" : roleIcon(otherUser.role) + verifiedMark(otherUser.verified, otherUser.status_emoji));
   document.getElementById("chat-status").textContent = otherUser.is_group ? "группа" : statusText(otherUser);
   document.getElementById("messages").innerHTML = '<div class="spinner"></div>';
   orgBanner("chat-org-banner", otherUser.is_group ? [] : otherUser.orgs, otherUser.org_kind);
@@ -1368,7 +1392,7 @@ async function openChat(chatId, otherUser) {
     const data = await api("/api/chats/" + chatId + "/messages");
     setReactions(data.reactions, data.rv);
     renderMessages(data.messages);
-    if (data.other_user) { currentChat.other = data.other_user; if (!data.other_user.is_group) { document.getElementById("chat-title").innerHTML = orgBadges(data.other_user.orgs) + escapeHtml(name) + roleIcon(data.other_user.role) + verifiedMark(data.other_user.verified); orgBanner("chat-org-banner", data.other_user.orgs, data.other_user.org_kind); } document.getElementById("chat-status").textContent = data.other_user.is_group ? "группа" : statusText(data.other_user); }
+    if (data.other_user) { currentChat.other = data.other_user; if (!data.other_user.is_group) { document.getElementById("chat-title").innerHTML = orgBadges(data.other_user.orgs) + escapeHtml(name) + roleIcon(data.other_user.role) + verifiedMark(data.other_user.verified, data.other_user.status_emoji); orgBanner("chat-org-banner", data.other_user.orgs, data.other_user.org_kind); } document.getElementById("chat-status").textContent = data.other_user.is_group ? "группа" : statusText(data.other_user); }
     if (data.messages.length) lastMessageTime = data.messages[data.messages.length - 1].created_at;
     startChatPolling();
   } catch (e) { if (e.message !== "banned") document.getElementById("messages").innerHTML = '<div class="empty-state">Ошибка: ' + escapeHtml(e.message) + '</div>'; }
@@ -1473,6 +1497,65 @@ function bindRxGestures(box, show) {
   for (const t of ["touchend", "touchmove", "touchcancel"]) box.addEventListener(t, () => clearTimeout(timer), { passive: true });
   box.addEventListener("scroll", closeRxPicker, { passive: true });
 }
+
+// ===== Кастомные эмодзи (пока только у владельца): картинки в тексте, значок у имени, наборы =====
+const EM = { pack: null, sel: null };
+async function openEmojiPack(eid) {
+  try {
+    const p = await api("/api/emoji/of/" + eid);
+    EM.pack = p; EM.sel = eid; renderEmojiPack(); openModal("modal-emoji");
+  } catch (e) { if (e.message !== "banned") alert("Набор не найден"); }
+}
+function renderEmojiPack() {
+  const p = EM.pack; if (!p) return;
+  document.getElementById("em-title").textContent = p.name;
+  document.getElementById("em-sub").textContent = "Набор эмодзи · " + p.items.length + " шт.";
+  const g = document.getElementById("em-grid"); g.innerHTML = "";
+  for (const it of p.items) {
+    const c = document.createElement("div"); c.className = "em-cell" + (it.id === EM.sel ? " sel" : "");
+    c.innerHTML = '<img src="/api/emoji/i/' + (+it.id) + '" alt="">';
+    c.onclick = () => { EM.sel = it.id; renderEmojiPack(); };
+    g.appendChild(c);
+  }
+  const a = document.getElementById("em-actions"); a.innerHTML = "";
+  if (!p.can_save) return;
+  const mk = (txt, cls, fn) => { const b = document.createElement("button"); b.className = "btn " + cls; b.textContent = txt; b.onclick = fn; a.appendChild(b); };
+  mk(p.saved ? "✓ Сохранён · убрать" : "💾 Сохранить набор", p.saved ? "btn-secondary" : "btn-primary", async () => {
+    try { const r = await api("/api/emoji/pack/" + p.id + "/save", { method: "POST", body: JSON.stringify({ on: !p.saved }) }); p.saved = r.saved; renderEmojiPack(); loadEmojiPacks(); } catch (e) { alert(e.message); }
+  });
+  mk("⭐ Поставить значком у имени", "btn-secondary", async () => {
+    try { await api("/api/emoji/status", { method: "POST", body: JSON.stringify({ emoji_id: EM.sel }) }); if (currentUser) currentUser.status_emoji = EM.sel; alert("Значок поставлен"); } catch (e) { alert(e.message); }
+  });
+  mk("Убрать значок", "btn-secondary", async () => {
+    try { await api("/api/emoji/status", { method: "POST", body: JSON.stringify({ emoji_id: null }) }); if (currentUser) currentUser.status_emoji = null; } catch (e) { alert(e.message); }
+  });
+}
+document.addEventListener("click", function(e) {
+  const el = e.target.closest && e.target.closest(".cemoji");
+  if (el) { e.preventDefault(); e.stopPropagation(); const id = +el.getAttribute("data-eid"); if (id) openEmojiPack(id); }
+});
+let EM_MINE = [];
+async function loadEmojiPacks() {
+  if (!currentUser || currentUser.role !== "owner") return;
+  try { EM_MINE = (await api("/api/emoji/mine")).packs || []; } catch (e) { EM_MINE = []; }
+  const panel = document.getElementById("emoji-panel"); if (!panel) return;
+  panel.innerHTML = EM_MINE.length ? "" : '<div class="em-sub">Сохранённых наборов нет. Нажми на эмодзи в чате и выбери «Сохранить набор».</div>';
+  for (const p of EM_MINE) {
+    const n = document.createElement("div"); n.className = "em-pname"; n.textContent = p.name; panel.appendChild(n);
+    const g = document.createElement("div"); g.className = "em-pgrid";
+    for (const it of p.items) {
+      const c = document.createElement("div"); c.className = "em-cell"; c.innerHTML = '<img src="/api/emoji/i/' + (+it.id) + '" alt="">';
+      c.onclick = () => { const inp = document.getElementById("msg-input"); const t = "\u27e6e:" + (+it.id) + "\u27e7"; const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart, b = inp.selectionEnd == null ? a : inp.selectionEnd; inp.value = inp.value.slice(0, a) + t + inp.value.slice(b); inp.focus(); inp.selectionStart = inp.selectionEnd = a + t.length; if (typeof growInput === "function") growInput(inp); };
+      g.appendChild(c);
+    }
+    panel.appendChild(g);
+  }
+}
+(function() {
+  const btn = document.getElementById("btn-emoji"); if (!btn) return;
+  btn.onclick = () => { document.getElementById("emoji-panel").classList.toggle("open"); };
+  document.addEventListener("click", ev => { if (!ev.target.closest("#emoji-panel") && !ev.target.closest("#btn-emoji")) { const p = document.getElementById("emoji-panel"); if (p) p.classList.remove("open"); } });
+})();
 bindRxGestures(document.getElementById("messages"), showRxPicker);
 // Кнопка «Играть» в сообщении от аккаунта сезонной игры. Сама игра подключается позже: пока сообщаем, открыта ли она.
 document.getElementById("messages").addEventListener("click", async (ev) => {
@@ -2229,7 +2312,7 @@ async function openProfile() {
   if (currentUser.avatar_url) av.innerHTML = avatarHtml(currentUser.avatar_url) + '<div class="avatar-edit-hint">📷</div>';
   else av.innerHTML = initial(name) + '<div class="avatar-edit-hint">📷</div>';
   document.getElementById("profile-name").textContent = name;
-  document.getElementById("profile-verified").innerHTML = verifiedMark(currentUser.verified); document.getElementById("profile-orgs").innerHTML = orgBadges(currentUser.orgs);
+  document.getElementById("profile-verified").innerHTML = verifiedMark(currentUser.verified, currentUser.status_emoji); document.getElementById("profile-orgs").innerHTML = orgBadges(currentUser.orgs);
   orgNote("profile-org-note", currentUser.orgs, currentUser.org_kind);
   document.getElementById("profile-username-show").textContent = currentUser.username ? "@" + currentUser.username : "—";
   document.getElementById("profile-id").textContent = currentUser.id;
@@ -2653,7 +2736,7 @@ function renderAdminUsers(me, users) {
     } else if (me.role === "developer" && u.role !== "owner" && u.role !== "developer") {
       actions = (u.banned ? '<button class="admin-btn success" onclick="adminUnban(' + Number(u.id) + ')">Разбан</button>' : '<button class="admin-btn danger" onclick="adminOpenBan(' + Number(u.id) + ')">Бан</button>');
     }
-    el.innerHTML = '<div class="admin-info"><div class="admin-name">' + orgBadges(u.orgs) + escapeHtml(name) + ' ' + roleTag + pdgTag + fpTag + bannedTag + verifiedMark(u.verified) + '</div><div class="admin-sub">ID ' + u.id + ' · @' + escapeHtml(u.username || "—") + ' · ' + parseFloat(u.balance || 0).toFixed(2) + ' Di<br>' + escapeHtml(u.email || "") + '</div></div><div class="admin-actions">' + actions + '</div>';
+    el.innerHTML = '<div class="admin-info"><div class="admin-name">' + orgBadges(u.orgs) + escapeHtml(name) + ' ' + roleTag + pdgTag + fpTag + bannedTag + verifiedMark(u.verified, u.status_emoji) + '</div><div class="admin-sub">ID ' + u.id + ' · @' + escapeHtml(u.username || "—") + ' · ' + parseFloat(u.balance || 0).toFixed(2) + ' Di<br>' + escapeHtml(u.email || "") + '</div></div><div class="admin-actions">' + actions + '</div>';
     box.appendChild(el);
   }
 }
