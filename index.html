@@ -2744,21 +2744,27 @@ document.getElementById("btn-new-channel").onclick = createChannelDialog;
 
 // ЖАЛОБЫ
 const REASON_NAMES = { spam: "Спам", abuse: "Оскорбления", scam: "Мошенничество", "18+": "18+ контент", fake: "Фейк", other: "Другое" };
+// Жалоба на ролик DimkaTube: без отдельной таблицы, уходит автору как жалоба на пользователя с пометкой «Видео #id»; «copyright» сохраняется как other с пометкой ©
+function vidReport(v) { reportTarget = { type: "video", user_id: v.author_id, video_id: v.id, title: v.title, name: "видео «" + v.title + "»" }; openReportModal(); }
 
 function openReportModal() {
   if (!reportTarget) return;
+  const names = reportTarget.type === "video" ? Object.assign({ copyright: "© Авторские права (я автор)" }, REASON_NAMES) : REASON_NAMES;
   document.getElementById("report-target-info").textContent = "На: " + (reportTarget.name || "—");
   selectedReportReason = null;
   const box = document.getElementById("report-reasons-list"); box.innerHTML = "";
-  for (const [key, name] of Object.entries(REASON_NAMES)) { const b = document.createElement("button"); b.className = "reason-option"; b.textContent = name; b.onclick = () => { document.querySelectorAll("#report-reasons-list .reason-option").forEach(x => x.classList.remove("selected")); b.classList.add("selected"); selectedReportReason = key; }; box.appendChild(b); }
+  for (const [key, name] of Object.entries(names)) { const b = document.createElement("button"); b.className = "reason-option"; b.textContent = name; b.onclick = () => { document.querySelectorAll("#report-reasons-list .reason-option").forEach(x => x.classList.remove("selected")); b.classList.add("selected"); selectedReportReason = key; }; box.appendChild(b); }
   document.getElementById("report-comment").value = ""; setError("modal-report-error", ""); openModal("modal-report");
 }
 
 document.getElementById("btn-send-report").onclick = async () => {
   if (!selectedReportReason) return setError("modal-report-error", "Выбери причину");
   const comment = document.getElementById("report-comment").value.trim();
-  const payload = { reason: selectedReportReason, comment };
-  if (reportTarget.type === "user") payload.reported_user_id = reportTarget.user_id;
+  let payload = { reason: selectedReportReason, comment };
+  if (reportTarget.type === "video") {
+    const cp = selectedReportReason === "copyright";
+    payload = { reason: cp ? "other" : selectedReportReason, comment: ((cp ? "© АВТОРСКИЕ ПРАВА. " : "") + "Видео #" + reportTarget.video_id + " «" + reportTarget.title + "». " + comment).slice(0, 1000), reported_user_id: reportTarget.user_id };
+  } else if (reportTarget.type === "user") payload.reported_user_id = reportTarget.user_id;
   else if (reportTarget.type === "channel") payload.reported_channel_id = reportTarget.channel_id;
   else if (reportTarget.type === "message") payload.reported_message_id = reportTarget.message_id;
   try { await api("/api/reports", { method: "POST", body: JSON.stringify(payload) }); closeModal("modal-report"); alert("Жалоба отправлена!"); } catch (e) { setError("modal-report-error", e.message); }
@@ -4085,7 +4091,7 @@ function renderVideo() {
   const a = v.author || {}, me = currentUser && currentUser.id === v.author_id;
   body.innerHTML = '<div class="vid-h">' + escapeHtml(v.title) + '</div><div class="vid-meta">👁 ' + v.views + ' · ' + vidAgo(v.created_at) + '</div>' +
     '<div class="vid-actions"><button class="vid-btn' + (v.liked ? " on" : "") + '" id="vid-like">' + (v.liked ? "❤" : "🤍") + ' ' + v.likes + '</button><button class="vid-btn" id="vid-share">🔗 Поделиться</button>' +
-    ((me || (currentUser && ["owner", "moderator"].includes(currentUser.role))) ? '<button class="vid-btn danger" id="vid-del">🗑 Удалить</button>' : "") + '</div>' +
+    ((me || (currentUser && ["owner", "moderator"].includes(currentUser.role))) ? '<button class="vid-btn danger" id="vid-del">🗑 Удалить</button>' : "") + (me ? "" : '<button class="vid-btn" id="vid-rep">🚩 Пожаловаться / я автор</button>') + '</div>' +
     '<div class="vid-author"><div class="avatar" id="vid-av"></div><div class="vid-an" id="vid-an"><div class="list-name">' + orgBadges(a.orgs) + escapeHtml(vidName(a)) + roleIcon(a.role) + verifiedMark(a.verified, a.status_emoji) + '</div><div class="vid-meta" id="vid-fc"></div></div>' + (me ? "" : '<button class="vid-follow" id="vid-fol"></button>') + '</div>' +
     (v.descr ? '<div class="vid-descr">' + linkify(v.descr) + '</div>' : "");
   box.appendChild(p); box.appendChild(body);
@@ -4098,6 +4104,7 @@ function renderVideo() {
   if (fol) fol.onclick = async () => { try { const r = await api("/api/videos/follow", { method: "POST", body: JSON.stringify({ author_id: v.author_id, on: !v.following }) }); v.following = r.following; setFc(r.followers); paintFol(); } catch (e) { alert(e.message); } };
   document.getElementById("vid-like").onclick = async () => { try { const r = await api("/api/videos/" + v.id + "/like", { method: "POST", body: JSON.stringify({ on: !v.liked }) }); v.liked = r.liked; v.likes = r.likes; const b = document.getElementById("vid-like"); b.textContent = (v.liked ? "❤" : "🤍") + " " + v.likes; b.classList.toggle("on", v.liked); } catch (e) { alert(e.message); } };
   document.getElementById("vid-share").onclick = () => vidShare(v);
+  const vr = document.getElementById("vid-rep"); if (vr) vr.onclick = () => vidReport(v);
   const del = document.getElementById("vid-del");
   if (del) del.onclick = async () => { if (!confirm("Удалить видео?")) return; try { await api("/api/videos/" + v.id, { method: "DELETE" }); vidStop(); showToast("Видео удалено"); openVideos(); } catch (e) { alert(e.message); } };
 }
@@ -4205,7 +4212,8 @@ function shItem(v, idx) {
   const lc = document.createElement("div"); lc.className = "sh-cnt"; lc.textContent = v.likes;
   lk.onclick = async () => { try { const r = await api("/api/videos/" + v.id + "/like", { method: "POST", body: JSON.stringify({ on: !v.liked }) }); v.liked = r.liked; v.likes = r.likes; lk.classList.toggle("on", v.liked); lc.textContent = v.likes; } catch (e) { if (e.message !== "banned") showToast(e.message); } };
   const sh = document.createElement("button"); sh.className = "sh-btn"; sh.textContent = "🔗"; sh.onclick = () => vidShare(v);
-  side.appendChild(lk); side.appendChild(lc); side.appendChild(sh);
+  const rp = document.createElement("button"); rp.className = "sh-btn"; rp.textContent = "🚩"; rp.title = "Пожаловаться / я автор"; rp.onclick = () => vidReport(v);
+  side.appendChild(lk); side.appendChild(lc); side.appendChild(sh); if (v.author_id !== (currentUser || {}).id) side.appendChild(rp);
   { if (v.author_id === (currentUser || {}).id || ["owner", "moderator"].includes((currentUser || {}).role)) { const dl = document.createElement("button"); dl.className = "sh-btn"; dl.textContent = "🗑"; dl.onclick = async () => { if (!confirm("Удалить Short?")) return; try { await api("/api/videos/" + v.id, { method: "DELETE" }); it.remove(); SH.list = SH.list.filter(x => x.id !== v.id); showToast("Удалено"); } catch (e) { alert(e.message); } }; side.appendChild(dl); } }
   it.appendChild(side);
   const inf = document.createElement("div"); inf.className = "sh-info";
