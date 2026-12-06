@@ -1855,6 +1855,31 @@ def api_video_follow():
     e = videos.set_follow(author, user["id"], bool(d.get("on", True)))
     return (jsonify({"error": e}), 400) if e else jsonify({"ok": True, "following": bool(d.get("on", True)), **videos.author_stats(author, user["id"])})
 
+@app.route("/api/tgbot/admin/video", methods=["POST"])
+def api_tgbot_admin_video():
+    """Загрузка видео из бота (только owner, Telegram привязан к аккаунту): slot {size, mime, poster, kind, duration} | create {file, poster, title, descr, kind, duration} (file = путь из slot).
+    Бот сам кладёт файл в хранилище по ссылке из slot (до 20 МБ: больше Telegram боту не отдаёт), потом вызывает create."""
+    def go(tg, d):
+        uid = (tgbot._state(tg) or {}).get("user_id")
+        user = get_user_by_id(uid) if uid else None
+        if not user or not videos.can_upload(user): return {"error": "Раздел видео не настроен или нет доступа"}
+        act = str(d.get("action") or "")
+        if act == "slot":
+            kind, dur = str_field(d, "kind"), to_int(d.get("duration"))
+            if kind == "short":
+                if not dur or dur < 1 or dur > videos.SHORT_MAX_SEC: return {"error": f"Short не длиннее {videos.SHORT_MAX_SEC} секунд"}
+                fee = videos.short_fee(dur)
+                if fee and get_balance(uid) < fee: return {"error": f"Для Short {dur} с нужно {fee} Di, у тебя {get_balance(uid)}"}
+            if not check_rate_limit(f"vidup_{uid}", 60, 3600): return {"error": "Слишком много загрузок, подожди"}
+            r, e = videos.upload_slot(uid, str_field(d, "mime"), to_int(d.get("size")), bool(d.get("poster", True)))
+            return {"error": e} if e else r
+        if act == "create":
+            v, e = videos.create(uid, str_field(d, "title"), str_field(d, "descr"), str_field(d, "file"), str_field(d, "poster") or None, str_field(d, "kind"), to_int(d.get("duration")),
+                                 spend=lambda n, t: spend_balance(uid, n, t), refund=lambda n, t: add_balance(uid, n, t), probe=_video_probe)
+            return {"error": e} if e else {"ok": True, "id": v["id"], "kind": v.get("kind"), "duration": v.get("duration")}
+        return {"error": "Неизвестное действие"}
+    return _bot_admin(go)
+
 @app.route("/api/tgbot/admin/emoji", methods=["POST"])
 def api_tgbot_admin_emoji():
     """Наборы кастомных эмодзи из бота (только owner): list | create {name} | add {pack, b64} | delete {pack}."""
