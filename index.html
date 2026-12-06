@@ -475,6 +475,22 @@
   .vid-follow { padding: 8px 16px; border-radius: 20px; background: #5b8bff; color: #fff; border: 0; font-size: 14px; font-weight: 600; cursor: pointer; }
   .vid-follow.on { background: #2b3a4b; color: #cfd8e6; }
   .vid-descr { color: #cfd8e6; font-size: 14px; margin-top: 12px; }
+  .vid-badge { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 8px; }
+  .sh-feed { flex: 1; overflow-y: scroll; scroll-snap-type: y mandatory; background: #000; scrollbar-width: none; }
+  .sh-feed::-webkit-scrollbar { display: none; }
+  .sh-item { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; background: #000; }
+  .sh-item video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .sh-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .sh-side { position: absolute; right: 10px; bottom: 90px; display: flex; flex-direction: column; gap: 14px; align-items: center; z-index: 2; }
+  .sh-btn { width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; border: 0; font-size: 21px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .sh-btn.on { background: #c43d5a; }
+  .sh-cnt { color: #fff; font-size: 12px; text-align: center; margin-top: -10px; text-shadow: 0 1px 3px #000; }
+  .sh-info { position: absolute; left: 12px; right: 76px; bottom: 18px; color: #fff; text-shadow: 0 1px 4px #000; z-index: 2; }
+  .sh-info .sh-au { font-weight: 700; font-size: 15px; margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
+  .sh-info .sh-fol { padding: 3px 10px; border-radius: 14px; border: 1px solid #fff; background: none; color: #fff; font-size: 12px; cursor: pointer; }
+  .sh-info .sh-ti { font-size: 14px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .sh-pause { position: absolute; font-size: 56px; color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 1; }
+  .sh-item.paused .sh-pause { opacity: .8; }
   .vid-prog { height: 8px; border-radius: 6px; background: #0e1621; overflow: hidden; margin: 10px 0; display: none; }
   .vid-prog > div { height: 100%; width: 0; background: linear-gradient(90deg, #5b8bff, #8a63ff); transition: width .2s; }
   .vlink { color: #5b8bff; cursor: pointer; text-decoration: underline; }
@@ -853,9 +869,13 @@
 
   <!-- VIDEO -->
   <div class="screen" id="screen-videos">
-    <div class="header"><button class="header-icon" id="btn-videos-back">←</button><h1>🎬 Видео</h1><button class="header-icon" id="btn-vid-upload" title="Загрузить видео" style="display:none;">⬆️</button></div>
-    <div class="vid-tabs"><div class="vid-tab active" data-m="all">Все</div><div class="vid-tab" data-m="subs">Подписки</div><div class="vid-tab" data-m="mine" id="vid-tab-mine" style="display:none;">Мои</div></div>
+    <div class="header"><button class="header-icon" id="btn-videos-back">←</button><h1>📺 DimkaTube</h1><button class="header-icon" id="btn-vid-upload" title="Загрузить" style="display:none;">⬆️</button></div>
+    <div class="vid-tabs"><div class="vid-tab active" data-m="all">Видео</div><div class="vid-tab" data-m="shorts">Shorts</div><div class="vid-tab" data-m="subs">Подписки</div><div class="vid-tab" data-m="mine" id="vid-tab-mine" style="display:none;">Мои</div></div>
     <div class="vid-list" id="vid-list"><div class="empty-state">Загрузка...</div></div>
+  </div>
+  <div class="screen" id="screen-shorts">
+    <div class="header"><button class="header-icon" id="btn-shorts-back">←</button><h1>▶ Shorts</h1><button class="header-icon" id="btn-sh-sound" title="Звук">🔇</button></div>
+    <div class="sh-feed" id="sh-feed"></div>
   </div>
   <div class="screen" id="screen-video">
     <div class="header"><button class="header-icon" id="btn-video-back">←</button><h1 id="video-head">Видео</h1></div>
@@ -982,7 +1002,7 @@
   <div class="menu-title">Меню</div>
   <div class="menu-item" id="menu-profile"><span class="icon">👤</span> Профиль</div>
   <div class="menu-item" id="menu-shop"><span class="icon">🛒</span> Магазин</div>
-  <div class="menu-item" id="menu-videos"><span class="icon">🎬</span> Видео</div>
+  <div class="menu-item" id="menu-videos"><span class="icon">📺</span> DimkaTube</div>
   <div class="menu-item" id="menu-promo"><span class="icon">🎟</span> Промокод</div>
   <div class="menu-item" id="menu-frig"><span class="icon">🏷️</span> Frigdmant</div>
   <div class="menu-item" id="menu-new-channel"><span class="icon">📢</span> Новый канал</div>
@@ -996,7 +1016,8 @@
 <div class="modal" id="modal-gold"><div class="modal-bg" onclick="closeModal('modal-gold')"></div><div class="modal-content" style="max-height:88vh;overflow-y:auto;"><div class="modal-title" id="gold-title">Голда</div><div id="gold-body"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-gold')">Закрыть</button></div></div></div>
 <div class="modal" id="modal-promo"><div class="modal-bg" onclick="closeModal('modal-promo')"></div><div class="modal-content promo-modal"><div class="promo-ico">🎟</div><div class="modal-title">Промокод</div><div class="promo-hint">Введи код и получи награду: Di, PDG, кейсы, облачка или юзернейм</div><input type="text" id="promo-input" class="promo-field" placeholder="КОД" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"><div id="promo-result" class="promo-result"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-promo')">Закрыть</button><button class="btn" id="promo-go">Активировать</button></div></div></div>
 <div class="modal" id="modal-emoji"><div class="modal-bg" onclick="closeModal('modal-emoji')"></div><div class="modal-content"><div class="em-title" id="em-title">Набор эмодзи</div><div class="em-sub" id="em-sub"></div><div class="em-grid" id="em-grid"></div><div class="em-row" id="em-actions"></div><button class="btn btn-secondary" onclick="closeModal('modal-emoji')">Закрыть</button></div></div>
-<div class="modal" id="modal-vupload"><div class="modal-bg" onclick="vidUploadClose()"></div><div class="modal-content"><div class="modal-title">⬆️ Новое видео</div>
+<div class="modal" id="modal-vupload"><div class="modal-bg" onclick="vidUploadClose()"></div><div class="modal-content"><div class="modal-title">⬆️ Загрузить в DimkaTube</div>
+<div class="vid-tabs" style="padding:0 0 10px;background:none;"><div class="vid-tab active" id="vup-k-video">Видео</div><div class="vid-tab" id="vup-k-short">Short (до 60 с)</div></div>
 <input type="file" id="vup-file" accept="video/mp4,video/webm" style="margin-bottom:10px;width:100%;">
 <input type="text" id="vup-title" maxlength="100" placeholder="Название" style="width:100%;margin-bottom:8px;">
 <textarea id="vup-descr" maxlength="1000" rows="3" placeholder="Описание (необязательно)" style="width:100%;margin-bottom:8px;"></textarea>
@@ -1165,6 +1186,7 @@ async function api(path, opts = {}) {
 
 function show(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); const scr = document.getElementById(id); scr.classList.add("active");
+  if (id !== "screen-shorts") { try { shStop(); } catch (e) {} }
 }
 function setError(id, msg) { document.getElementById(id).textContent = msg || ""; }
 function escapeHtml(t) { const d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; }
@@ -1209,7 +1231,7 @@ function linkify(text) {
   const escaped = escapeHtml(text || "");
   const withEmoji = escaped.replace(/\u27e6e:(\d{1,12})\u27e7/g, '<img class="cemoji" data-eid="$1" src="/api/emoji/i/$1" alt="🙂">');
   const vre = new RegExp(location.origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/\\?v=(\\d{1,12})", "g");
-  const withVid = withEmoji.replace(vre, '<span class="vlink" data-v="$1">🎬 Открыть видео</span>');
+  const withVid = withEmoji.replace(vre, '<span class="vlink" data-v="$1">📺 Открыть в DimkaTube</span>');
   const html = withVid.replace(/@([a-zA-Z][a-zA-Z0-9_]{0,31})/g, function(match, username) {
     return '<span class="mention" data-username="' + username + '">' + match + '</span>';
   });
@@ -4001,27 +4023,28 @@ async function loadVideos(reset) {
   try {
     if (reset) { VID.list = []; box.innerHTML = '<div class="empty-state">Загрузка...</div>'; }
     const before = VID.list.length ? "&before=" + VID.list[VID.list.length - 1].id : "";
-    const r = await api("/api/videos?mode=" + VID.mode + before);
+    const r = await api("/api/videos?mode=" + VID.mode + (VID.mode === "all" ? "&kind=video" : "") + before);
     VID.list = VID.list.concat(r.videos || []); VID.more = !!r.more; renderVideoList();
   } catch (e) { if (e.message !== "banned") box.textContent = "Ошибка: " + e.message; }
   VID.busy = false;
 }
 function renderVideoList() {
   const box = document.getElementById("vid-list"); box.textContent = "";
-  if (!VID.list.length) { box.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">' + (VID.mode === "subs" ? "Подпишись на авторов, и их видео появятся здесь." : "Видео пока нет.") + '</div>'; return; }
+  if (!VID.list.length) { box.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">' + (VID.mode === "subs" ? "Подпишись на авторов, и их ролики появятся здесь." : "Видео пока нет.") + '</div>'; return; }
   for (const v of VID.list) {
     const c = document.createElement("div"); c.className = "vid-card";
     const th = document.createElement("div"); th.className = "vid-thumb";
     if (v.poster_url) { const im = document.createElement("img"); im.src = v.poster_url; im.alt = ""; im.loading = "lazy"; th.appendChild(im); } else th.textContent = "🎬";
     const pl = document.createElement("div"); pl.className = "vid-play"; pl.textContent = "▶"; th.appendChild(pl);
+    if (v.kind === "short") { const bd = document.createElement("div"); bd.className = "vid-badge"; bd.textContent = "Short"; th.appendChild(bd); }
     const inf = document.createElement("div"); inf.className = "vid-info";
     const t = document.createElement("div"); t.className = "vid-title"; t.textContent = v.title;
     const m = document.createElement("div"); m.className = "vid-meta"; m.textContent = vidName(v.author) + " · 👁 " + v.views + " · ❤ " + v.likes + " · " + vidAgo(v.created_at);
-    inf.appendChild(t); inf.appendChild(m); c.appendChild(th); c.appendChild(inf); c.onclick = () => openVideo(v.id); box.appendChild(c);
+    inf.appendChild(t); inf.appendChild(m); c.appendChild(th); c.appendChild(inf); c.onclick = () => v.kind === "short" ? openShorts(v.id) : openVideo(v.id); box.appendChild(c);
   }
   if (VID.more) { const b = document.createElement("button"); b.className = "btn btn-secondary"; b.style.gridColumn = "1/-1"; b.textContent = "Показать ещё"; b.onclick = () => loadVideos(false); box.appendChild(b); }
 }
-document.querySelectorAll(".vid-tab").forEach(t => t.onclick = () => { document.querySelectorAll(".vid-tab").forEach(x => x.classList.toggle("active", x === t)); VID.mode = t.dataset.m; loadVideos(true); });
+document.querySelectorAll(".vid-tab[data-m]").forEach(t => t.onclick = () => { if (t.dataset.m === "shorts") { openShorts(); return; } document.querySelectorAll(".vid-tab[data-m]").forEach(x => x.classList.toggle("active", x === t)); VID.mode = t.dataset.m; loadVideos(true); });
 function vidStop() { const p = document.getElementById("video-player"); if (p) { try { p.pause(); } catch (e) {} p.removeAttribute("src"); p.load(); } }
 async function openVideo(id) {
   show("screen-video"); const box = document.getElementById("video-watch"); box.innerHTML = '<div class="empty-state">Загрузка...</div>';
@@ -4074,6 +4097,10 @@ async function vidShare(v) {
 }
 document.addEventListener("click", ev => { const el = ev.target.closest && ev.target.closest(".vlink"); if (el) { ev.preventDefault(); ev.stopPropagation(); openVideo(+el.getAttribute("data-v")); } });
 // Загрузка: файл и кадр-постер уходят напрямую в хранилище второго проекта по подписанной ссылке, потом сервер проверяет файл
+let VUP_KIND = "video";
+function vupKind(k) { VUP_KIND = k; document.getElementById("vup-k-video").classList.toggle("active", k === "video"); document.getElementById("vup-k-short").classList.toggle("active", k === "short"); document.getElementById("vup-note").textContent = k === "short" ? "Short: вертикальное видео до " + ((VID.state || {}).short_sec || 60) + " секунд" : "MP4 или WebM, до " + ((VID.state || {}).max_mb || 50) + " МБ"; }
+document.getElementById("vup-k-video").onclick = () => vupKind("video"); document.getElementById("vup-k-short").onclick = () => vupKind("short");
+function vidDuration(file) { return new Promise(res => { const u = URL.createObjectURL(file), v = document.createElement("video"); v.preload = "metadata"; v.onloadedmetadata = () => { URL.revokeObjectURL(u); res(isFinite(v.duration) ? Math.round(v.duration) : 0); }; v.onerror = () => { URL.revokeObjectURL(u); res(0); }; v.src = u; setTimeout(() => res(0), 8000); }); }
 function vidUploadClose() { closeModal("modal-vupload"); }
 function vidPoster(file) {
   return new Promise(res => {
@@ -4106,6 +4133,8 @@ async function vidUploadGo() {
   if (!title) { note.textContent = "Напиши название"; return; }
   go.disabled = true; prog.style.display = "block"; bar.style.width = "0"; note.textContent = "Готовлю...";
   try {
+    const dur = await vidDuration(f), lim = (VID.state || {}).short_sec || 60;
+    if (VUP_KIND === "short" && (!dur || dur > lim)) throw new Error("Short не длиннее " + lim + " секунд" + (dur ? " (у тебя " + dur + ")" : ""));
     const poster = await vidPoster(f);
     const slot = await api("/api/videos/upload_url", { method: "POST", body: JSON.stringify({ mime: f.type, size: f.size, poster: !!poster }) });
     note.textContent = "Загружаю видео...";
@@ -4113,13 +4142,74 @@ async function vidUploadGo() {
     let posterPath = null;
     if (poster && slot.poster) { try { await vidPut(slot.poster, slot.apikey, poster); posterPath = slot.poster.path; } catch (e) { posterPath = null; } }
     note.textContent = "Сохраняю...";
-    await api("/api/videos/create", { method: "POST", body: JSON.stringify({ path: slot.video.path, poster: posterPath, title, descr }) });
-    vidUploadClose(); showToast("Видео загружено"); VID.mode = "all"; document.querySelectorAll(".vid-tab").forEach(x => x.classList.toggle("active", x.dataset.m === "all")); loadVideos(true);
+    await api("/api/videos/create", { method: "POST", body: JSON.stringify({ path: slot.video.path, poster: posterPath, title, descr, kind: VUP_KIND, duration: dur || null }) });
+    vidUploadClose(); showToast(VUP_KIND === "short" ? "Short загружен" : "Видео загружено"); VID.mode = VUP_KIND === "short" ? "mine" : "all"; document.querySelectorAll(".vid-tab[data-m]").forEach(x => x.classList.toggle("active", x.dataset.m === VID.mode)); loadVideos(true);
   } catch (e) { note.textContent = "Ошибка: " + e.message; }
   go.disabled = false;
 }
-document.getElementById("btn-vid-upload").onclick = () => { document.getElementById("vup-file").value = ""; document.getElementById("vup-title").value = ""; document.getElementById("vup-descr").value = ""; document.getElementById("vup-note").textContent = "MP4 или WebM, до " + ((VID.state || {}).max_mb || 50) + " МБ"; document.getElementById("vup-prog").style.display = "none"; openModal("modal-vupload"); };
+document.getElementById("btn-vid-upload").onclick = () => { document.getElementById("vup-file").value = ""; document.getElementById("vup-title").value = ""; document.getElementById("vup-descr").value = ""; vupKind("video"); document.getElementById("vup-prog").style.display = "none"; openModal("modal-vupload"); };
 document.getElementById("vup-go").onclick = vidUploadGo;
+// ===== Shorts: вертикальная лента =====
+const SH = { list: [], more: false, busy: false, muted: true, io: null, cur: -1 };
+async function openShorts(startId) {
+  show("screen-shorts"); const feed = document.getElementById("sh-feed"); feed.innerHTML = '<div class="empty-state" style="color:#fff;">Загрузка...</div>';
+  try { if (!VID.state) VID.state = await api("/api/videos/state"); } catch (e) { return; }
+  if (!VID.state.enabled) { feed.innerHTML = '<div class="empty-state" style="color:#fff;">Раздел ещё настраивается.</div>'; return; }
+  SH.list = []; SH.cur = -1; SH.more = false;
+  try {
+    if (startId) { const r = await api("/api/videos/" + startId); if (r.video && r.video.kind === "short") SH.list.push(r.video); }
+    const r2 = await api("/api/videos?kind=short"); SH.more = !!r2.more;
+    for (const v of r2.videos || []) if (!SH.list.some(x => x.id === v.id)) SH.list.push(v);
+  } catch (e) { if (e.message !== "banned") feed.innerHTML = '<div class="empty-state" style="color:#fff;">' + escapeHtml(e.message) + '</div>'; return; }
+  shRender(true);
+}
+function shRender(reset) {
+  const feed = document.getElementById("sh-feed"); if (reset) { feed.textContent = ""; if (SH.io) SH.io.disconnect(); SH.io = new IntersectionObserver(shObs, { root: feed, threshold: 0.7 }); }
+  if (!SH.list.length) { feed.innerHTML = '<div class="empty-state" style="color:#fff;">Shorts пока нет.</div>'; return; }
+  const have = feed.querySelectorAll(".sh-item").length;
+  SH.list.slice(have).forEach((v, k) => feed.appendChild(shItem(v, have + k)));
+}
+function shItem(v, idx) {
+  const it = document.createElement("div"); it.className = "sh-item"; it.dataset.i = idx;
+  if (v.poster_url) { const c = document.createElement("img"); c.className = "sh-cover"; c.src = v.poster_url; c.alt = ""; it.appendChild(c); }
+  const vd = document.createElement("video"); vd.loop = true; vd.playsInline = true; vd.muted = SH.muted; vd.preload = "none"; vd.setAttribute("playsinline", ""); it.appendChild(vd);
+  const ps = document.createElement("div"); ps.className = "sh-pause"; ps.textContent = "⏸"; it.appendChild(ps);
+  vd.onclick = () => { if (vd.paused) { vd.play().catch(() => {}); it.classList.remove("paused"); } else { vd.pause(); it.classList.add("paused"); } };
+  vd.onplaying = () => { const c = it.querySelector(".sh-cover"); if (c) c.style.display = "none"; };
+  const side = document.createElement("div"); side.className = "sh-side";
+  const lk = document.createElement("button"); lk.className = "sh-btn" + (v.liked ? " on" : ""); lk.textContent = "❤";
+  const lc = document.createElement("div"); lc.className = "sh-cnt"; lc.textContent = v.likes;
+  lk.onclick = async () => { try { const r = await api("/api/videos/" + v.id + "/like", { method: "POST", body: JSON.stringify({ on: !v.liked }) }); v.liked = r.liked; v.likes = r.likes; lk.classList.toggle("on", v.liked); lc.textContent = v.likes; } catch (e) { if (e.message !== "banned") showToast(e.message); } };
+  const sh = document.createElement("button"); sh.className = "sh-btn"; sh.textContent = "🔗"; sh.onclick = () => vidShare(v);
+  side.appendChild(lk); side.appendChild(lc); side.appendChild(sh);
+  { if (v.author_id === (currentUser || {}).id || ["owner", "moderator"].includes((currentUser || {}).role)) { const dl = document.createElement("button"); dl.className = "sh-btn"; dl.textContent = "🗑"; dl.onclick = async () => { if (!confirm("Удалить Short?")) return; try { await api("/api/videos/" + v.id, { method: "DELETE" }); it.remove(); SH.list = SH.list.filter(x => x.id !== v.id); showToast("Удалено"); } catch (e) { alert(e.message); } }; side.appendChild(dl); } }
+  it.appendChild(side);
+  const inf = document.createElement("div"); inf.className = "sh-info";
+  const au = document.createElement("div"); au.className = "sh-au"; const nm = document.createElement("span"); nm.textContent = vidName(v.author); au.appendChild(nm);
+  if (v.author_id !== (currentUser || {}).id) { const fb = document.createElement("button"); fb.className = "sh-fol"; const setF = () => { fb.textContent = v.following ? "✓ Вы подписаны" : "Подписаться"; }; setF(); fb.onclick = async () => { try { const r = await api("/api/videos/follow", { method: "POST", body: JSON.stringify({ author_id: v.author_id, on: !v.following }) }); const f = r.following; SH.list.forEach(x => { if (x.author_id === v.author_id) x.following = f; }); document.querySelectorAll('.sh-fol[data-a="' + v.author_id + '"]').forEach(b => { b.textContent = f ? "✓ Вы подписаны" : "Подписаться"; }); } catch (e) { if (e.message !== "banned") showToast(e.message); } }; fb.dataset.a = v.author_id; au.appendChild(fb); }
+  const ti = document.createElement("div"); ti.className = "sh-ti"; ti.textContent = v.title;
+  inf.appendChild(au); inf.appendChild(ti); it.appendChild(inf);
+  SH.io.observe(it); return it;
+}
+function shObs(entries) {
+  for (const e of entries) {
+    const it = e.target, vd = it.querySelector("video"), i = +it.dataset.i, v = SH.list[i]; if (!v) continue;
+    if (e.isIntersecting) {
+      SH.cur = i; if (!vd.src) vd.src = v.video_url; vd.muted = SH.muted; it.classList.remove("paused"); vd.play().catch(() => {});
+      if (!it._viewed) { it._viewed = true; api("/api/videos/" + v.id + "/view", { method: "POST" }).catch(() => {}); }
+      const nx = it.nextElementSibling; if (nx) { const nv = nx.querySelector("video"), v2 = SH.list[+nx.dataset.i]; if (nv && !nv.src && v2) { nv.preload = "metadata"; nv.src = v2.video_url; } }
+      if (SH.more && !SH.busy && i >= SH.list.length - 3) shMore();
+    } else { try { vd.pause(); } catch (x) {} }
+  }
+}
+async function shMore() {
+  SH.busy = true;
+  try { const r = await api("/api/videos?kind=short&before=" + SH.list[SH.list.length - 1].id); SH.more = !!r.more; for (const v of r.videos || []) if (!SH.list.some(x => x.id === v.id)) SH.list.push(v); shRender(false); } catch (e) { SH.more = false; }
+  SH.busy = false;
+}
+function shStop() { document.querySelectorAll("#sh-feed video").forEach(v => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} }); if (SH.io) SH.io.disconnect(); }
+document.getElementById("btn-sh-sound").onclick = () => { SH.muted = !SH.muted; document.getElementById("btn-sh-sound").textContent = SH.muted ? "🔇" : "🔊"; document.querySelectorAll("#sh-feed video").forEach(v => { v.muted = SH.muted; }); };
+document.getElementById("btn-shorts-back").onclick = () => { shStop(); openVideos(); };
 document.getElementById("btn-videos-back").onclick = () => show("screen-list");
 document.getElementById("btn-video-back").onclick = () => { vidStop(); openVideos(); };
 document.getElementById("menu-videos").onclick = () => { closeMenu(); openVideos(); };

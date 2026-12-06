@@ -18,6 +18,7 @@ POSTER_MIME = "image/jpeg"
 POSTER_MAX = 400 * 1024
 TITLE_MAX, DESCR_MAX = 100, 1000
 PAGE = 20
+SHORT_MAX_SEC = 60
 URL = os.environ.get("VIDEO_SUPABASE_URL", "").strip().rstrip("/")
 KEY = os.environ.get("VIDEO_SUPABASE_KEY", "").strip()
 ANON = os.environ.get("VIDEO_SUPABASE_ANON", "").strip()   # публичный (publishable/anon) ключ второго проекта: браузеру нужен для запроса загрузки
@@ -101,10 +102,13 @@ def _own_path(uid, path, exts):
     return isinstance(path, str) and path.startswith(f"u{int(uid)}/") and ".." not in path and path.rsplit(".", 1)[-1] in exts and path.count("/") == 1
 
 
-def create(uid, title, descr, path, poster):
+def create(uid, title, descr, path, poster, kind="video", duration=None):
     title = " ".join(str(title or "").split())[:TITLE_MAX]
     descr = str(descr or "").strip()[:DESCR_MAX]
     if not title: return None, "Название обязательно"
+    kind = "short" if kind == "short" else "video"
+    duration = duration if isinstance(duration, int) and 1 <= duration <= 36000 else None   # длину сообщает клиент, сервер её не проверяет
+    if kind == "short" and (not duration or duration > SHORT_MAX_SEC): return None, f"Short не длиннее {SHORT_MAX_SEC} секунд"
     if not _own_path(uid, path, ("mp4", "webm")): return None, "Неверный путь файла"
     if poster and not _own_path(uid, poster, ("jpg",)): poster = None
     m = _meta(path)
@@ -116,7 +120,7 @@ def create(uid, title, descr, path, poster):
         pm = _meta(poster)
         if not pm or pm["size"] > POSTER_MAX: poster = None
     if supabase.table("videos").select("id").eq("video_path", path).limit(1).execute().data: return None, "Ролик уже добавлен"
-    r = supabase.table("videos").insert({"author_id": uid, "title": title, "descr": descr, "video_path": path, "poster_path": poster, "mime": mime, "size": m["size"]}).execute().data
+    r = supabase.table("videos").insert({"author_id": uid, "title": title, "descr": descr, "video_path": path, "poster_path": poster, "mime": mime, "size": m["size"], "kind": kind, "duration": duration}).execute().data
     return (r[0] if r else None), (None if r else "Не удалось сохранить")
 
 
@@ -133,13 +137,14 @@ def _decorate(rows, viewer_id):
     for r in rows:
         lk = likes.get(r["id"], [0, False])
         out.append({"id": r["id"], "author_id": r["author_id"], "title": r["title"], "descr": r["descr"], "views": r["views"], "created_at": r["created_at"],
-                    "likes": lk[0], "liked": lk[1], "following": r["author_id"] in followed, "mime": r["mime"], "size": r["size"],
+                    "likes": lk[0], "liked": lk[1], "following": r["author_id"] in followed, "mime": r["mime"], "size": r["size"], "kind": r.get("kind") or "video", "duration": r.get("duration"),
                     "video_url": public_url(r["video_path"]), "poster_url": public_url(r["poster_path"])})
     return out
 
 
-def feed(viewer_id, mode="all", author=None, before=None):
+def feed(viewer_id, mode="all", author=None, before=None, kind=None):
     q = supabase.table("videos").select("*").eq("deleted", False)
+    if kind in ("video", "short"): q = q.eq("kind", kind)
     if mode == "subs":
         ids = [x["author_id"] for x in supabase.table("video_follows").select("author_id").eq("user_id", viewer_id).limit(2000).execute().data or []]
         if not ids: return []

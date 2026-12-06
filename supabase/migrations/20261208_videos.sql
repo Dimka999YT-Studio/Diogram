@@ -1,4 +1,4 @@
--- Раздел «Видео»: ролики, лайки, подписки на авторов. Сами файлы лежат во ВТОРОМ проекте Supabase (бакет videos),
+-- DimkaTube (раздел «Видео» + Shorts): ролики, лайки, подписки на авторов. Сами файлы лежат во ВТОРОМ проекте Supabase (бакет videos),
 -- здесь только метаданные: пути к файлам в хранилище второго проекта.
 create table if not exists public.videos (
   id bigserial primary key,
@@ -9,11 +9,14 @@ create table if not exists public.videos (
   poster_path text,
   mime text not null,
   size bigint not null default 0,
+  kind text not null default 'video' check (kind in ('video', 'short')),
+  duration int check (duration is null or duration between 1 and 36000),
   views bigint not null default 0,
   deleted boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index if not exists videos_feed on public.videos (id desc) where not deleted;
+create index if not exists videos_kind on public.videos (kind, id desc) where not deleted;
 create index if not exists videos_author on public.videos (author_id, id desc) where not deleted;
 
 create table if not exists public.video_likes (

@@ -1765,14 +1765,15 @@ def _video_guard():
 def api_videos_state():
     user = get_current_user()
     if not user: return jsonify({"error": "Не авторизован"}), 401
-    return jsonify({"enabled": videos.enabled(), "can_upload": videos.can_upload(user), "max_mb": videos.MAX_MB})
+    return jsonify({"enabled": videos.enabled(), "can_upload": videos.can_upload(user), "max_mb": videos.MAX_MB, "short_sec": videos.SHORT_MAX_SEC})
 
 @app.route("/api/videos")
 def api_videos():
     user, err = _video_guard()
     if err: return err
     mode = request.args.get("mode") if request.args.get("mode") in ("all", "subs", "mine") else "all"
-    items = videos.feed(user["id"], mode, int_arg("author", 0) or None, int_arg("before", 0) or None)
+    kind = request.args.get("kind") if request.args.get("kind") in ("video", "short") else None
+    items = videos.feed(user["id"], mode, int_arg("author", 0) or None, int_arg("before", 0) or None, kind)
     return jsonify({"videos": _video_pack(items, user), "more": len(items) >= videos.PAGE})
 
 @app.route("/api/videos/<int:vid>")
@@ -1800,7 +1801,7 @@ def api_video_create():
     if err: return err
     if not videos.can_upload(user): return jsonify({"error": "Нет доступа"}), 403
     d = json_body()
-    v, e = videos.create(user["id"], str_field(d, "title"), str_field(d, "descr"), str_field(d, "path"), str_field(d, "poster") or None)
+    v, e = videos.create(user["id"], str_field(d, "title"), str_field(d, "descr"), str_field(d, "path"), str_field(d, "poster") or None, str_field(d, "kind"), to_int(d.get("duration")))
     if e: return jsonify({"error": e}), 400
     return jsonify({"ok": True, "id": v["id"]})
 
