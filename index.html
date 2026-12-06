@@ -449,48 +449,71 @@
   .aads-slot { flex-shrink: 0; min-height: 0; background: #0e1621; border-top: 1px solid #0e1621; }
 
   /* ВИДЕО */
-  .vid-tabs { display: flex; gap: 6px; padding: 8px 12px; background: #17212b; flex-shrink: 0; }
-  .vid-tab { flex: 1; text-align: center; padding: 8px 6px; border-radius: 10px; background: #0e1621; color: #8a93a6; font-size: 14px; cursor: pointer; border: 1px solid transparent; }
-  .vid-tab.active { color: #fff; background: #2b5278; border-color: #3b6ea5; }
-  .vid-list { flex: 1; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-content: start; }
-  .vid-card { background: #17212b; border-radius: 14px; overflow: hidden; cursor: pointer; transition: transform .15s, box-shadow .15s; }
-  .vid-card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
-  .vid-thumb { position: relative; aspect-ratio: 16/9; background: linear-gradient(135deg, #1d2b3a, #0e1621); display: flex; align-items: center; justify-content: center; font-size: 38px; }
-  .vid-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .vid-thumb .vid-play { position: absolute; width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 20px; display: flex; align-items: center; justify-content: center; }
-  .vid-info { padding: 10px 12px 12px; }
-  .vid-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  /* DimkaTube */
+  #screen-videos, #screen-video { background: radial-gradient(900px 380px at 85% -10%, rgba(138,99,255,.16), transparent 60%), radial-gradient(700px 320px at -10% 0%, rgba(91,139,255,.14), transparent 55%), #0e1621; }
+  #screen-videos .header h1 .vt-name { background: linear-gradient(90deg, #7fa5ff, #b08cff); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; letter-spacing: .2px; }
+  #modal-vupload .btn { margin-top: 8px; width: 100%; }
+  .vid-tabs { display: flex; gap: 8px; padding: 10px 12px; flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
+  .vid-tabs::-webkit-scrollbar { display: none; }
+  .vid-tab { flex: 1 0 auto; text-align: center; padding: 8px 16px; border-radius: 999px; background: rgba(255,255,255,.05); color: #9aa6ba; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid rgba(255,255,255,.06); transition: background .2s, color .2s, transform .15s; white-space: nowrap; }
+  .vid-tab:active { transform: scale(.96); }
+  .vid-tab.active { color: #fff; background: linear-gradient(135deg, #4f7dff, #8a63ff); border-color: transparent; box-shadow: 0 4px 14px rgba(105,100,255,.38); }
+  .vid-list { flex: 1; overflow-y: auto; padding: 6px 12px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; align-content: start; }
+  .vid-card { background: rgba(23,33,43,.92); border: 1px solid rgba(255,255,255,.05); border-radius: 18px; overflow: hidden; cursor: pointer; transition: transform .18s, box-shadow .18s, border-color .18s; animation: vidIn .35s ease both; }
+  @keyframes vidIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .vid-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(0,0,0,.45); border-color: rgba(127,165,255,.35); }
+  .vid-card:active { transform: scale(.985); }
+  .vid-thumb { position: relative; aspect-ratio: 16/9; background: linear-gradient(135deg, #1d2b3a, #0e1621); display: flex; align-items: center; justify-content: center; font-size: 38px; overflow: hidden; }
+  .vid-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .35s; }
+  .vid-card:hover .vid-thumb img { transform: scale(1.05); }
+  .vid-thumb::after { content: ""; position: absolute; inset: auto 0 0 0; height: 45%; background: linear-gradient(transparent, rgba(0,0,0,.55)); pointer-events: none; }
+  .vid-thumb .vid-play { position: absolute; z-index: 1; width: 50px; height: 50px; border-radius: 50%; background: rgba(15,20,30,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: 19px; padding-left: 3px; display: flex; align-items: center; justify-content: center; transition: transform .2s, background .2s; }
+  .vid-card:hover .vid-play { transform: scale(1.1); background: rgba(91,139,255,.75); }
+  .vid-dur { position: absolute; z-index: 1; right: 8px; bottom: 8px; background: rgba(0,0,0,.72); color: #fff; font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 7px; }
+  .vid-info { padding: 11px 14px 14px; }
+  .vid-title { font-weight: 700; font-size: 15px; line-height: 1.3; margin-bottom: 5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .vid-meta { color: #8a93a6; font-size: 12.5px; }
   .vid-watch { flex: 1; overflow-y: auto; }
-  .vid-player { width: 100%; max-height: 62vh; background: #000; display: block; }
-  .vid-body { padding: 12px 14px 20px; max-width: 900px; margin: 0 auto; }
-  .vid-h { font-size: 18px; font-weight: 700; margin: 4px 0 6px; }
-  .vid-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
-  .vid-btn { padding: 9px 14px; border-radius: 22px; background: #17212b; color: #fff; border: 1px solid #2b3a4b; font-size: 14px; cursor: pointer; }
-  .vid-btn.on { background: #c43d5a; border-color: #c43d5a; }
-  .vid-btn.danger { color: #ff7b7b; }
-  .vid-author { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #1d2b3a; border-bottom: 1px solid #1d2b3a; }
-  .vid-author .avatar { width: 40px; height: 40px; flex-shrink: 0; }
+  .vid-player { width: 100%; max-height: 62vh; background: #000; display: block; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  .vid-body { padding: 14px 14px 24px; max-width: 900px; margin: 0 auto; }
+  .vid-h { font-size: 19px; font-weight: 800; margin: 4px 0 6px; line-height: 1.3; }
+  .vid-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+  .vid-btn { padding: 10px 16px; border-radius: 999px; background: rgba(255,255,255,.06); color: #fff; border: 1px solid rgba(255,255,255,.1); font-size: 14px; font-weight: 600; cursor: pointer; transition: transform .15s, background .2s; }
+  .vid-btn:active { transform: scale(.94); }
+  .vid-btn.on { background: linear-gradient(135deg, #e0456a, #c43d8a); border-color: transparent; box-shadow: 0 4px 14px rgba(224,69,106,.35); }
+  .vid-btn.danger { color: #ff8d8d; }
+  .vid-author { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.06); border-radius: 16px; }
+  .vid-author .avatar { width: 44px; height: 44px; flex-shrink: 0; }
   .vid-author .vid-an { flex: 1; min-width: 0; cursor: pointer; }
-  .vid-follow { padding: 8px 16px; border-radius: 20px; background: #5b8bff; color: #fff; border: 0; font-size: 14px; font-weight: 600; cursor: pointer; }
-  .vid-follow.on { background: #2b3a4b; color: #cfd8e6; }
-  .vid-descr { color: #cfd8e6; font-size: 14px; margin-top: 12px; }
-  .vid-badge { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 8px; }
+  .vid-follow { padding: 9px 18px; border-radius: 999px; background: linear-gradient(135deg, #4f7dff, #8a63ff); color: #fff; border: 0; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(105,100,255,.35); transition: transform .15s; }
+  .vid-follow:active { transform: scale(.94); }
+  .vid-follow.on { background: rgba(255,255,255,.09); color: #cfd8e6; box-shadow: none; }
+  .vid-descr { color: #cfd8e6; font-size: 14px; margin-top: 14px; line-height: 1.5; }
+  .vid-badge { position: absolute; z-index: 1; left: 8px; top: 8px; background: linear-gradient(135deg, #e0456a, #8a63ff); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .3px; padding: 3px 9px; border-radius: 9px; }
+  #modal-vupload .modal-content { border: 1px solid rgba(255,255,255,.07); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
+  #modal-vupload .modal-title { font-weight: 800; margin-bottom: 14px; }
+  #modal-vupload .vid-tabs { padding: 0 0 12px; background: none; overflow: visible; }
+  #modal-vupload .vid-tab { flex: 1; padding: 9px 8px; font-size: 13.5px; }
+  #modal-vupload input[type=text], #modal-vupload textarea { border-radius: 14px; }
+  #vup-file { padding: 10px; border: 1px dashed rgba(127,165,255,.45); border-radius: 14px; background: rgba(79,125,255,.06); color: #9aa6ba; font-size: 13px; box-sizing: border-box; }
+  #vup-file::file-selector-button { margin-right: 10px; padding: 8px 14px; border: 0; border-radius: 999px; background: linear-gradient(135deg, #4f7dff, #8a63ff); color: #fff; font-weight: 700; cursor: pointer; }
   .sh-feed { flex: 1; overflow-y: scroll; scroll-snap-type: y mandatory; background: #000; scrollbar-width: none; }
   .sh-feed::-webkit-scrollbar { display: none; }
   .sh-item { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; background: #000; }
+  .sh-item::after { content: ""; position: absolute; inset: auto 0 0 0; height: 38%; background: linear-gradient(transparent, rgba(0,0,0,.78)); pointer-events: none; z-index: 1; }
   .sh-item video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   .sh-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
   .sh-side { position: absolute; right: 10px; bottom: 90px; display: flex; flex-direction: column; gap: 14px; align-items: center; z-index: 2; }
-  .sh-btn { width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; border: 0; font-size: 21px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-  .sh-btn.on { background: #c43d5a; }
-  .sh-cnt { color: #fff; font-size: 12px; text-align: center; margin-top: -10px; text-shadow: 0 1px 3px #000; }
-  .sh-info { position: absolute; left: 12px; right: 76px; bottom: 18px; color: #fff; text-shadow: 0 1px 4px #000; z-index: 2; }
-  .sh-info .sh-au { font-weight: 700; font-size: 15px; margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
-  .sh-info .sh-fol { padding: 3px 10px; border-radius: 14px; border: 1px solid #fff; background: none; color: #fff; font-size: 12px; cursor: pointer; }
-  .sh-info .sh-ti { font-size: 14px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-  .sh-pause { position: absolute; font-size: 56px; color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 1; }
-  .sh-item.paused .sh-pause { opacity: .8; }
+  .sh-btn { width: 50px; height: 50px; border-radius: 50%; background: rgba(20,24,34,.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.18); color: #fff; font-size: 21px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform .15s, background .2s; }
+  .sh-btn:active { transform: scale(.88); }
+  .sh-btn.on { background: linear-gradient(135deg, #e0456a, #c43d8a); border-color: transparent; box-shadow: 0 0 18px rgba(224,69,106,.55); }
+  .sh-cnt { color: #fff; font-size: 12px; font-weight: 700; text-align: center; margin-top: -10px; text-shadow: 0 1px 3px #000; }
+  .sh-info { position: absolute; left: 14px; right: 80px; bottom: 20px; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.8); z-index: 2; }
+  .sh-info .sh-au { font-weight: 800; font-size: 15px; margin-bottom: 6px; display: flex; gap: 10px; align-items: center; }
+  .sh-info .sh-fol { padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.85); background: rgba(255,255,255,.12); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .sh-info .sh-ti { font-size: 14px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .sh-pause { position: absolute; font-size: 60px; color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 1; text-shadow: 0 2px 14px rgba(0,0,0,.6); }
+  .sh-item.paused .sh-pause { opacity: .85; }
   .vid-prog { height: 8px; border-radius: 6px; background: #0e1621; overflow: hidden; margin: 10px 0; display: none; }
   .vid-prog > div { height: 100%; width: 0; background: linear-gradient(90deg, #5b8bff, #8a63ff); transition: width .2s; }
   .vlink { color: #5b8bff; cursor: pointer; text-decoration: underline; }
@@ -869,7 +892,7 @@
 
   <!-- VIDEO -->
   <div class="screen" id="screen-videos">
-    <div class="header"><button class="header-icon" id="btn-videos-back">←</button><h1>📺 DimkaTube</h1><button class="header-icon" id="btn-vid-upload" title="Загрузить" style="display:none;">⬆️</button></div>
+    <div class="header"><button class="header-icon" id="btn-videos-back">←</button><h1><span style="margin-right:6px;">📺</span><span class="vt-name">DimkaTube</span></h1><button class="header-icon" id="btn-vid-upload" title="Загрузить" style="display:none;">⬆️</button></div>
     <div class="vid-tabs"><div class="vid-tab active" data-m="all">Видео</div><div class="vid-tab" data-m="shorts">Shorts</div><div class="vid-tab" data-m="subs">Подписки</div><div class="vid-tab" data-m="mine" id="vid-tab-mine" style="display:none;">Мои</div></div>
     <div class="vid-list" id="vid-list"><div class="empty-state">Загрузка...</div></div>
   </div>
@@ -4036,6 +4059,7 @@ function renderVideoList() {
     const th = document.createElement("div"); th.className = "vid-thumb";
     if (v.poster_url) { const im = document.createElement("img"); im.src = v.poster_url; im.alt = ""; im.loading = "lazy"; th.appendChild(im); } else th.textContent = "🎬";
     const pl = document.createElement("div"); pl.className = "vid-play"; pl.textContent = "▶"; th.appendChild(pl);
+    if (v.duration) { const du = document.createElement("div"); du.className = "vid-dur"; du.textContent = Math.floor(v.duration / 60) + ":" + String(v.duration % 60).padStart(2, "0"); th.appendChild(du); }
     if (v.kind === "short") { const bd = document.createElement("div"); bd.className = "vid-badge"; bd.textContent = "Short"; th.appendChild(bd); }
     const inf = document.createElement("div"); inf.className = "vid-info";
     const t = document.createElement("div"); t.className = "vid-title"; t.textContent = v.title;
