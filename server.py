@@ -1790,7 +1790,7 @@ def api_video_upload_url():
     user, err = _video_guard()
     if err: return err
     if not videos.can_upload(user): return jsonify({"error": "Пока видео загружают только владелец и разработчики"}), 403
-    if not check_rate_limit(f"vidup_{user['id']}", 10, 3600): return jsonify({"error": "Слишком много загрузок, подожди"}), 429
+    if not check_rate_limit(f"vidup_{user['id']}", 60, 3600): return jsonify({"error": "Слишком много загрузок, подожди"}), 429
     d = json_body()
     r, e = videos.upload_slot(user["id"], str_field(d, "mime"), to_int(d.get("size")), bool(d.get("poster", True)))
     return (jsonify({"error": e}), 400) if e else jsonify(r)
