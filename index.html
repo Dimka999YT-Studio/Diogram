@@ -4097,7 +4097,7 @@ function renderVideo() {
   box.appendChild(p); box.appendChild(body);
   const av = document.getElementById("vid-av"); if (a.avatar_url) { try { av.appendChild(avatarEl(a.avatar_url)); } catch (e) { av.textContent = initial(vidName(a)); } } else av.textContent = initial(vidName(a));
   document.getElementById("vid-an").onclick = () => openUserProfile(v.author_id);
-  const fc = document.getElementById("vid-fc"); const setFc = n => { fc.textContent = (n || 0) + " подписчиков"; }; setFc((v.author_stats || {}).followers);
+  const fc = document.getElementById("vid-fc"); const setFc = n => { fc.textContent = fmtFollowers(n || 0) + " подписчиков"; }; setFc((v.author_stats || {}).followers);
   const fol = document.getElementById("vid-fol");
   const paintFol = () => { if (!fol) return; fol.textContent = v.following ? "✓ Вы подписаны" : "Подписаться"; fol.classList.toggle("on", !!v.following); };
   paintFol();
@@ -4131,6 +4131,7 @@ document.addEventListener("click", ev => { const el = ev.target.closest && ev.ta
 let VUP_KIND = "video";
 function vupKind(k) { VUP_KIND = k; document.getElementById("vup-k-video").classList.toggle("active", k === "video"); document.getElementById("vup-k-short").classList.toggle("active", k === "short"); document.getElementById("vup-note").textContent = k === "short" ? "Short: вертикальное видео до " + ((VID.state || {}).short_sec || 120) + " с; до " + ((VID.state || {}).short_free_sec || 60) + " с бесплатно, дальше " + ((VID.state || {}).short_di || 5) + " Di за секунду" : "MP4 или WebM, до " + ((VID.state || {}).max_mb || 50) + " МБ"; }
 document.getElementById("vup-k-video").onclick = () => vupKind("video"); document.getElementById("vup-k-short").onclick = () => vupKind("short");
+function fmtFollowers(n) { const f = (x, u) => (Math.round(x * 10) / 10).toString().replace(".", ",") + " " + u; return n >= 1e9 ? f(n / 1e9, "млрд") : n >= 1e6 ? f(n / 1e6, "млн") : n >= 1e4 ? f(n / 1e3, "тыс.") : String(n); }
 function vidDuration(file) { return new Promise(res => { const u = URL.createObjectURL(file), v = document.createElement("video"); v.preload = "metadata"; v.onloadedmetadata = () => { URL.revokeObjectURL(u); res(isFinite(v.duration) ? Math.round(v.duration) : 0); }; v.onerror = () => { URL.revokeObjectURL(u); res(0); }; v.src = u; setTimeout(() => res(0), 8000); }); }
 function vidUploadClose() { closeModal("modal-vupload"); }
 function vidPoster(file) {

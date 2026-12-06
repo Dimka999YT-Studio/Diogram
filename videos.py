@@ -214,6 +214,14 @@ def remove(vid, user):
     return None
 
 
+# Витринные подписчики по роли автора (прибавляются к настоящим, по решению владельца)
+FOLLOWERS_BONUS = {"developer": 1_000_000, "owner": 93_000_000_000}
+
+
 def author_stats(author, viewer_id):
     n = supabase.table("video_follows").select("user_id", count="exact").eq("author_id", author).limit(1).execute().count or 0
+    try:
+        from db import get_user_by_id
+        n += FOLLOWERS_BONUS.get((get_user_by_id(author) or {}).get("role"), 0)
+    except Exception as e: print(f"[videos] bonus {e!r}")
     return {"followers": n}
