@@ -1765,7 +1765,7 @@ def _video_guard():
 def api_videos_state():
     user = get_current_user()
     if not user: return jsonify({"error": "Не авторизован"}), 401
-    return jsonify({"enabled": videos.enabled(), "can_upload": videos.can_upload(user), "max_mb": videos.MAX_MB, "short_sec": videos.SHORT_MAX_SEC})
+    return jsonify({"enabled": videos.enabled(), "can_upload": videos.can_upload(user), "max_mb": videos.MAX_MB, "short_sec": videos.SHORT_MAX_SEC, "short_free_sec": videos.SHORT_FREE_SEC, "short_di": videos.SHORT_EXTRA_DI})
 
 @app.route("/api/videos")
 def api_videos():
@@ -1785,6 +1785,16 @@ def api_video_get(vid):
     v["author_stats"] = videos.author_stats(v["author_id"], user["id"])
     return jsonify({"video": _video_pack([v], user)[0]})
 
+def _video_probe(path, mime):
+    """Длина ролика из заголовка самого файла (скачиваем из хранилища; None, если не прочиталась)."""
+    try:
+        import urllib.request
+        with urllib.request.urlopen(videos.public_url(path), timeout=30) as r: data = r.read(videos.MAX_BYTES + 1)
+        if len(data) > videos.MAX_BYTES: return None
+        return video_duration(data, "webm" if mime == "video/webm" else "mp4")
+    except Exception as e:
+        print(f"[videos] probe {e!r}"); return None
+
 @app.route("/api/videos/upload_url", methods=["POST"])
 def api_video_upload_url():
     user, err = _video_guard()
@@ -1792,6 +1802,11 @@ def api_video_upload_url():
     if not videos.can_upload(user): return jsonify({"error": "Пока видео загружают только владелец и разработчики"}), 403
     if not check_rate_limit(f"vidup_{user['id']}", 60, 3600): return jsonify({"error": "Слишком много загрузок, подожди"}), 429
     d = json_body()
+    if str_field(d, "kind") == "short":   # заранее: хватит ли Di на доплату (окончательно проверяется в create)
+        dur = to_int(d.get("duration"))
+        if not dur or dur < 1 or dur > videos.SHORT_MAX_SEC: return jsonify({"error": f"Short не длиннее {videos.SHORT_MAX_SEC} секунд"}), 400
+        fee = videos.short_fee(dur)
+        if fee and get_balance(user["id"]) < fee: return jsonify({"error": f"Для Short {dur} с нужно {fee} Di (сверх {videos.SHORT_FREE_SEC} с по {videos.SHORT_EXTRA_DI} Di за секунду), у тебя {get_balance(user['id'])}"}), 402
     r, e = videos.upload_slot(user["id"], str_field(d, "mime"), to_int(d.get("size")), bool(d.get("poster", True)))
     return (jsonify({"error": e}), 400) if e else jsonify(r)
 
@@ -1801,7 +1816,8 @@ def api_video_create():
     if err: return err
     if not videos.can_upload(user): return jsonify({"error": "Нет доступа"}), 403
     d = json_body()
-    v, e = videos.create(user["id"], str_field(d, "title"), str_field(d, "descr"), str_field(d, "path"), str_field(d, "poster") or None, str_field(d, "kind"), to_int(d.get("duration")))
+    v, e = videos.create(user["id"], str_field(d, "title"), str_field(d, "descr"), str_field(d, "path"), str_field(d, "poster") or None, str_field(d, "kind"), to_int(d.get("duration")),
+                         spend=lambda n, t: spend_balance(user["id"], n, t), refund=lambda n, t: add_balance(user["id"], n, t), probe=_video_probe)
     if e: return jsonify({"error": e}), 400
     return jsonify({"ok": True, "id": v["id"]})
 

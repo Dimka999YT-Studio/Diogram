@@ -18,7 +18,9 @@ POSTER_MIME = "image/jpeg"
 POSTER_MAX = 400 * 1024
 TITLE_MAX, DESCR_MAX = 100, 1000
 PAGE = 20
-SHORT_MAX_SEC = 60
+SHORT_FREE_SEC = 60      # до этой длины Short бесплатный
+SHORT_MAX_SEC = 120
+SHORT_EXTRA_DI = 5       # Di за каждую секунду сверх бесплатных
 URL = os.environ.get("VIDEO_SUPABASE_URL", "").strip().rstrip("/")
 KEY = os.environ.get("VIDEO_SUPABASE_KEY", "").strip()
 ANON = os.environ.get("VIDEO_SUPABASE_ANON", "").strip()   # публичный (publishable/anon) ключ второго проекта: браузеру нужен для запроса загрузки
@@ -58,6 +60,11 @@ def _ensure_bucket():
     except Exception as e:
         print(f"[videos] bucket {e!r}")
     _bucket_ok = True
+
+
+def short_fee(duration):
+    """Доплата в Di за Short: SHORT_EXTRA_DI за каждую секунду сверх SHORT_FREE_SEC."""
+    return max(0, int(duration or 0) - SHORT_FREE_SEC) * SHORT_EXTRA_DI
 
 
 def can_upload(user): return enabled() and (user or {}).get("role") in UPLOADERS
@@ -102,7 +109,8 @@ def _own_path(uid, path, exts):
     return isinstance(path, str) and path.startswith(f"u{int(uid)}/") and ".." not in path and path.rsplit(".", 1)[-1] in exts and path.count("/") == 1
 
 
-def create(uid, title, descr, path, poster, kind="video", duration=None):
+def create(uid, title, descr, path, poster, kind="video", duration=None, spend=None, refund=None, probe=None):
+    """spend(amount, text) -> (ok, err), refund(amount, text) -> bool: списание и возврат доплаты за Short; probe(path, mime) -> секунды | None: длина из самого файла."""
     title = " ".join(str(title or "").split())[:TITLE_MAX]
     descr = str(descr or "").strip()[:DESCR_MAX]
     if not title: return None, "Название обязательно"
@@ -116,12 +124,27 @@ def create(uid, title, descr, path, poster, kind="video", duration=None):
     if m["size"] <= 0 or m["size"] > MAX_BYTES: return None, f"Файл больше {MAX_MB} МБ"
     mime = "video/webm" if path.endswith(".webm") else "video/mp4"
     if m["mime"] and m["mime"] not in MIME_EXT: return None, "Неверный тип файла"
+    fee = 0
+    if kind == "short":
+        real = probe(path, mime) if probe else None
+        if real: duration = int(real + 0.999)   # длина из файла важнее присланной клиентом
+        if duration > SHORT_MAX_SEC: return None, f"Short не длиннее {SHORT_MAX_SEC} секунд"
+        fee = short_fee(duration)
     if poster:
         pm = _meta(poster)
         if not pm or pm["size"] > POSTER_MAX: poster = None
     if supabase.table("videos").select("id").eq("video_path", path).limit(1).execute().data: return None, "Ролик уже добавлен"
-    r = supabase.table("videos").insert({"author_id": uid, "title": title, "descr": descr, "video_path": path, "poster_path": poster, "mime": mime, "size": m["size"], "kind": kind, "duration": duration}).execute().data
-    return (r[0] if r else None), (None if r else "Не удалось сохранить")
+    if fee and spend:
+        ok, err = spend(fee, f"Доплата за Short {duration} с")
+        if not ok: return None, err or "Недостаточно Di для доплаты"
+    try:
+        r = supabase.table("videos").insert({"author_id": uid, "title": title, "descr": descr, "video_path": path, "poster_path": poster, "mime": mime, "size": m["size"], "kind": kind, "duration": duration}).execute().data
+    except Exception as e:
+        print(f"[videos] insert {e!r}"); r = None
+    if not r:
+        if fee and refund and not refund(fee, "Возврат: Short не сохранился"): print(f"[videos] !!! возврат Di не прошёл: user={uid} fee={fee}")
+        return None, "Не удалось сохранить" + (". Di возвращены." if fee else "")
+    return r[0], None
 
 
 def _decorate(rows, viewer_id):
