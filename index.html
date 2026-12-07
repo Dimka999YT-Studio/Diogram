@@ -512,6 +512,8 @@
   .sh-info .sh-au { font-weight: 800; font-size: 15px; margin-bottom: 6px; display: flex; gap: 10px; align-items: center; }
   .sh-info .sh-fol { padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.85); background: rgba(255,255,255,.12); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
   .sh-info .sh-ti { font-size: 14px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .vid-err { margin: 10px 0; padding: 12px 14px; border-radius: 12px; background: rgba(255,80,80,.15); border: 1px solid rgba(255,80,80,.4); font-size: 14px; line-height: 1.4; }
+  .sh-err { position: absolute; left: 16px; right: 80px; top: 40%; z-index: 2; color: #fff; background: rgba(0,0,0,.65); padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.4; }
   .sh-pause { position: absolute; font-size: 60px; color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 1; text-shadow: 0 2px 14px rgba(0,0,0,.6); }
   .sh-item.paused .sh-pause { opacity: .85; }
   .vid-prog { height: 8px; border-radius: 6px; background: #0e1621; overflow: hidden; margin: 10px 0; display: none; }
@@ -4086,6 +4088,7 @@ function renderVideo() {
   document.getElementById("video-head").textContent = "Видео";
   const p = document.createElement("video"); p.id = "video-player"; p.className = "vid-player"; p.controls = true; p.playsInline = true; p.preload = "metadata";
   if (v.poster_url) p.poster = v.poster_url; p.src = v.video_url;
+  p.addEventListener("error", () => { let er = document.getElementById("video-err"); if (!er) { er = document.createElement("div"); er.id = "video-err"; er.className = "vid-err"; p.after(er); } er.textContent = vidErrText(p.error); });
   let counted = false; p.addEventListener("play", () => { if (counted) return; counted = true; api("/api/videos/" + v.id + "/view", { method: "POST", body: "{}" }).catch(() => {}); });
   const body = document.createElement("div"); body.className = "vid-body";
   const a = v.author || {}, me = currentUser && currentUser.id === v.author_id;
@@ -4202,12 +4205,22 @@ function shRender(reset) {
   const have = feed.querySelectorAll(".sh-item").length;
   SH.list.slice(have).forEach((v, k) => feed.appendChild(shItem(v, have + k)));
 }
+function vidErrText(e) {
+  const c = e && e.code;
+  return c === 4 ? "Браузер не может воспроизвести этот файл (формат или кодек не поддерживается, код 4)." : c === 3 ? "Файл не удалось декодировать (код 3): возможно, повреждён или формат не подходит." : c === 2 ? "Ошибка сети при загрузке видео (код 2)." : "Видео не воспроизводится" + (c ? " (код " + c + ")" : "") + ".";
+}
+// Запуск Short: если браузер не даёт играть со звуком, пробуем без звука и показываем это на значке
+function shPlay(vd) {
+  const p = vd.play(); if (!p || !p.catch) return;
+  p.catch(err => { if (err && err.name === "NotAllowedError" && !vd.muted) { SH.muted = true; vd.muted = true; document.getElementById("btn-sh-sound").textContent = "🔇"; vd.play().catch(() => {}); } });
+}
 function shItem(v, idx) {
   const it = document.createElement("div"); it.className = "sh-item"; it.dataset.i = idx;
   if (v.poster_url) { const c = document.createElement("img"); c.className = "sh-cover"; c.src = v.poster_url; c.alt = ""; it.appendChild(c); }
   const vd = document.createElement("video"); vd.loop = true; vd.playsInline = true; vd.muted = SH.muted; vd.preload = "none"; vd.setAttribute("playsinline", ""); it.appendChild(vd);
   const ps = document.createElement("div"); ps.className = "sh-pause"; ps.textContent = "⏸"; it.appendChild(ps);
-  vd.onclick = () => { if (vd.paused) { vd.play().catch(() => {}); it.classList.remove("paused"); } else { vd.pause(); it.classList.add("paused"); } };
+  vd.onclick = () => { if (vd.paused) { shPlay(vd); it.classList.remove("paused"); } else { vd.pause(); it.classList.add("paused"); } };
+  vd.onerror = () => { let er = it.querySelector(".sh-err"); if (!er) { er = document.createElement("div"); er.className = "sh-err"; it.appendChild(er); } er.textContent = vidErrText(vd.error); };
   vd.onplaying = () => { const c = it.querySelector(".sh-cover"); if (c) c.style.display = "none"; };
   const side = document.createElement("div"); side.className = "sh-side";
   const lk = document.createElement("button"); lk.className = "sh-btn" + (v.liked ? " on" : ""); lk.textContent = "❤";
@@ -4229,7 +4242,7 @@ function shObs(entries) {
   for (const e of entries) {
     const it = e.target, vd = it.querySelector("video"), i = +it.dataset.i, v = SH.list[i]; if (!v) continue;
     if (e.isIntersecting) {
-      SH.cur = i; if (!vd.src) vd.src = v.video_url; vd.muted = SH.muted; it.classList.remove("paused"); vd.play().catch(() => {});
+      SH.cur = i; if (!vd.src) vd.src = v.video_url; vd.muted = SH.muted; it.classList.remove("paused"); shPlay(vd);
       if (!it._viewed) { it._viewed = true; api("/api/videos/" + v.id + "/view", { method: "POST" }).catch(() => {}); }
       const nx = it.nextElementSibling; if (nx) { const nv = nx.querySelector("video"), v2 = SH.list[+nx.dataset.i]; if (nv && !nv.src && v2) { nv.preload = "metadata"; nv.src = v2.video_url; } }
       if (SH.more && !SH.busy && i >= SH.list.length - 3) shMore();
