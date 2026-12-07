@@ -5,7 +5,11 @@ VIDEO_MAX_MB (по умолчанию 50, не больше лимита фай�
 Загружают пока только owner и developer (UPLOADERS). Загрузка идёт напрямую из браузера по подписанной ссылке хранилища
 (сервер Diogram большие файлы не пропускает), потом клиент вызывает create, а сервер проверяет, что файл правда лежит в бакете."""
 import os
+import re
 import secrets
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 
@@ -105,6 +109,45 @@ def _meta(path):
     return None
 
 
+def _ffmpeg():
+    """Путь к ffmpeg: системный или из пакета imageio-ffmpeg (None, если нет)."""
+    p = shutil.which("ffmpeg")
+    if p: return p
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception: return None
+
+
+def fix_audio(path, mime):
+    """Telegram пережимает звук в HE-AAC (v1/v2): на части Android-телефонов такой ролик не играет («код 3»).
+    Если в MP4 такой звук, перекодируем только его в обычный AAC-LC (видео копируется) и перезаписываем файл.
+    Возвращает новый размер или None (ничего не менялось или не вышло: тогда остаётся исходный файл)."""
+    if mime != "video/mp4": return None
+    ff = _ffmpeg()
+    if not ff: return None
+    try:
+        import urllib.request
+        with urllib.request.urlopen(public_url(path), timeout=20) as r: data = r.read(MAX_BYTES + 1)
+        if not data or len(data) > MAX_BYTES: return None
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = os.path.join(d, "in.mp4"), os.path.join(d, "out.mp4")
+            with open(src, "wb") as f: f.write(data)
+            info = subprocess.run([ff, "-hide_banner", "-i", src], capture_output=True, text=True, timeout=15).stderr
+            if not re.search(r"Audio: aac \(HE-AAC", info): return None
+            res = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac", "-profile:a", "aac_low",
+                                  "-ar", "44100", "-b:a", "96k", "-movflags", "+faststart", dst], capture_output=True, text=True, timeout=25)
+            if res.returncode != 0 or not os.path.exists(dst):
+                print(f"[videos] fix_audio ffmpeg: {res.stderr[-300:]}"); return None
+            with open(dst, "rb") as f: out = f.read()
+        if not out or len(out) > MAX_BYTES: return None
+        _vc().storage.from_(BUCKET).update(path, out, {"content-type": "video/mp4", "cache-control": "3600"})
+        print(f"[videos] звук HE-AAC перекодирован в AAC-LC: {path} {len(data)} -> {len(out)}")
+        return len(out)
+    except Exception as e:
+        print(f"[videos] fix_audio {e!r}"); return None
+
+
 def _own_path(uid, path, exts):
     return isinstance(path, str) and path.startswith(f"u{int(uid)}/") and ".." not in path and path.rsplit(".", 1)[-1] in exts and path.count("/") == 1
 
@@ -124,6 +167,8 @@ def create(uid, title, descr, path, poster, kind="video", duration=None, spend=N
     if m["size"] <= 0 or m["size"] > MAX_BYTES: return None, f"Файл больше {MAX_MB} МБ"
     mime = "video/webm" if path.endswith(".webm") else "video/mp4"
     if m["mime"] and m["mime"] not in MIME_EXT: return None, "Неверный тип файла"
+    newsize = fix_audio(path, mime)
+    if newsize: m["size"] = newsize
     fee = 0
     if kind == "short":
         real = probe(path, mime) if probe else None
