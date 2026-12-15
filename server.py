@@ -78,6 +78,7 @@ import vnumbers
 import tg_game
 import orgs
 import emoji
+import gifts
 import videos
 
 _flask_jsonify = jsonify
@@ -1460,6 +1461,60 @@ def api_send():
             except Exception as e: print(f"[arrow] {e!r}")
     sign_attachments([msg])
     return jsonify({"ok": True, "message": msg})
+
+# ==================== ПОДАРКИ ====================
+@app.route("/api/gifts/catalog")
+def api_gifts_catalog():
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    return jsonify({"gifts": gifts.catalog()})
+
+@app.route("/api/gifts/send", methods=["POST"])
+def api_gifts_send():
+    """Подарок собеседнику в личном чате за Di. Группы, боты, себя и тех, кто запретил писать, нельзя."""
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    data = json_body()
+    chat_id = to_int(data.get("chat_id")); key = str_field(data, "gift")[:32]
+    if not chat_id or not key: return jsonify({"error": "chat_id и gift обязательны"}), 400
+    if not check_rate_limit(f"gift_{user['id']}", 10, 60): return jsonify({"error": "Слишком часто. Подожди минуту."}), 429
+    chat = get_chat_cached(chat_id)
+    if not chat: return jsonify({"error": "Чат не найден"}), 404
+    if not has_chat_access(chat, user["id"]): return jsonify({"error": "Нет доступа"}), 403
+    if chat.get("is_group"): return jsonify({"error": "Подарки дарят только в личных чатах"}), 400
+    other_id = chat["user2_id"] if chat["user1_id"] == user["id"] else chat["user1_id"]
+    if other_id == user["id"]: return jsonify({"error": "Нельзя подарить подарок себе"}), 400
+    recipient = get_user_by_id(other_id)
+    if not recipient or recipient.get("banned"): return jsonify({"error": "Получатель недоступен"}), 404
+    if other_id in gold.BOT_IDS: return jsonify({"error": "Боты подарки не принимают"}), 400
+    blocked = private_chat_blocked(chat, user)
+    if blocked: return blocked
+    res, err = gifts.send(user, other_id, chat_id, key)
+    if err: return jsonify({"error": err}), 400
+    update_last_seen(user["id"])
+    fresh = get_user_by_id(user["id"]) or {}
+    return jsonify({"ok": True, "message": res["message"], "balance": fresh.get("balance")})
+
+@app.route("/api/gifts/of/<int:user_id>")
+def api_gifts_of(user_id):
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    target = get_user_by_id(user_id)
+    if not target or target.get("banned"): return jsonify({"gifts": []})
+    try: return jsonify({"gifts": gifts.of_user(user_id, user["id"]), "mine": user_id == user["id"]})
+    except Exception as e:
+        print(f"[gifts] of {e!r}"); return jsonify({"gifts": [], "mine": user_id == user["id"]})
+
+@app.route("/api/gifts/<int:gift_id>/hide", methods=["POST"])
+def api_gifts_hide(gift_id):
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    hidden = bool(json_body().get("hidden", True))
+    try: ok = gifts.set_hidden(gift_id, user["id"], hidden)
+    except Exception as e:
+        print(f"[gifts] hide {e!r}"); return jsonify({"error": "Не удалось сохранить"}), 500
+    if not ok: return jsonify({"error": "Подарок не найден"}), 404
+    return jsonify({"ok": True, "hidden": hidden})
 
 FORWARD_TYPES = ("text", "photo", "file")
 
