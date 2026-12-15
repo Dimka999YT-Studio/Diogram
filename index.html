@@ -227,6 +227,40 @@
   .input-area textarea { resize: none; display: block; line-height: 1.35; max-height: 120px; overflow-y: auto; box-sizing: border-box; min-width: 0; }
   .input-btn { width: 40px; height: 40px; border-radius: 50%; background: transparent; border: none; color: #7e8b99; cursor: pointer; font-size: 20px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .input-btn:active { background: #242f3d; }
+  /* Подарки */
+  .gift-fx { position: relative; width: 96px; height: 96px; margin: 0 auto; }
+  .gift-fx .gift-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 6px 12px rgba(255, 40, 110, .55)); animation: giftGlow 1.3s ease-in-out infinite; }
+  .gift-art .hb { transform-origin: 50% 58%; animation: giftBeat 1.3s ease-in-out infinite; }
+  .gift-fx .gf-s { position: absolute; width: 14%; height: 14%; background: #fff; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; animation: giftTwinkle 2.4s ease-in-out infinite; filter: drop-shadow(0 0 4px #fff); }
+  .gift-fx .gf-s1 { left: -4%; top: 14%; animation-delay: 0s; }
+  .gift-fx .gf-s2 { right: -2%; top: 4%; width: 18%; height: 18%; animation-delay: .8s; }
+  .gift-fx .gf-s3 { right: 6%; bottom: 8%; width: 11%; height: 11%; animation-delay: 1.5s; }
+  .gift-fx .gf-m { position: absolute; bottom: 30%; font-size: 14px; opacity: 0; animation: giftFloat 2.8s ease-in infinite; }
+  .gift-fx .gf-m1 { left: 18%; animation-delay: .2s; }
+  .gift-fx .gf-m2 { left: 52%; animation-delay: 1.1s; font-size: 11px; }
+  .gift-fx .gf-m3 { left: 72%; animation-delay: 1.9s; font-size: 12px; }
+  .gift-card { position: relative; text-align: center; min-width: 170px; padding: 12px 14px 10px; border-radius: 16px; overflow: hidden; color: #fff; background: radial-gradient(circle at 50% 28%, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 55%), linear-gradient(160deg, #ff8fb1 0%, #ff4d8d 52%, #a82ad8 100%); box-shadow: 0 6px 18px rgba(214, 40, 120, .45), inset 0 1px 0 rgba(255, 255, 255, .4); }
+  .gift-card::after { content: ""; position: absolute; top: -20%; bottom: -20%; width: 38%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .38), transparent); transform: skewX(-18deg); animation: giftShine 3.6s ease-in-out infinite; pointer-events: none; }
+  .gift-card .gift-title { margin-top: 6px; font-weight: 800; font-size: 15px; letter-spacing: .2px; text-shadow: 0 1px 3px rgba(120, 0, 60, .45); }
+  .gift-card .gift-sub { font-size: 12px; opacity: .92; margin-top: 2px; }
+  .msg .gift-card + .time, .msg:has(.gift-card) .time { color: rgba(255, 255, 255, .8); }
+  .gift-pop { animation: giftPop .7s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes giftBeat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.13); } 28% { transform: scale(1); } 42% { transform: scale(1.08); } 56% { transform: scale(1); } }
+  @keyframes giftGlow { 0%, 100% { filter: drop-shadow(0 6px 10px rgba(255, 40, 110, .45)); } 14% { filter: drop-shadow(0 6px 20px rgba(255, 90, 150, .95)); } 42% { filter: drop-shadow(0 6px 16px rgba(255, 70, 130, .75)); } }
+  @keyframes giftTwinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(35deg); } }
+  @keyframes giftFloat { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: .95; } 100% { transform: translateY(-62px) scale(1.1); opacity: 0; } }
+  @keyframes giftShine { 0%, 55% { left: -60%; } 100% { left: 140%; } }
+  @keyframes giftPop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); } }
+  .gifts-grid { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 14px 14px; }
+  .gift-tile { width: 96px; text-align: center; background: linear-gradient(160deg, #2a1c33, #1a2230); border: 1px solid rgba(255, 110, 160, .25); border-radius: 14px; padding: 10px 4px 8px; font-size: 12px; position: relative; box-shadow: 0 2px 10px rgba(255, 60, 120, .12); }
+  .gift-tile .gift-fx { width: 58px; height: 58px; }
+  .gift-tile .gf-m { display: none; }
+  .gift-tile.is-hidden { opacity: .45; }
+  .gift-tile .gift-hide { margin-top: 4px; background: transparent; border: 1px solid #3b4a5c; color: #8fa0b3; border-radius: 8px; font-size: 11px; padding: 2px 6px; cursor: pointer; }
+  .gift-pick { text-align: center; padding: 10px 0 12px; border-radius: 14px; background: radial-gradient(circle at 50% 40%, rgba(255, 80, 140, .3), rgba(255, 80, 140, 0) 65%); }
+  .gift-pick .gift-fx { width: 130px; height: 130px; }
+  .gift-pick .gift-title { margin-top: 8px; font-weight: 800; font-size: 17px; }
+  @media (prefers-reduced-motion: reduce) { .gift-fx .gift-art, .gift-art .hb, .gift-fx .gf-s, .gift-fx .gf-m, .gift-card::after, .gift-pop { animation: none; } .gift-fx .gf-s { opacity: .8; } }
   .send-btn { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #5b8bff, #4a7aff); border: none; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .send-btn:active { transform: scale(0.92); }
 
@@ -626,6 +660,7 @@
     <div class="input-area">
       <button class="input-btn" id="btn-emoji" style="display:none;" title="Мои эмодзи">😀</button>
       <div id="emoji-panel"></div>
+      <button class="input-btn" id="btn-gift" style="display:none;" title="Подарок">🎁</button>
       <button class="input-btn" id="btn-attach-photo">📎</button>
       <textarea id="msg-input" rows="1" placeholder="Сообщение..." autocomplete="off"></textarea>
       <button class="send-btn" id="send-btn">➤</button>
@@ -689,6 +724,7 @@
       </div>
 
       <div id="profile-subs-block"></div>
+      <div class="profile-block" id="profile-gifts-block" style="display:none;"><div class="profile-row-label" style="padding:10px 14px 0;">🎁 Мои подарки (скрытые видите только вы)</div><div class="gifts-grid" id="profile-gifts"></div></div>
 
       <div class="profile-block">
         <div class="profile-row" id="edit-name" style="cursor:pointer;">
@@ -766,6 +802,7 @@
         <div class="profile-row"><div class="profile-row-icon">🆔</div><div class="profile-row-content"><div class="profile-row-label">ID</div><div class="profile-row-value" id="user-id">—</div></div></div>
         <div class="profile-row"><div class="profile-row-icon">🎭</div><div class="profile-row-content"><div class="profile-row-label">Роль</div><div class="profile-row-value" id="user-role">—</div></div></div>
       </div>
+      <div class="profile-block" id="user-gifts-block" style="display:none;"><div class="profile-row-label" style="padding:10px 14px 0;">🎁 Подарки</div><div class="gifts-grid" id="user-gifts"></div></div>
       <button class="profile-btn primary" id="btn-user-message">💬 Написать сообщение</button>
       <button class="profile-btn danger" id="btn-user-report">⚠️ Пожаловаться</button>
     </div>
@@ -1048,6 +1085,7 @@
 <textarea id="vup-descr" maxlength="1000" rows="3" placeholder="Описание (необязательно)" style="width:100%;margin-bottom:8px;"></textarea>
 <div class="vid-prog" id="vup-prog"><div id="vup-bar"></div></div><div class="balance-sub" id="vup-note" style="margin-bottom:8px;"></div>
 <button class="btn btn-primary" id="vup-go">Загрузить</button> <button class="btn btn-secondary" onclick="vidUploadClose()">Отмена</button></div></div>
+<div class="modal" id="modal-gift"><div class="modal-bg" onclick="closeModal('modal-gift')"></div><div class="modal-content"><div class="modal-title">🎁 Подарок</div><div class="gift-pick" id="gift-pick"></div><div style="font-size:13px;color:#7e8b99;text-align:center;" id="gift-info"></div><div class="error" id="gift-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-gift')">Отмена</button><button class="btn" id="btn-gift-send">Подарить</button></div></div></div>
 <div class="modal" id="modal-forward"><div class="modal-bg" onclick="closeModal('modal-forward')"></div><div class="modal-content"><div class="modal-title">↪ Переслать</div><div id="forward-list" style="max-height:55vh;overflow-y:auto;"></div><button class="btn btn-secondary" onclick="closeModal('modal-forward')">Отмена</button></div></div>
 <div class="modal" id="modal-poll"><div class="modal-bg" onclick="closeModal('modal-poll')"></div><div class="modal-content"><div class="modal-title">📊 Новый опрос</div><input type="text" id="poll-question" placeholder="Вопрос" maxlength="255" style="margin-bottom:10px;"><textarea id="poll-options" placeholder="Варианты — каждый с новой строки (от 2 до 10)" rows="5" style="resize:none;"></textarea><label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;"><input type="checkbox" id="poll-multiple" style="width:auto;"> Можно выбрать несколько</label><div class="error" id="modal-poll-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-poll')">Отмена</button><button class="btn" id="btn-poll-send">Отправить</button></div></div></div>
 <div class="modal" id="modal-link-group"><div class="modal-bg" onclick="closeModal('modal-link-group')"></div><div class="modal-content"><div class="modal-title">Группа для комментариев</div><div style="font-size:13px;color:#7e8b99;margin-bottom:12px;">Посты канала будут дублироваться в группу, а под ними появится кнопка «Комментарии». Подписчики, которые комментируют, добавляются в группу.</div><div id="link-group-list"></div><div class="error" id="modal-link-group-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-link-group')">Закрыть</button></div></div></div>
@@ -1483,6 +1521,7 @@ function startListPolling() { if (listPollInterval) clearInterval(listPollInterv
 
 async function openChat(chatId, otherUser) {
   currentChat = { id: chatId, other: otherUser };
+  document.getElementById("btn-gift").style.display = otherUser.is_group || otherUser.banned ? "none" : "flex";
   document.getElementById("typing").style.display = "none";   // «печатает…» от прошлого чата не должно переезжать в новый
   lastMessageTime = "1970-01-01T00:00:00+00:00";
   const name = otherUser.name || otherUser.first_name || otherUser.username || "Чат";
@@ -1731,6 +1770,7 @@ function appendMessage(m) {
     const nl = body.indexOf("\n"); fwdHead = (nl < 0 ? body : body.slice(0, nl)).replace(/\u2063/g, ""); body = nl < 0 ? "" : body.slice(nl + 1);
   }
   content += (m.type === "game_invite" || m.type === "gaming_invite" || m.type === "arrow_invite" || m.type === "game_case_give" ? '<span class="pre-line">' + linkify(body) + '</span>' : linkify(body));
+  if (m.type === "gift") content = giftCardHtml(m, isOwn);
   if (fwdHead) content = '<div class="fwd">' + escapeHtml(fwdHead) + '</div>' + content;
   if (m.type === "gaming_invite") content += '<button class="game-play-btn gaming-btn" type="button">🎰 Играть</button>';
   if (m.type === "arrow_invite") content += '<button class="game-play-btn arrow-btn" type="button">🧩 Задания игры</button>';
@@ -1750,6 +1790,54 @@ function appendMessage(m) {
   return d;
 }
 
+// ===== Подарки =====
+const GIFT_CATALOG = { heart: { name: "Сердечко", price: 30 } };
+function giftArt(key) {
+  const id = "gh" + key;
+  const heart = '<svg class="gift-art" viewBox="0 0 100 100" aria-hidden="true"><defs>'
+    + '<linearGradient id="' + id + '" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#ffc2d4"/><stop offset=".35" stop-color="#ff5c8f"/><stop offset="1" stop-color="#c2155a"/></linearGradient>'
+    + '<radialGradient id="' + id + 'g" cx=".3" cy=".25" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+    + '</defs><g class="hb"><path d="M50 88 C12 62 6 38 19 25 C30 14 45 19 50 31 C55 19 70 14 81 25 C94 38 88 62 50 88 Z" fill="url(#' + id + ')" stroke="#ffd1e0" stroke-opacity=".55" stroke-width="1.2"/>'
+    + '<path d="M50 88 C12 62 6 38 19 25 C30 14 45 19 50 31 C55 19 70 14 81 25 C94 38 88 62 50 88 Z" fill="url(#' + id + 'g)"/>'
+    + '<ellipse cx="31" cy="31" rx="9" ry="5.2" fill="#fff" opacity=".7" transform="rotate(-38 31 31)"/><circle cx="21" cy="42" r="2.2" fill="#fff" opacity=".6"/></g></svg>';
+  return '<div class="gift-fx">' + heart + '<i class="gf-s gf-s1"></i><i class="gf-s gf-s2"></i><i class="gf-s gf-s3"></i><span class="gf-m gf-m1">💗</span><span class="gf-m gf-m2">💖</span><span class="gf-m gf-m3">💕</span></div>';
+}
+function giftCardHtml(m, isOwn) {
+  const g = GIFT_CATALOG[m.file_type] || { name: "Подарок" };
+  return '<div class="gift-card gift-pop">' + giftArt(m.file_type || "heart") + '<div class="gift-title">Подарок «' + escapeHtml(g.name) + '»</div><div class="gift-sub">' + (isOwn ? "Вы подарили" : "Вам подарили") + '</div></div>';
+}
+function openGiftModal() {
+  if (!currentChat || currentChat.other.is_group) return;
+  const g = GIFT_CATALOG.heart;
+  document.getElementById("gift-pick").innerHTML = giftArt("heart") + '<div class="gift-title">' + escapeHtml(g.name) + '</div>';
+  document.getElementById("gift-info").innerHTML = "Цена: <b>" + g.price + " Di</b> · У вас: <b>" + (parseFloat(currentUser.balance) || 0).toFixed(2) + " Di</b>";
+  setError("gift-error", ""); openModal("modal-gift");
+}
+document.getElementById("btn-gift").onclick = openGiftModal;
+let giftSending = false;
+document.getElementById("btn-gift-send").onclick = async () => {
+  if (giftSending || !currentChat) return; giftSending = true;
+  const btn = document.getElementById("btn-gift-send"); btn.disabled = true; const chatId = currentChat.id;
+  try {
+    const r = await api("/api/gifts/send", { method: "POST", body: JSON.stringify({ chat_id: chatId, gift: "heart" }) });
+    if (r.balance != null && currentUser) currentUser.balance = r.balance;
+    closeModal("modal-gift");
+    if (currentChat && currentChat.id === chatId && r.message) appendMessage(r.message);
+    showToast("Подарок отправлен");
+  } catch (e) { if (e.message !== "banned") setError("gift-error", e.message); }
+  finally { giftSending = false; btn.disabled = false; }
+};
+async function loadGifts(userId, blockId, gridId, mine) {
+  const block = document.getElementById(blockId), grid = document.getElementById(gridId);
+  block.style.display = "none"; grid.innerHTML = "";
+  try {
+    const r = await api("/api/gifts/of/" + userId);
+    if (!r.gifts || !r.gifts.length) return;
+    grid.innerHTML = r.gifts.map(g => '<div class="gift-tile' + (g.hidden ? ' is-hidden' : '') + '">' + giftArt(g.key) + '<div>' + escapeHtml(g.name) + '</div><div style="color:#7e8b99;">' + (g.sender ? 'от ' + escapeHtml(g.sender.first_name || g.sender.username || "—") : '') + '</div>' + (mine ? '<button class="gift-hide" type="button" data-gid="' + g.id + '" data-h="' + (g.hidden ? 0 : 1) + '">' + (g.hidden ? "Показать" : "Скрыть") + '</button>' : '') + '</div>').join("");
+    block.style.display = "block";
+    if (mine) grid.querySelectorAll(".gift-hide").forEach(b => b.onclick = async () => { try { await api("/api/gifts/" + b.dataset.gid + "/hide", { method: "POST", body: JSON.stringify({ hidden: b.dataset.h === "1" }) }); loadGifts(userId, blockId, gridId, true); } catch (e) { alert(e.message); } });
+  } catch (e) { /* без подарков профиль работает как раньше */ }
+}
 function openPhotoViewer(url) { document.getElementById("photo-viewer-img").src = url; document.getElementById("photo-viewer").classList.add("active"); }
 function closePhotoViewer() { document.getElementById("photo-viewer").classList.remove("active"); }
 
@@ -2425,6 +2513,7 @@ async function openProfile() {
   if (currentUser.avatar_url) av.innerHTML = avatarHtml(currentUser.avatar_url) + '<div class="avatar-edit-hint">📷</div>';
   else av.innerHTML = initial(name) + '<div class="avatar-edit-hint">📷</div>';
   document.getElementById("profile-name").textContent = name;
+  loadGifts(currentUser.id, "profile-gifts-block", "profile-gifts", true);
   document.getElementById("profile-verified").innerHTML = verifiedMark(currentUser.verified, currentUser.status_emoji); document.getElementById("profile-orgs").innerHTML = orgBadges(currentUser.orgs);
   orgNote("profile-org-note", currentUser.orgs, currentUser.org_kind);
   document.getElementById("profile-username-show").textContent = currentUser.username ? "@" + currentUser.username : "—";
@@ -2604,6 +2693,7 @@ async function openUserProfile(userId) {
         collectionBlock.style.display = "none";
     }
 
+    loadGifts(u.id, "user-gifts-block", "user-gifts", false);
     document.getElementById("btn-user-message").onclick = async () => { try { const r = await api("/api/chats", { method: "POST", body: JSON.stringify({ user_id: u.id }) }); openChat(r.chat_id, u); } catch (e) { alert("Ошибка: " + e.message); } };
     document.getElementById("btn-user-report").onclick = () => { reportTarget = { type: "user", user_id: u.id, name: name }; openReportModal(); };
     show("screen-user-profile");
