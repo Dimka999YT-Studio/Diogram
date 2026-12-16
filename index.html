@@ -251,6 +251,7 @@
   .gift-card .gift-sub { font-size: 12px; opacity: .92; margin-top: 2px; }
   .msg .gift-card + .time, .msg:has(.gift-card) .time { color: rgba(255, 255, 255, .8); }
   .gift-pop { animation: giftPop .7s cubic-bezier(.2, 1.4, .4, 1); }
+  @media (prefers-reduced-motion: reduce) { .gift-fx .gb { animation: none; } }
   @keyframes giftSpin { to { transform: rotate(360deg); } }
   @keyframes giftRing { 0% { transform: scale(.7); opacity: .0; } 12% { opacity: .75; } 100% { transform: scale(1.55); opacity: 0; } }
   @keyframes giftBeat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.13); } 28% { transform: scale(1); } 42% { transform: scale(1.08); } 56% { transform: scale(1); } }
@@ -266,9 +267,29 @@
   .gift-tile .gift-art, .gift-tile .gift-art .hb { animation: none; filter: drop-shadow(0 3px 6px rgba(255, 40, 110, .5)); }
   .gift-tile.is-hidden { opacity: .45; }
   .gift-tile .gift-hide { margin-top: 4px; background: transparent; border: 1px solid #3b4a5c; color: #8fa0b3; border-radius: 8px; font-size: 11px; padding: 2px 6px; cursor: pointer; }
-  .gift-pick { text-align: center; padding: 10px 0 12px; border-radius: 14px; background: radial-gradient(circle at 50% 40%, rgba(255, 80, 140, .3), rgba(255, 80, 140, 0) 65%); }
-  .gift-pick .gift-fx { width: 130px; height: 130px; }
-  .gift-pick .gift-title { margin-top: 8px; font-weight: 800; font-size: 17px; }
+  .gift-pick { display: flex; gap: 10px; justify-content: center; text-align: center; padding: 10px 0 12px; border-radius: 14px; background: radial-gradient(circle at 50% 40%, rgba(255, 80, 140, .3), rgba(255, 80, 140, 0) 65%); }
+  .gift-opt { flex: 1 1 0; max-width: 150px; background: rgba(255, 255, 255, .04); border: 2px solid transparent; border-radius: 14px; padding: 8px 4px 8px; color: inherit; font-family: inherit; cursor: pointer; }
+  .gift-opt.sel { border-color: #ff6fa0; background: rgba(255, 110, 160, .12); }
+  .gift-opt.gc-garland.sel { border-color: #8fd0ff; background: rgba(143, 208, 255, .12); }
+  .gift-opt .gift-fx { width: 84px; height: 84px; }
+  .gift-opt .gf-m, .gift-opt .gf-s, .gift-opt .gf-rays, .gift-opt .gf-ring { display: none; }
+  .gift-badge { position: absolute; top: 8px; left: 8px; z-index: 2; background: linear-gradient(135deg, #ff5fa2, #ff2d87); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .3px; padding: 2px 8px; border-radius: 10px; box-shadow: 0 2px 8px rgba(255, 45, 135, .55), inset 0 1px 0 rgba(255, 255, 255, .45); text-shadow: 0 1px 2px rgba(120, 0, 60, .4); pointer-events: none; }
+  .gift-opt { position: relative; }
+  .gift-opt .gift-badge { top: 4px; left: 4px; font-size: 9px; padding: 1px 6px; }
+  .gift-tile .gift-badge { top: 4px; left: 4px; font-size: 8.5px; padding: 1px 5px; }
+  .gift-ser { font-size: 11px; color: #ff8fc0; font-weight: 700; }
+  .gift-opt .gift-title { margin-top: 6px; font-weight: 800; font-size: 14px; }
+  .gift-opt .gift-price { font-size: 12px; color: #7e8b99; margin-top: 2px; }
+  /* Гирлянда: прозрачное стекло, лампочки мягко мигают */
+  .gift-fx .gb { animation: gbBlink 2.6s ease-in-out infinite; }
+  .gift-fx .gb circle:first-child { opacity: .55; }
+  .gfx-garland .gift-art { transform-origin: 50% 40%; transform: translateY(10%) scale(1.3); animation: none; filter: drop-shadow(0 4px 9px rgba(150, 215, 255, .55)); }
+  .gfx-garland .gf-rays { background: repeating-conic-gradient(from 0deg, rgba(190, 230, 255, .26) 0 8deg, rgba(255, 255, 255, 0) 8deg 24deg); }
+  .gift-card.gc-garland { background: radial-gradient(circle at 50% 28%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 10% 90%, rgba(120, 255, 220, .22), rgba(120, 255, 220, 0) 42%), linear-gradient(160deg, #5db4e6 0%, #3a5fb4 52%, #5a3fa8 100%); box-shadow: 0 8px 22px rgba(60, 110, 210, .5), inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -10px 24px rgba(20, 20, 90, .25); }
+  .gift-card.gc-garland .gift-title { text-shadow: 0 1px 3px rgba(10, 20, 80, .5); }
+  .gift-tile .gb, .gift-opt .gb { animation: none; }
+  .gift-tile .gfx-garland .gift-art { filter: drop-shadow(0 3px 6px rgba(90, 170, 255, .5)); }
+  @keyframes gbBlink { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .gift-fx .gf-rays, .gift-fx .gf-ring, .gift-fx .gift-art, .gift-art .hb, .gift-fx .gf-s, .gift-fx .gf-m, .gift-card::after, .gift-pop { animation: none; } .gift-fx .gf-s { opacity: .8; } }
   .send-btn { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #5b8bff, #4a7aff); border: none; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .send-btn:active { transform: scale(0.92); }
@@ -1800,9 +1821,37 @@ function appendMessage(m) {
 }
 
 // ===== Подарки =====
-const GIFT_CATALOG = { heart: { name: "Сердечко", price: 30 } };
-let giftUid = 0;
+const GIFT_CATALOG = { heart: { name: "Сердечко", price: 30 }, garland: { name: "Гирлянда", price: 100, limit: 100 } };
+function giftBadge(key) { return GIFT_CATALOG[key] && GIFT_CATALOG[key].limit ? '<span class="gift-badge">Лимитированный</span>' : ""; }
+let giftUid = 0, giftSel = "heart";
+function giftGarlandArt() {
+  // Прозрачная стеклянная гирлянда: лампочки из стекла (почти не закрашены), внутри мягко мигает свет
+  const id = "gg" + (++giftUid);
+  const sw = [[13.2, 36.3], [27, 44], [40.8, 38.7], [59.2, 38.7], [73, 44], [86.8, 36.3]];
+  const tint = ["255,244,214", "190,225,255", "255,205,225", "205,255,235", "255,236,170", "215,205,255"];
+  let bulbs = "";
+  sw.forEach((p, i) => {
+    const x = p[0], y = p[1], c = tint[i % tint.length];
+    bulbs += '<g class="gb gb' + (i % 3 + 1) + '" style="animation-delay:' + (i * 0.37).toFixed(2) + 's">'
+      + '<circle cx="' + x + '" cy="' + (y + 7) + '" r="11" fill="url(#' + id + 'h' + i + ')"/>'
+      + '<rect x="' + (x - 1.7) + '" y="' + (y - .4) + '" width="3.4" height="3.6" rx="1" fill="#fff" fill-opacity=".45" stroke="#fff" stroke-opacity=".85" stroke-width=".6"/>'
+      + '<path d="M' + (x - 2.4) + ' ' + (y + 3) + ' C' + (x - 6.6) + ' ' + (y + 6.5) + ' ' + (x - 5.2) + ' ' + (y + 13.6) + ' ' + x + ' ' + (y + 13.6) + ' C' + (x + 5.2) + ' ' + (y + 13.6) + ' ' + (x + 6.6) + ' ' + (y + 6.5) + ' ' + (x + 2.4) + ' ' + (y + 3) + 'Z" fill="url(#' + id + 'b)" stroke="#fff" stroke-opacity=".8" stroke-width=".8"/>'
+      + '<path d="M' + (x - 1.4) + ' ' + (y + 4.6) + ' Q' + x + ' ' + (y + 8.6) + ' ' + (x + 1.4) + ' ' + (y + 4.6) + '" fill="none" stroke="rgba(' + c + ',.95)" stroke-width=".8" stroke-linecap="round"/>'
+      + '<ellipse cx="' + (x - 2.1) + '" cy="' + (y + 7.2) + '" rx="1.1" ry="2.3" fill="#fff" fill-opacity=".85" transform="rotate(14 ' + (x - 2.1) + ' ' + (y + 7.2) + ')"/></g>';
+  });
+  let defs = '<radialGradient id="' + id + 'b" cx=".38" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".55" stop-color="#cfe9ff" stop-opacity=".14"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></radialGradient>';
+  sw.forEach((p, i) => { defs += '<radialGradient id="' + id + 'h' + i + '"><stop offset="0" stop-color="rgb(' + tint[i % tint.length] + ')" stop-opacity=".8"/><stop offset="1" stop-color="rgb(' + tint[i % tint.length] + ')" stop-opacity="0"/></radialGradient>'; });
+  const W = "M4 24 Q27 62 50 28 Q73 62 96 24";
+  return '<div class="gift-fx gfx-garland"><i class="gf-rays"></i>'
+    + '<svg class="gift-art" viewBox="0 0 100 100" aria-hidden="true"><defs>' + defs + '</defs>'
+    + '<path d="' + W + '" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3.4" stroke-linecap="round"/>'
+    + '<path d="' + W + '" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.1" stroke-linecap="round"/>'
+    + '<circle cx="4" cy="24" r="2.2" fill="#fff" fill-opacity=".55" stroke="#fff" stroke-opacity=".9" stroke-width=".7"/><circle cx="96" cy="24" r="2.2" fill="#fff" fill-opacity=".55" stroke="#fff" stroke-opacity=".9" stroke-width=".7"/>'
+    + bulbs + '</svg>'
+    + '<i class="gf-s gf-s1"></i><i class="gf-s gf-s2"></i><i class="gf-s gf-s3"></i><i class="gf-s gf-s4"></i><i class="gf-s gf-s5"></i></div>';
+}
 function giftArt(key) {
+  if (key === "garland") return giftGarlandArt();
   const id = "gh" + key + (++giftUid);   // id у каждой картинки свой: одинаковые id ломали заливку (градиент брался из скрытого экрана)
   const P = "M50 88 C12 62 6 38 19 25 C30 14 45 19 50 31 C55 19 70 14 81 25 C94 38 88 62 50 88 Z";
   const heart = '<svg class="gift-art" viewBox="0 0 100 100" aria-hidden="true"><defs>'
@@ -1821,14 +1870,22 @@ function giftArt(key) {
 }
 function giftCardHtml(m, isOwn) {
   const g = GIFT_CATALOG[m.file_type] || { name: "Подарок" };
-  return '<div class="gift-card gift-pop">' + giftArt(m.file_type || "heart") + '<div class="gift-title">Подарок «' + escapeHtml(g.name) + '»</div><div class="gift-sub">' + (isOwn ? "Вы подарили" : "Вам подарили") + '</div></div>';
+  return '<div class="gift-card gift-pop gc-' + escapeAttr(m.file_type || "heart") + '">' + giftBadge(m.file_type) + giftArt(m.file_type || "heart") + '<div class="gift-title">Подарок «' + escapeHtml(g.name) + '»</div><div class="gift-sub">' + (isOwn ? "Вы подарили" : "Вам подарили") + '</div></div>';
 }
 function openGiftModal() {
   if (!currentChat || currentChat.other.is_group) return;
-  const g = GIFT_CATALOG.heart;
-  document.getElementById("gift-pick").innerHTML = giftArt("heart") + '<div class="gift-title">' + escapeHtml(g.name) + '</div>';
-  document.getElementById("gift-info").innerHTML = "Цена: <b>" + g.price + " Di</b> · У вас: <b>" + (parseFloat(currentUser.balance) || 0).toFixed(2) + " Di</b>";
-  setError("gift-error", ""); openModal("modal-gift");
+  if (!GIFT_CATALOG[giftSel]) giftSel = "heart";
+  renderGiftPick(); setError("gift-error", ""); openModal("modal-gift");
+  api("/api/gifts/catalog").then(r => { (r.gifts || []).forEach(x => { if (GIFT_CATALOG[x.key] && x.limit) { GIFT_CATALOG[x.key].left = x.left; GIFT_CATALOG[x.key].price = x.price; } }); renderGiftPick(); }).catch(() => {});
+}
+function renderGiftPick() {
+  const box = document.getElementById("gift-pick");
+  box.innerHTML = Object.keys(GIFT_CATALOG).map(k => '<button type="button" class="gift-opt' + (k === giftSel ? ' sel' : '') + ' gc-' + k + '" data-k="' + k + '">' + giftBadge(k) + giftArt(k) + '<div class="gift-title">' + escapeHtml(GIFT_CATALOG[k].name) + '</div><div class="gift-price">' + GIFT_CATALOG[k].price + ' Di</div></button>').join("");
+  box.querySelectorAll(".gift-opt").forEach(b => b.onclick = () => { giftSel = b.dataset.k; renderGiftPick(); });
+  const g = GIFT_CATALOG[giftSel];
+  const left = g.limit && g.left != null ? '<br>Осталось <b>' + g.left + '</b> из ' + g.limit : "";
+  document.getElementById("gift-info").innerHTML = "«" + escapeHtml(g.name) + "»: <b>" + g.price + " Di</b> · У вас: <b>" + (parseFloat(currentUser.balance) || 0).toFixed(2) + " Di</b>" + left;
+  document.getElementById("btn-gift-send").disabled = !!(g.limit && g.left === 0);
 }
 document.getElementById("btn-gift").onclick = openGiftModal;
 let giftSending = false;
@@ -1836,7 +1893,7 @@ document.getElementById("btn-gift-send").onclick = async () => {
   if (giftSending || !currentChat) return; giftSending = true;
   const btn = document.getElementById("btn-gift-send"); btn.disabled = true; const chatId = currentChat.id;
   try {
-    const r = await api("/api/gifts/send", { method: "POST", body: JSON.stringify({ chat_id: chatId, gift: "heart" }) });
+    const r = await api("/api/gifts/send", { method: "POST", body: JSON.stringify({ chat_id: chatId, gift: giftSel }) });
     if (r.balance != null && currentUser) currentUser.balance = r.balance;
     closeModal("modal-gift");
     if (currentChat && currentChat.id === chatId && r.message) appendMessage(r.message);
@@ -1850,7 +1907,7 @@ async function loadGifts(userId, blockId, gridId, mine) {
   try {
     const r = await api("/api/gifts/of/" + userId);
     if (!r.gifts || !r.gifts.length) return;
-    grid.innerHTML = r.gifts.map(g => '<div class="gift-tile' + (g.hidden ? ' is-hidden' : '') + '">' + giftArt(g.key) + '<div>' + escapeHtml(g.name) + '</div><div style="color:#7e8b99;">' + (g.sender ? 'от ' + escapeHtml(g.sender.first_name || g.sender.username || "—") : '') + '</div>' + (mine ? '<button class="gift-hide" type="button" data-gid="' + g.id + '" data-h="' + (g.hidden ? 0 : 1) + '">' + (g.hidden ? "Показать" : "Скрыть") + '</button>' : '') + '</div>').join("");
+    grid.innerHTML = r.gifts.map(g => '<div class="gift-tile' + (g.hidden ? ' is-hidden' : '') + '">' + giftBadge(g.key) + giftArt(g.key) + '<div>' + escapeHtml(g.name) + '</div>' + (g.series_no ? '<div class="gift-ser">№' + g.series_no + ' из ' + g.limit + '</div>' : '') + '<div style="color:#7e8b99;">' + (g.sender ? 'от ' + escapeHtml(g.sender.first_name || g.sender.username || "—") : '') + '</div>' + (mine ? '<button class="gift-hide" type="button" data-gid="' + g.id + '" data-h="' + (g.hidden ? 0 : 1) + '">' + (g.hidden ? "Показать" : "Скрыть") + '</button>' : '') + '</div>').join("");
     block.style.display = "block";
     if (mine) grid.querySelectorAll(".gift-hide").forEach(b => b.onclick = async () => { try { await api("/api/gifts/" + b.dataset.gid + "/hide", { method: "POST", body: JSON.stringify({ hidden: b.dataset.h === "1" }) }); loadGifts(userId, blockId, gridId, true); } catch (e) { alert(e.message); } });
   } catch (e) { /* без подарков профиль работает как раньше */ }
