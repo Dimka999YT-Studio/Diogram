@@ -2179,7 +2179,7 @@ document.getElementById("btn-group-leave").onclick = async () => {
 document.getElementById("btn-chat-report").onclick = () => { if (!currentChat) return; reportTarget = { type: "user", user_id: currentChat.other.id, name: currentChat.other.first_name || currentChat.other.username }; openReportModal(); };
 
 async function openChannel(channelId) {
-  currentChannel = { id: channelId };
+  currentChannel = { id: channelId }; chSigs = null;
   lastChannelMessageTime = "1970-01-01T00:00:00+00:00";
   document.getElementById("channel-messages").innerHTML = '<div class="spinner"></div>'; orgBanner("channel-org-banner", []); show("screen-channel");
   try {
@@ -2194,10 +2194,25 @@ async function openChannel(channelId) {
   } catch (e) { if (e.message !== "banned") document.getElementById("channel-messages").innerHTML = '<div class="empty-state">Ошибка: ' + escapeHtml(e.message) + '</div>'; }
 }
 
+// Подпись поста для сравнения между опросами. Ссылка на фото подписана и меняется при каждом запросе, поэтому в подпись берём только факт вложения.
+function chMsgSig(m) { return [m.id, m.text || "", m.attachment_url ? 1 : 0, JSON.stringify(m.poll_results || null), JSON.stringify(m.reactions || null), m.comments_count || 0, m.discussion_message_id || 0].join("|"); }
+let chSigs = null, chSigsFor = null;
 function renderChannelMessages(msgs) {
   const box = document.getElementById("channel-messages");
+  const cid = currentChannel ? currentChannel.id : null;
+  const sigs = msgs.map(chMsgSig);
+  if (chSigs && chSigsFor === cid) {
+    // ничего не изменилось: не трогаем страницу (раньше канал перерисовывался целиком каждые 3 с и «дрожал»)
+    if (sigs.length === chSigs.length && sigs.every((x, i) => x === chSigs[i])) return;
+    // пришли только новые посты в конце: добавляем их, старые не перерисовываем
+    if (sigs.length > chSigs.length && chSigs.every((x, i) => x === sigs[i])) {
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+      for (let i = chSigs.length; i < msgs.length; i++) appendChannelMessage(msgs[i]);
+      chSigs = sigs; if (atBottom) box.scrollTop = box.scrollHeight; return;
+    }
+  }
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80; const prev = box.scrollTop;
-  box.innerHTML = "";
+  box.innerHTML = ""; chSigs = sigs; chSigsFor = cid;
   if (!msgs.length) { box.innerHTML = '<div class="empty-state">В канале пока нет сообщений</div>'; return; }
   for (const m of msgs) appendChannelMessage(m);
   box.scrollTop = atBottom ? box.scrollHeight : prev;
@@ -2240,11 +2255,14 @@ document.getElementById("btn-poll-send").onclick = async () => {
 };
 
 // ---- комментарии к посту ----
-let currentComments = null; let commentsInterval = null;
+let currentComments = null; let commentsInterval = null; let commentsSig = null;
 async function loadComments(scroll) {
   if (!currentComments) return;
   const box = document.getElementById("comments-messages");
   const data = await api("/api/channels/" + currentComments.channelId + "/messages/" + currentComments.msgId + "/comments");
+  const sig = currentComments.msgId + ":" + data.comments.map(c => c.id + "|" + (c.text || "")).join("\n");
+  if (!scroll && commentsSig === sig && box.querySelector(".msg")) return;   // без изменений: не перерисовываем (раньше каждые 3 с)
+  commentsSig = sig;
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80; const prev = box.scrollTop;
   box.innerHTML = "";
   document.getElementById("comments-status").textContent = (data.comments.length) + " комментариев";
@@ -2257,7 +2275,7 @@ async function loadComments(scroll) {
   box.scrollTop = (scroll || atBottom) ? box.scrollHeight : prev;
 }
 async function openComments(channelId, msgId) {
-  currentComments = { channelId, msgId }; document.getElementById("comments-messages").innerHTML = '<div class="spinner"></div>'; show("screen-comments");
+  currentComments = { channelId, msgId }; commentsSig = null; document.getElementById("comments-messages").innerHTML = '<div class="spinner"></div>'; show("screen-comments");
   try { await loadComments(true); } catch (e) { if (e.message !== "banned") { document.getElementById("comments-messages").innerHTML = '<div class="empty-state">Ошибка: ' + escapeHtml(e.message) + '</div>'; } return; }
   if (commentsInterval) clearInterval(commentsInterval);
   commentsInterval = setInterval(() => { loadComments(false).catch(() => {}); }, 3000);
