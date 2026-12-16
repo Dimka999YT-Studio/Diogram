@@ -3305,8 +3305,10 @@ def parse_poll(data):
     return {"question": question, "options": clean, "multiple": bool(raw.get("multiple"))}, None
 
 def can_post_channel(ch, user):
-    """Писать в канал может владелец; в канале с флагом staff_post ещё и весь персонал (owner, developer, moderator)."""
+    """Писать в канал может владелец; в канале с флагом staff_post ещё и весь персонал (owner, developer, moderator);
+    отдельные люди из списка channels.extra_posters (миграция 20261217_channel_extra_posters.sql) пишут независимо от роли."""
     if ch["owner_id"] == user["id"]: return True
+    if user["id"] in (ch.get("extra_posters") or []): return True
     return bool(ch.get("staff_post")) and (user.get("role") or "user") in STAFF_ROLES
 
 @app.route("/api/channels/<int:channel_id>/send", methods=["POST"])
