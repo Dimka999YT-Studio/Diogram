@@ -1516,6 +1516,19 @@ def api_gifts_hide(gift_id):
     if not ok: return jsonify({"error": "Подарок не найден"}), 404
     return jsonify({"ok": True, "hidden": hidden})
 
+@app.route("/api/gifts/<int:gift_id>/nft", methods=["POST"])
+def api_gifts_nft(gift_id):
+    """Превратить свою «Гирлянду» в NFT (с 31.12 23:53 МСК, цена по номеру гирлянды)."""
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    if not gifts.nft_is_open(): return jsonify({"error": "Пока недоступно"}), 403
+    if not check_rate_limit(f"giftnft_{user['id']}", 10, 60): return jsonify({"error": "Слишком часто. Подожди минуту."}), 429
+    res, err = gifts.make_nft(user, gift_id)
+    if err: return jsonify({"error": err}), 400
+    update_last_seen(user["id"])
+    fresh = get_user_by_id(user["id"]) or {}
+    return jsonify({"ok": True, "nft": gifts._nft_view(res), "balance": fresh.get("balance")})
+
 FORWARD_TYPES = ("text", "photo", "file")
 
 @app.route("/api/messages/<int:message_id>/forward", methods=["POST"])
