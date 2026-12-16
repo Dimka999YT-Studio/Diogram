@@ -2,6 +2,8 @@
 Покупает отправитель (Di списываются атомарно), подарок уходит в личный чат сообщением типа gift
 (file_type = ключ подарка, чтобы клиент нарисовал нужную картинку) и ложится в коллекцию получателя (user_gifts).
 Порядок: списать Di -> сообщение -> строка коллекции; при сбое на любом шаге всё откатывается (Di возвращаются, сообщение удаляется)."""
+import os, secrets
+from datetime import datetime, timezone, timedelta
 from db import supabase, save_message, spend_balance, add_balance, get_user_by_id
 
 GIFTS = {
@@ -9,6 +11,62 @@ GIFTS = {
     "garland": {"name": "Гирлянда", "emoji": "✨", "price": 100, "limit": 100},
 }
 LIST_MAX = 200
+
+# NFT-гирлянды (миграция 20261217_gift_nft.sql): с 31.12 23:53 МСК владелец может превратить свою «Гирлянду» в NFT за Di
+# (цена зависит от номера гирлянды в тираже). Модель (1..NFT_MODELS), фон и узор выпадают случайно, номер NFT выдаёт SQL-функция.
+# До даты сервер вообще не отдаёт NFT-поля и цены. Для проверки дату можно сдвинуть переменной NFT_OPEN_AT (ISO, например 2026-12-31T23:53:00+03:00).
+NFT_MODELS, NFT_BGS, NFT_PATTERNS = 25, 8, 8
+NFT_KEY = "garland"
+NFT_OPEN_DEFAULT = datetime(2026, 12, 31, 23, 53, tzinfo=timezone(timedelta(hours=3)))
+
+
+def nft_open_at():
+    raw = (os.environ.get("NFT_OPEN_AT") or "").strip()
+    if raw:
+        try:
+            d = datetime.fromisoformat(raw)
+            return d if d.tzinfo else d.replace(tzinfo=timezone(timedelta(hours=3)))
+        except Exception: pass
+    return NFT_OPEN_DEFAULT
+
+
+def nft_is_open(): return datetime.now(timezone.utc) >= nft_open_at()
+
+
+def nft_price(series_no):
+    """Цена превращения по номеру гирлянды в тираже: №1-10 = 599 Di, №11-50 = 100 Di, №51-100 = 25 Di."""
+    if not series_no or series_no < 1: return None
+    if series_no <= 10: return 599
+    if series_no <= 50: return 100
+    return 25
+
+
+def _nft_view(r):
+    if r.get("nft_no") is None: return None
+    return {"no": r["nft_no"], "model": r.get("nft_model"), "bg": r.get("nft_bg"), "pattern": r.get("nft_pattern"), "at": r.get("nft_at")}
+
+
+def make_nft(user, gift_id):
+    """Превращает гирлянду пользователя в NFT. Возвращает (строка подарка, ошибка). Di списываются до, при любом сбое возвращаются."""
+    if not nft_is_open(): return None, "Пока недоступно"
+    rows = supabase.table("user_gifts").select("*").eq("id", gift_id).eq("recipient_id", user["id"]).limit(1).execute().data
+    r = rows[0] if rows else None
+    if not r or r["gift_key"] != NFT_KEY: return None, "Подарок не найден"
+    if r.get("nft_no") is not None: return None, "Уже превращено"
+    price = nft_price(r.get("series_no"))
+    if not price: return None, "Этот подарок нельзя превратить"
+    ok, err = spend_balance(user["id"], price, f"Превращение гирлянды №{r.get('series_no')}")
+    if not ok: return None, err or "Недостаточно Di"
+    try:
+        res = supabase.rpc("gift_make_nft", {"p_gift": gift_id, "p_owner": user["id"], "p_model": 1 + secrets.randbelow(NFT_MODELS),
+                                             "p_bg": secrets.randbelow(NFT_BGS), "p_pattern": secrets.randbelow(NFT_PATTERNS)}).execute().data
+        if isinstance(res, list): res = res[0] if res else None
+        if not res or res.get("error"): raise RuntimeError(f"отказ функции: {res!r}")
+        return res, None
+    except Exception as e:
+        print(f"[gifts] make_nft {e!r}")
+        if not add_balance(user["id"], price, "Возврат: превращение не удалось"): print(f"[gifts] !!! возврат Di не прошёл: user={user['id']} price={price}")
+        return None, "Не удалось превратить. Di возвращены."
 
 
 def issued(key):
@@ -74,13 +132,17 @@ def of_user(owner_id, viewer_id):
     for sid in {r["sender_id"] for r in rows}:
         u = get_user_by_id(sid)
         if u: senders[sid] = {"id": u["id"], "first_name": u.get("first_name"), "username": u.get("username")}
-    out = []
+    out = []; opened = nft_is_open()
     for r in rows:
         g = GIFTS.get(r["gift_key"])
         if not g: continue
         out.append({"id": r["id"], "key": r["gift_key"], "name": g["name"], "emoji": g["emoji"], "hidden": bool(r["hidden"]),
                     "created_at": r["created_at"], "sender": senders.get(r["sender_id"]),
                     "series_no": r.get("series_no"), "limit": g.get("limit")})
+        if opened:
+            nv = _nft_view(r)
+            if nv: out[-1]["nft"] = nv
+            elif owner_id == viewer_id and r["gift_key"] == NFT_KEY and nft_price(r.get("series_no")): out[-1]["nft_price"] = nft_price(r.get("series_no"))
     return out
 
 

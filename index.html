@@ -277,6 +277,12 @@
   .gift-opt { position: relative; }
   .gift-opt .gift-badge { top: 4px; left: 4px; font-size: 9px; padding: 1px 6px; }
   .gift-tile .gift-badge { top: 4px; left: 4px; font-size: 8.5px; padding: 1px 5px; }
+  .gift-badge.nft { background: linear-gradient(135deg, #8a5bff, #ff5fa2); }
+  .gift-tile.is-nft { cursor: pointer; }
+  .gift-tile .nft-art { width: 64px; height: 64px; margin: 6px auto 4px; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+  .nft-svg { width: 100%; height: 100%; display: block; }
+  .nft-big { width: 220px; height: 220px; margin: 0 auto; border-radius: 20px; overflow: hidden; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+  .gift-nft-btn { white-space: nowrap; margin-top: 4px; background: linear-gradient(135deg, #8a5bff, #ff5fa2); border: none; color: #fff; border-radius: 8px; font-size: 10.5px; font-weight: 700; padding: 3px 5px; cursor: pointer; }
   .gift-ser { font-size: 11px; color: #ff8fc0; font-weight: 700; }
   .gift-opt .gift-title { margin-top: 6px; font-weight: 800; font-size: 14px; }
   .gift-opt .gift-price { font-size: 12px; color: #7e8b99; margin-top: 2px; }
@@ -1115,6 +1121,7 @@
 <textarea id="vup-descr" maxlength="1000" rows="3" placeholder="Описание (необязательно)" style="width:100%;margin-bottom:8px;"></textarea>
 <div class="vid-prog" id="vup-prog"><div id="vup-bar"></div></div><div class="balance-sub" id="vup-note" style="margin-bottom:8px;"></div>
 <button class="btn btn-primary" id="vup-go">Загрузить</button> <button class="btn btn-secondary" onclick="vidUploadClose()">Отмена</button></div></div>
+<div class="modal" id="modal-nft"><div class="modal-bg" onclick="closeModal('modal-nft')"></div><div class="modal-content" style="text-align:center;"><div id="nft-view"></div><div class="modal-actions"><button class="btn" onclick="closeModal('modal-nft')">Закрыть</button></div></div></div>
 <div class="modal" id="modal-gift"><div class="modal-bg" onclick="closeModal('modal-gift')"></div><div class="modal-content"><div class="modal-title">🎁 Подарок</div><div class="gift-pick" id="gift-pick"></div><div style="font-size:13px;color:#7e8b99;text-align:center;" id="gift-info"></div><div class="error" id="gift-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-gift')">Отмена</button><button class="btn" id="btn-gift-send">Подарить</button></div></div></div>
 <div class="modal" id="modal-forward"><div class="modal-bg" onclick="closeModal('modal-forward')"></div><div class="modal-content"><div class="modal-title">↪ Переслать</div><div id="forward-list" style="max-height:55vh;overflow-y:auto;"></div><button class="btn btn-secondary" onclick="closeModal('modal-forward')">Отмена</button></div></div>
 <div class="modal" id="modal-poll"><div class="modal-bg" onclick="closeModal('modal-poll')"></div><div class="modal-content"><div class="modal-title">📊 Новый опрос</div><input type="text" id="poll-question" placeholder="Вопрос" maxlength="255" style="margin-bottom:10px;"><textarea id="poll-options" placeholder="Варианты — каждый с новой строки (от 2 до 10)" rows="5" style="resize:none;"></textarea><label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;"><input type="checkbox" id="poll-multiple" style="width:auto;"> Можно выбрать несколько</label><div class="error" id="modal-poll-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-poll')">Отмена</button><button class="btn" id="btn-poll-send">Отправить</button></div></div></div>
@@ -1901,14 +1908,116 @@ document.getElementById("btn-gift-send").onclick = async () => {
   } catch (e) { if (e.message !== "banned") setError("gift-error", e.message); }
   finally { giftSending = false; btn.disabled = false; }
 };
+// ===== NFT-гирлянды: модель, фон, узор и номер выпадают при превращении (с 31.12 23:53 МСК; до даты сервер ничего не отдаёт) =====
+const NFT_MODELS = [
+  { n: "Обычная светящаяся гирлянда", k: "lamp", c: ["#ff4d4d", "#ffd84d", "#4d9bff"] },
+  { n: "Уличная гирлянда", k: "lamp", c: ["#ffffff", "#fff0cc"] },
+  { n: "Уютная гирлянда", k: "lamp", c: ["#ff8fc8", "#b58cff"] },
+  { n: "Новогодняя гирлянда", k: "lamp", c: ["#ff4d4d", "#33d6c8", "#ffffff"] },
+  { n: "Любимая гирлянда", k: "heart", c: ["#ff6fa8", "#ff9ec4", "#ff4d8d"] },
+  { n: "Звёздная гирлянда", k: "star", c: ["#ffe066", "#fff3a8"] },
+  { n: "Голубая гирлянда", k: "lamp", c: ["#5cc0ff", "#9fdcff"] },
+  { n: "Радужная гирлянда", k: "lamp", c: ["#ff4d4d", "#ff9f40", "#ffe14d", "#4dd964", "#4d9bff", "#a44dff"] },
+  { n: "Неоновая гирлянда", k: "lamp", glow: 1, c: ["#39ff14", "#ff2bd6", "#00e5ff"] },
+  { n: "Ультра гирлянда", k: "lamp", glow: 1, c: ["#8a2be2", "#b455ff", "#6a00ff"] },
+  { n: "Net гирлянда", k: "net" },
+  { n: "Diagram гирлянда", k: "app" },
+  { n: "Code гирлянда", k: "code" },
+  { n: "Время пиццы", k: "glyph", g: ["🍕"] },
+  { n: "Торт", k: "glyph", g: ["🎂"] },
+  { n: "Id гирлянда", k: "id" },
+  { n: "Подарок", k: "glyph", g: ["🎁"] },
+  { n: "Праздничная гирлянда", k: "glyph", g: ["🍬", "🎉", "🎊", "🎈"] },
+  { n: "Клевер на удачу?", k: "glyph", g: ["🍀"] },
+  { n: "Космическая гирлянда", k: "glyph", g: ["🌌", "🪐", "🌠", "🚀"] },
+  { n: "Летняя гирлянда", k: "glyph", g: ["💧", "☀️", "🍉", "🌴"] },
+  { n: "Настоящий Новый год", k: "glyph", g: ["🎄", "🎆", "🎁", "🎇"] },
+  { n: "Алмаз", k: "glyph", g: ["💎", "💵", "💰", "💎"] },
+  { n: "Улыбка", k: "glyph", g: ["😊"] },
+  { n: "Плед", k: "plaid", c: ["#c0392b", "#2e86c1", "#27ae60"] }
+];
+const NFT_BGS = [["Полночь", "#1f2f6b", "#0a0f2c"], ["Закат", "#ff8a65", "#6a1b9a"], ["Мята", "#4fd1b0", "#14566b"], ["Золото", "#f6c445", "#8a4b0f"],
+  ["Фиалка", "#9b6bff", "#2a1366"], ["Малина", "#ff5c93", "#6b0f3a"], ["Бирюза", "#27c4e8", "#0b3a6b"], ["Графит", "#5b6675", "#171b22"]];
+const NFT_PATS = ["Точки", "Полоски", "Снежинки", "Звёзды", "Сердца", "Ромбы", "Сетка", "Волны"];
+function nftStar(cx, cy, R, r) { let p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R; p.push((cx + d * Math.cos(a)).toFixed(2) + "," + (cy + d * Math.sin(a)).toFixed(2)); } return p.join(" "); }
+function nftPattern(pi, id) {
+  const w = 'fill="#fff" fill-opacity=".16"', l = 'stroke="#fff" stroke-opacity=".16" fill="none" stroke-width="1"';
+  const body = [
+    '<circle cx="6" cy="6" r="1.5" ' + w + '/>',
+    '<line x1="0" y1="6" x2="12" y2="6" ' + l + '/>',
+    '<path d="M6 1 V11 M1.7 3.5 L10.3 8.5 M1.7 8.5 L10.3 3.5" ' + l + '/>',
+    '<polygon points="' + nftStar(6, 6, 3.4, 1.4) + '" ' + w + '/>',
+    '<path d="M6 10 C1 6.6 2.4 2.4 6 4.6 C9.6 2.4 11 6.6 6 10Z" ' + w + '/>',
+    '<polygon points="6,1.5 10.5,6 6,10.5 1.5,6" ' + l + '/>',
+    '<path d="M0 0 H12 M0 0 V12" ' + l + '/>',
+    '<path d="M0 6 Q3 2 6 6 T12 6" ' + l + '/>'
+  ][pi] || "";
+  const tr = pi === 1 ? ' patternTransform="rotate(45)"' : "";
+  return '<pattern id="' + id + '" width="12" height="12" patternUnits="userSpaceOnUse"' + tr + '>' + body + '</pattern>';
+}
+function nftBulb(m, x, y, i) {
+  const f = n => n.toFixed(2), cx = f(x), c = m.c ? m.c[i % m.c.length] : "#fff";
+  const wire = '<line x1="' + cx + '" y1="' + f(y) + '" x2="' + cx + '" y2="' + f(y + 3.6) + '" stroke="#fff" stroke-opacity=".8" stroke-width=".8"/>';
+  const T = (dy, inner) => '<g transform="translate(' + cx + ' ' + f(y + dy) + ')">' + inner + '</g>';
+  if (m.k === "lamp") {
+    const bp = 'M' + f(x - 2.4) + ' ' + f(y + 3) + ' C' + f(x - 6.6) + ' ' + f(y + 6.5) + ' ' + f(x - 5.2) + ' ' + f(y + 13.6) + ' ' + cx + ' ' + f(y + 13.6) + ' C' + f(x + 5.2) + ' ' + f(y + 13.6) + ' ' + f(x + 6.6) + ' ' + f(y + 6.5) + ' ' + f(x + 2.4) + ' ' + f(y + 3) + 'Z';
+    return '<circle cx="' + cx + '" cy="' + f(y + 8) + '" r="' + (m.glow ? 12 : 9.5) + '" fill="' + c + '" opacity="' + (m.glow ? ".5" : ".32") + '"/>'
+      + '<rect x="' + f(x - 1.7) + '" y="' + f(y - .4) + '" width="3.4" height="3.6" rx="1" fill="#e8e8ee"/>'
+      + '<path d="' + bp + '" fill="' + c + '" fill-opacity=".9" stroke="#fff" stroke-opacity=".85" stroke-width=".7"/>'
+      + '<ellipse cx="' + f(x - 2.1) + '" cy="' + f(y + 7.4) + '" rx="1.1" ry="2.3" fill="#fff" fill-opacity=".8"/>';
+  }
+  if (m.k === "heart") return wire + T(9, '<path d="M0 5.4 C-8.4 -1 -6.4 -7.4 0 -3.2 C6.4 -7.4 8.4 -1 0 5.4Z" fill="' + c + '" stroke="#fff" stroke-opacity=".8" stroke-width=".6"/><ellipse cx="-2.6" cy="-2.6" rx="1.4" ry=".8" fill="#fff" opacity=".8"/>');
+  if (m.k === "star") return wire + '<polygon points="' + nftStar(x, y + 9.5, 6.6, 2.8) + '" fill="' + c + '" stroke="#fff" stroke-opacity=".85" stroke-width=".6"/>';
+  if (m.k === "glyph") return wire + '<text x="' + cx + '" y="' + f(y + 12.6) + '" font-size="11" text-anchor="middle">' + m.g[i % m.g.length] + '</text>';
+  if (m.k === "net") return wire + T(9.5, '<circle r="5.8" fill="#263238" stroke="#fff" stroke-opacity=".85" stroke-width=".7"/><path d="M-3.4 -.6 Q0 -3.4 3.4 -.6 M-1.8 1 Q0 -.5 1.8 1" fill="none" stroke="#fff" stroke-width=".9" stroke-linecap="round"/><circle cy="2.7" r=".8" fill="#fff"/><line x1="-4.2" y1="-4.2" x2="4.2" y2="4.2" stroke="#ff5252" stroke-width="1.3" stroke-linecap="round"/>');
+  if (m.k === "app") return wire + T(9.5, '<rect x="-6" y="-6" width="12" height="12" rx="3.4" fill="#2b7cff" stroke="#fff" stroke-opacity=".85" stroke-width=".6"/><ellipse cy="-.6" rx="3.6" ry="2.9" fill="#fff"/><polygon points="-1.6,2 -3.4,4.4 .8,2.6" fill="#fff"/>');
+  if (m.k === "code") return wire + T(9, '<rect x="-7.4" y="-4.8" width="14.8" height="9.6" rx="2.2" fill="#10151f" stroke="#7ee787" stroke-width=".7"/><text y="2.2" font-size="5.8" font-weight="800" fill="#7ee787" text-anchor="middle">&lt;/&gt;</text>');
+  if (m.k === "id") return wire + T(9, '<rect x="-6.8" y="-4.8" width="13.6" height="9.6" rx="2.2" fill="#fff"/><text y="2.3" font-size="6.2" font-weight="800" fill="#1f2f6b" text-anchor="middle">ID</text>');
+  if (m.k === "plaid") return wire + T(9.5, '<rect x="-5.8" y="-5.8" width="11.6" height="11.6" rx="1.6" fill="' + c + '" stroke="#fff" stroke-opacity=".8" stroke-width=".6"/><rect x="-1.6" y="-5.8" width="3.2" height="11.6" fill="#fff" opacity=".4"/><rect x="-5.8" y="-1.6" width="11.6" height="3.2" fill="#fff" opacity=".4"/><path d="M-5.8 -3.8 H5.8 M-5.8 3.8 H5.8 M-3.8 -5.8 V5.8 M3.8 -5.8 V5.8" stroke="#000" stroke-opacity=".28" stroke-width=".6"/>');
+  return "";
+}
+function nftArt(nft) {
+  const m = NFT_MODELS[(Number(nft.model) || 1) - 1] || NFT_MODELS[0], bg = NFT_BGS[Number(nft.bg) || 0] || NFT_BGS[0], id = "nf" + (++giftUid);
+  const sw = [[13.2, 36.3], [27, 44], [40.8, 38.7], [59.2, 38.7], [73, 44], [86.8, 36.3]], W = "M4 24 Q27 62 50 28 Q73 62 96 24";
+  return '<svg class="nft-svg" viewBox="0 0 100 100" aria-hidden="true"><defs>'
+    + '<linearGradient id="' + id + 'b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + bg[1] + '"/><stop offset="1" stop-color="' + bg[2] + '"/></linearGradient>'
+    + '<radialGradient id="' + id + 'g" cx=".5" cy=".38" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+    + nftPattern(Number(nft.pattern) || 0, id + 'p') + '</defs>'
+    + '<rect width="100" height="100" fill="url(#' + id + 'b)"/><rect width="100" height="100" fill="url(#' + id + 'p)"/><rect width="100" height="100" fill="url(#' + id + 'g)"/>'
+    + '<g transform="translate(-3 12) scale(1.06)"><path d="' + W + '" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.1" stroke-linecap="round"/>'
+    + '<circle cx="4" cy="24" r="2" fill="#fff" fill-opacity=".7"/><circle cx="96" cy="24" r="2" fill="#fff" fill-opacity=".7"/>'
+    + sw.map((p, i) => nftBulb(m, p[0], p[1], i)).join("") + '</g>'
+    + '<text x="95" y="95" font-size="9" font-weight="800" fill="#fff" fill-opacity=".9" text-anchor="end">#' + (Number(nft.no) || 0) + '</text></svg>';
+}
+function nftInfoLines(nft) {
+  const m = NFT_MODELS[(Number(nft.model) || 1) - 1] || NFT_MODELS[0], bg = NFT_BGS[Number(nft.bg) || 0] || NFT_BGS[0];
+  return { name: m.n, line: "Фон: " + bg[0] + " · Узор: " + NFT_PATS[Number(nft.pattern) || 0] };
+}
+function openNftModal(nft) {
+  const i = nftInfoLines(nft);
+  document.getElementById("nft-view").innerHTML = '<div class="nft-big">' + nftArt(nft) + '</div><div class="gift-title" style="margin-top:10px;font-weight:800;font-size:17px;">' + escapeHtml(i.name) + '</div><div style="color:#ff8fc0;font-weight:800;margin-top:2px;">NFT #' + (Number(nft.no) || 0) + '</div><div style="font-size:13px;color:#7e8b99;margin-top:4px;">' + escapeHtml(i.line) + '</div>';
+  openModal("modal-nft");
+}
+async function nftConvert(userId, blockId, gridId, gid, price) {
+  if (!confirm("Превратить гирлянду в NFT за " + price + " Di?\nМодель, фон и узор выпадут случайно. Отменить нельзя.")) return;
+  try {
+    const r = await api("/api/gifts/" + gid + "/nft", { method: "POST" });
+    if (r.balance != null && currentUser) currentUser.balance = r.balance;
+    await loadGifts(userId, blockId, gridId, true);
+    if (r.nft) openNftModal(r.nft);
+  } catch (e) { if (e.message !== "banned") alert(e.message); }
+}
 async function loadGifts(userId, blockId, gridId, mine) {
   const block = document.getElementById(blockId), grid = document.getElementById(gridId);
   block.style.display = "none"; grid.innerHTML = "";
   try {
     const r = await api("/api/gifts/of/" + userId);
     if (!r.gifts || !r.gifts.length) return;
-    grid.innerHTML = r.gifts.map(g => '<div class="gift-tile' + (g.hidden ? ' is-hidden' : '') + '">' + giftBadge(g.key) + giftArt(g.key) + '<div>' + escapeHtml(g.name) + '</div>' + (g.series_no ? '<div class="gift-ser">№' + g.series_no + ' из ' + g.limit + '</div>' : '') + '<div style="color:#7e8b99;">' + (g.sender ? 'от ' + escapeHtml(g.sender.first_name || g.sender.username || "—") : '') + '</div>' + (mine ? '<button class="gift-hide" type="button" data-gid="' + g.id + '" data-h="' + (g.hidden ? 0 : 1) + '">' + (g.hidden ? "Показать" : "Скрыть") + '</button>' : '') + '</div>').join("");
+    grid.innerHTML = r.gifts.map(g => '<div class="gift-tile' + (g.hidden ? ' is-hidden' : '') + (g.nft ? ' is-nft' : '') + '"' + (g.nft ? ' data-nft="' + g.id + '"' : '') + '>' + (g.nft ? '<span class="gift-badge nft">NFT #' + (Number(g.nft.no) || 0) + '</span><div class="nft-art">' + nftArt(g.nft) + '</div><div style="font-size:11px;">' + escapeHtml(nftInfoLines(g.nft).name) + '</div>' : giftBadge(g.key) + giftArt(g.key) + '<div>' + escapeHtml(g.name) + '</div>') + (g.series_no ? '<div class="gift-ser">№' + g.series_no + ' из ' + g.limit + '</div>' : '') + (g.nft_price && mine ? '<button class="gift-nft-btn" type="button" data-gid="' + g.id + '" data-price="' + g.nft_price + '">В NFT · ' + g.nft_price + ' Di</button>' : '') + '<div style="color:#7e8b99;">' + (g.sender ? 'от ' + escapeHtml(g.sender.first_name || g.sender.username || "—") : '') + '</div>' + (mine ? '<button class="gift-hide" type="button" data-gid="' + g.id + '" data-h="' + (g.hidden ? 0 : 1) + '">' + (g.hidden ? "Показать" : "Скрыть") + '</button>' : '') + '</div>').join("");
     block.style.display = "block";
+    const byId = {}; r.gifts.forEach(g => { byId[g.id] = g; });
+    grid.querySelectorAll(".gift-tile[data-nft]").forEach(t => t.onclick = e => { if (e.target.closest("button")) return; const g = byId[t.dataset.nft]; if (g && g.nft) openNftModal(g.nft); });
+    grid.querySelectorAll(".gift-nft-btn").forEach(b => b.onclick = () => nftConvert(userId, blockId, gridId, b.dataset.gid, b.dataset.price));
     if (mine) grid.querySelectorAll(".gift-hide").forEach(b => b.onclick = async () => { try { await api("/api/gifts/" + b.dataset.gid + "/hide", { method: "POST", body: JSON.stringify({ hidden: b.dataset.h === "1" }) }); loadGifts(userId, blockId, gridId, true); } catch (e) { alert(e.message); } });
   } catch (e) { /* без подарков профиль работает как раньше */ }
 }
