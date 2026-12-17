@@ -4,8 +4,11 @@
 Что реклама досмотрена, сообщает клиент (серверного подтверждения Adsgram нет), поэтому защита лимитами:
 между «начал смотреть» и «досмотрел» должно пройти не меньше MIN_AD_SEC секунд, каждое действие и награда ограничены в день.
 DG меняются на кристаллы бота @DiogramRobot (tgbot_add, это «заработанные» кристаллы). Блокировка в памяти процесса (один воркер gunicorn)."""
+import json
+import os
 import secrets
 import threading
+import urllib.request
 from datetime import datetime, timedelta, timezone
 
 from db import supabase
@@ -38,6 +41,25 @@ for _t in (WHEEL, CASE):
     assert sum(p["chance"] for p in _t) == 100
 
 _lock = threading.Lock()
+TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()    # токен @DiogramRobot: уведомления об обмене (пусто = без уведомлений)
+
+
+def _milli_text(m):
+    return f"{m // 1000}.{m % 1000:03d}"
+
+
+def _notify(tg, text):
+    """Сообщение игроку от @DiogramRobot. Идёт в фоне, любой сбой (бот не запущен игроком, нет токена) на обмен не влияет."""
+    if not TG_BOT_TOKEN: return
+    def run():
+        try:
+            req = urllib.request.Request(f"https://api.telegram.org/bot{TG_BOT_TOKEN}/sendMessage",
+                                         data=json.dumps({"chat_id": tg, "text": text}).encode("utf-8"),
+                                         headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=10).read()
+        except Exception as e:
+            print("[dg] уведомление не отправлено:", type(e).__name__)
+    threading.Thread(target=run, daemon=True).start()
 _PURPOSES = ("earn", "wheel", "case")
 
 
@@ -205,7 +227,7 @@ def exchange(tg, amount):
         r = _load(tg)
         if r["dg"] < amount: return "no_dg", _view(r)
         _save(tg, dg=r["dg"] - amount, exchanged=r["exchanged"] + amount)
-        try: supabase.rpc("tgbot_add", {"p_tg": tg, "p_amount": amount * DG_TO_MILLI}).execute()
+        try: after = supabase.rpc("tgbot_add", {"p_tg": tg, "p_amount": amount * DG_TO_MILLI}).execute().data
         except Exception as e:
             print("[dg] обмен не прошёл, возврат DG:", e)
             _save(tg, dg=r["dg"], exchanged=r["exchanged"])
@@ -214,5 +236,13 @@ def exchange(tg, amount):
         r["exchanged"] += amount
         _log(tg, "exchange", f"{amount} DG -> {amount * DG_TO_MILLI} тысячных")
         v = _view(r)
-        v["crystals_milli"] = amount * DG_TO_MILLI
+        got = amount * DG_TO_MILLI
+        v["crystals_milli"] = got
+        if isinstance(after, int) and not isinstance(after, bool) and after >= got:
+            _notify(tg, "💎 Обмен DG на кристаллы\n\n"
+                        f"С баланса Arrow Puzzle списано: {amount} DG\n"
+                        f"Курс: 1 DG = {_milli_text(DG_TO_MILLI)} кристалла\n"
+                        f"Зачислено: +{_milli_text(got)} 💎\n\n"
+                        f"Было: {_milli_text(after - got)} 💎\n"
+                        f"Стало: {_milli_text(after)} 💎")
         return "ok", v
