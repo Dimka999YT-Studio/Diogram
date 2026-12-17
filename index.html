@@ -271,6 +271,7 @@
   .gift-opt { flex: 1 1 0; max-width: 150px; background: rgba(255, 255, 255, .04); border: 2px solid transparent; border-radius: 14px; padding: 8px 4px 8px; color: inherit; font-family: inherit; cursor: pointer; }
   .gift-opt.sel { border-color: #ff6fa0; background: rgba(255, 110, 160, .12); }
   .gift-opt.gc-garland.sel { border-color: #8fd0ff; background: rgba(143, 208, 255, .12); }
+  .gift-opt.gc-lotus.sel { border-color: #ff9ed2; background: rgba(255, 158, 210, .12); }
   .gift-opt .gift-fx { width: 84px; height: 84px; }
   .gift-opt .gf-m, .gift-opt .gf-s, .gift-opt .gf-rays, .gift-opt .gf-ring { display: none; }
   .gift-badge { position: absolute; top: 8px; left: 8px; z-index: 2; background: linear-gradient(135deg, #ff5fa2, #ff2d87); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .3px; padding: 2px 8px; border-radius: 10px; box-shadow: 0 2px 8px rgba(255, 45, 135, .55), inset 0 1px 0 rgba(255, 255, 255, .45); text-shadow: 0 1px 2px rgba(120, 0, 60, .4); pointer-events: none; }
@@ -293,7 +294,11 @@
   .gfx-garland .gf-rays { background: repeating-conic-gradient(from 0deg, rgba(190, 230, 255, .26) 0 8deg, rgba(255, 255, 255, 0) 8deg 24deg); }
   .gift-card.gc-garland { background: radial-gradient(circle at 50% 28%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 10% 90%, rgba(120, 255, 220, .22), rgba(120, 255, 220, 0) 42%), linear-gradient(160deg, #5db4e6 0%, #3a5fb4 52%, #5a3fa8 100%); box-shadow: 0 8px 22px rgba(60, 110, 210, .5), inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -10px 24px rgba(20, 20, 90, .25); }
   .gift-card.gc-garland .gift-title { text-shadow: 0 1px 3px rgba(10, 20, 80, .5); }
+  .gift-card.gc-lotus { background: radial-gradient(circle at 50% 30%, rgba(255, 255, 255, .32), rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 12% 90%, rgba(80, 230, 200, .3), rgba(80, 230, 200, 0) 42%), linear-gradient(160deg, #ff9ed2 0%, #b25fd8 50%, #3f3a9e 100%); box-shadow: 0 8px 22px rgba(170, 80, 210, .5), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -10px 24px rgba(40, 20, 110, .3); }
+  .gift-card.gc-lotus .gift-title { text-shadow: 0 1px 3px rgba(50, 10, 90, .55); }
+  .gift-fx.gfx-lotus .gift-art { filter: drop-shadow(0 6px 12px rgba(190, 70, 190, .55)); animation: giftGlow 2.4s ease-in-out infinite; }
   .gift-tile .gb, .gift-opt .gb { animation: none; }
+  .gift-tile .gfx-lotus .gift-art, .gift-opt .gfx-lotus .gift-art { animation: none; filter: drop-shadow(0 3px 6px rgba(190, 70, 190, .5)); }
   .gift-tile .gfx-garland .gift-art { filter: drop-shadow(0 3px 6px rgba(90, 170, 255, .5)); }
   @keyframes gbBlink { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .gift-fx .gf-rays, .gift-fx .gf-ring, .gift-fx .gift-art, .gift-art .hb, .gift-fx .gf-s, .gift-fx .gf-m, .gift-card::after, .gift-pop { animation: none; } .gift-fx .gf-s { opacity: .8; } }
@@ -1828,7 +1833,9 @@ function appendMessage(m) {
 }
 
 // ===== Подарки =====
-const GIFT_CATALOG = { heart: { name: "Сердечко", price: 30 }, garland: { name: "Гирлянда", price: 100, limit: 100 } };
+// secret: подарок виден в окне выбора, только если сервер отдал его в каталоге (лотос скрыт до 1.01.2027 20:00 МСК)
+const GIFT_CATALOG = { heart: { name: "Сердечко", price: 30 }, garland: { name: "Гирлянда", price: 100, limit: 100 }, lotus: { name: "Цветок лотоса", price: 99, limit: 250, secret: true } };
+const GIFT_OPEN = {};
 function giftBadge(key) { return GIFT_CATALOG[key] && GIFT_CATALOG[key].limit ? '<span class="gift-badge">Лимитированный</span>' : ""; }
 let giftUid = 0, giftSel = "heart";
 function giftGarlandArt() {
@@ -1859,6 +1866,7 @@ function giftGarlandArt() {
 }
 function giftArt(key) {
   if (key === "garland") return giftGarlandArt();
+  if (key === "lotus") return lotusGiftArt();
   const id = "gh" + key + (++giftUid);   // id у каждой картинки свой: одинаковые id ломали заливку (градиент брался из скрытого экрана)
   const P = "M50 88 C12 62 6 38 19 25 C30 14 45 19 50 31 C55 19 70 14 81 25 C94 38 88 62 50 88 Z";
   const heart = '<svg class="gift-art" viewBox="0 0 100 100" aria-hidden="true"><defs>'
@@ -1881,14 +1889,15 @@ function giftCardHtml(m, isOwn) {
 }
 function openGiftModal() {
   if (!currentChat || currentChat.other.is_group) return;
-  if (!GIFT_CATALOG[giftSel]) giftSel = "heart";
+  if (!GIFT_CATALOG[giftSel] || (GIFT_CATALOG[giftSel].secret && !GIFT_OPEN[giftSel])) giftSel = "heart";
   renderGiftPick(); setError("gift-error", ""); openModal("modal-gift");
-  api("/api/gifts/catalog").then(r => { (r.gifts || []).forEach(x => { if (GIFT_CATALOG[x.key] && x.limit) { GIFT_CATALOG[x.key].left = x.left; GIFT_CATALOG[x.key].price = x.price; } }); renderGiftPick(); }).catch(() => {});
+  api("/api/gifts/catalog").then(r => { (r.gifts || []).forEach(x => { if (!GIFT_CATALOG[x.key]) return; GIFT_OPEN[x.key] = true; if (x.limit) { GIFT_CATALOG[x.key].left = x.left; GIFT_CATALOG[x.key].price = x.price; } }); renderGiftPick(); }).catch(() => {});
 }
 function renderGiftPick() {
   const box = document.getElementById("gift-pick");
-  box.innerHTML = Object.keys(GIFT_CATALOG).map(k => '<button type="button" class="gift-opt' + (k === giftSel ? ' sel' : '') + ' gc-' + k + '" data-k="' + k + '">' + giftBadge(k) + giftArt(k) + '<div class="gift-title">' + escapeHtml(GIFT_CATALOG[k].name) + '</div><div class="gift-price">' + GIFT_CATALOG[k].price + ' Di</div></button>').join("");
+  box.innerHTML = Object.keys(GIFT_CATALOG).filter(k => !GIFT_CATALOG[k].secret || GIFT_OPEN[k]).map(k => '<button type="button" class="gift-opt' + (k === giftSel ? ' sel' : '') + ' gc-' + k + '" data-k="' + k + '">' + giftBadge(k) + giftArt(k) + '<div class="gift-title">' + escapeHtml(GIFT_CATALOG[k].name) + '</div><div class="gift-price">' + GIFT_CATALOG[k].price + ' Di</div></button>').join("");
   box.querySelectorAll(".gift-opt").forEach(b => b.onclick = () => { giftSel = b.dataset.k; renderGiftPick(); });
+  if (GIFT_CATALOG[giftSel].secret && !GIFT_OPEN[giftSel]) giftSel = "heart";
   const g = GIFT_CATALOG[giftSel];
   const left = g.limit && g.left != null ? '<br>Осталось <b>' + g.left + '</b> из ' + g.limit : "";
   document.getElementById("gift-info").innerHTML = "«" + escapeHtml(g.name) + "»: <b>" + g.price + " Di</b> · У вас: <b>" + (parseFloat(currentUser.balance) || 0).toFixed(2) + " Di</b>" + left;
@@ -1977,6 +1986,7 @@ function nftBulb(m, x, y, i) {
   return "";
 }
 function nftArt(nft) {
+  if (nft.key === "lotus") return lotusNftArt(nft);
   const m = NFT_MODELS[(Number(nft.model) || 1) - 1] || NFT_MODELS[0], bg = NFT_BGS[Number(nft.bg) || 0] || NFT_BGS[0], id = "nf" + (++giftUid);
   const sw = [[13.2, 36.3], [27, 44], [40.8, 38.7], [59.2, 38.7], [73, 44], [86.8, 36.3]], W = "M4 24 Q27 62 50 28 Q73 62 96 24";
   return '<svg class="nft-svg" viewBox="0 0 100 100" aria-hidden="true"><defs>'
@@ -1989,8 +1999,97 @@ function nftArt(nft) {
     + sw.map((p, i) => nftBulb(m, p[0], p[1], i)).join("") + '</g>'
     + '<text x="95" y="95" font-size="9" font-weight="800" fill="#fff" fill-opacity=".9" text-anchor="end">#' + (Number(nft.no) || 0) + '</text></svg>';
 }
+// ===== «Цветок лотоса»: 30 моделей, картинки рисуются кодом =====
+function lotusHex(c){return [1,3,5].map(i=>parseInt(c.slice(i,i+2),16))}
+function lotusMix(a,b,t){const A=lotusHex(a),B=lotusHex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+const LOTUS_STAR='M0-6L1.8-1.8L6 0L1.8 1.8L0 6L-1.8 1.8L-6 0L-1.8-1.8Z';
+const LOTUS_SP=[[100,70],[78,92],[122,92],[60,118],[140,118],[100,110],[88,132],[112,132],[72,78],[128,78],[50,100],[150,100],[100,52],[100,128]];
+const LOTUS_MODELS=[
+ {n:'Лотос красный с AI',nopod:1,bg:'night',c:['#a30018','#ff4f62'],top:()=>`<text x="100" y="118" text-anchor="middle" font-family="Arial Black,Arial" font-weight="900" font-size="34" fill="#fff" stroke="#ff2b45" stroke-width="1.5" style="filter:drop-shadow(0 0 6px #ff4f62)">AI</text>`,glow:'#ff2b45'},
+ {n:'Лотос радужный переливающийся',bg:'night',rainbow:1,ov:()=>`<path d="M20 190L120 60L150 70L60 190Z" fill="#fff" opacity=".22"/>`,glow:'#ffffff'},
+ {n:'Лотос космический',bg:'night',c:['#1a0f4a','#7a3fe0'],ov:()=>LOTUS_SP.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i%3?1.1:1.8}" fill="#fff"/>`).join('')+`<ellipse cx="100" cy="90" rx="30" ry="14" fill="#ff6bd6" opacity=".35" transform="rotate(-30 100 90)"/>`,glow:'#7a3fe0'},
+ {n:'Чёрный лотос',bg:'slate',c:['#000000','#3b3b48'],stroke:'#9a9aae'},
+ {n:'Лотос звёздный',bg:'night',c:['#d9a400','#fff2a0'],ov:()=>LOTUS_SP.map(([x,y],i)=>`<path d="${LOTUS_STAR}" transform="translate(${x} ${y}) scale(${i%2?.9:1.3})" fill="#fff"/>`).join(''),glow:'#ffe46b'},
+ {n:'Лотос будильник',nopod:1,bg:'dusk',c:['#ff4f8b','#ffc2dc'],clock:1},
+ {n:'Светящийся лотос',bg:'night',c:['#fff176','#fffde0'],glow:'#ffe84a',strongGlow:1},
+ {n:'Белый лотос',bg:'ocean',c:['#d9dff0','#ffffff']},
+ {n:'Розовый лотос',bg:'forest',c:['#ff4f9d','#ffc9e1']},
+ {n:'Красный лотос',bg:'teal',c:['#b00020','#ff5a6a']},
+ {n:'Огненный лотос',bg:'night',c:['#c1121f','#ffb703'],flames:1,glow:'#ff7b00'},
+ {n:'Стеклянный лотос',bg:'night',c:['#9fd8ff','#eaf7ff'],glass:1},
+ {n:'Бриллиантовый лотос',bg:'night',c:['#7fe6ff','#ffffff'],facets:1,sparkle:1,glow:'#a8f1ff'},
+ {n:'Золотой лотос',bg:'plum',c:['#a6760a','#ffe27a'],stroke:'#fff3b0',ov:()=>`<path d="M30 190L110 50L135 60L70 190Z" fill="#fff" opacity=".3"/>`},
+ {n:'Ультра фиолетовый лотос',bg:'night',c:['#3d00e0','#c77dff'],glow:'#8a3dff',strongGlow:1,stroke:'#e0b3ff'},
+ {n:'Электрический лотос',bg:'night',c:['#1e5bff','#8ff0ff'],bolts:1,glow:'#37d5ff'},
+ {n:'Неоновый лотос',bg:'night',c:['#16041f','#2a0a3a'],neon:1,glow:'#ff2bd6'},
+ {n:'Бирюзовый лотос',bg:'plum',c:['#00a99d','#86f5e8']},
+ {n:'Денежный лотос',bg:'forest',c:['#0f7a2d','#7ee08a'],ov:()=>LOTUS_SP.slice(0,9).map(([x,y])=>`<text x="${x}" y="${y+4}" text-anchor="middle" font-family="Arial" font-weight="900" font-size="12" fill="#d6ffd9" opacity=".75">$</text>`).join(''),coins:1},
+ {n:'Сиреневый лотос',bg:'teal',c:['#9b6bd6','#e6d2ff']},
+ {n:'Бежевый лотос',bg:'ocean',c:['#c9a574','#f8ebd4']},
+ {n:'Лотос с жареной картошкой',nopod:1,bg:'dusk',c:['#e0a526','#fff0b3'],fries:1},
+ {n:'Синий лотос',bg:'gold',c:['#0f48b8','#6fa8ff']},
+ {n:'Бордовый лотос',bg:'ocean',c:['#4a0719','#a3223f']},
+ {n:'Сырный лотос',bg:'plum',c:['#ffae00','#ffe46b'],ov:()=>[[88,70,6],[112,86,8],[76,104,5],[128,108,7],[100,122,6],[62,84,4],[140,90,5],[96,96,4]].map(([x,y,r])=>`<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r*.8}" fill="#d98a00" opacity=".75"/>`).join('')},
+ {n:'Зелёный лотос',bg:'slate',c:['#16863a','#8be59b']},
+ {n:'Голубой лотос',bg:'forest',c:['#2f9de0','#c4ecff']},
+ {n:'Коричневый лотос',bg:'teal',c:['#5e3416','#b87a46']},
+ {n:'Лотос мороженое',nopod:1,bg:'night',ice:1,c:['#ff8fc0','#fff0f6']},
+ {n:'Космический лотос II',bg:'night',c:['#052a5c','#35e0d0'],ov:()=>`<ellipse cx="100" cy="96" rx="34" ry="10" fill="none" stroke="#fff" stroke-width="2" opacity=".6" transform="rotate(-20 100 96)"/><circle cx="100" cy="96" r="14" fill="#ffb27a" opacity=".9"/>`+LOTUS_SP.slice(0,8).map(([x,y])=>`<circle cx="${x}" cy="${y-8}" r="1.3" fill="#fff"/>`).join(''),glow:'#35e0d0'}
+];
+function lotusParts(m){
+ const id='lt'+(++giftUid);
+ const P=(L,w)=>`M0 0C${-w} ${-L*.25} ${-w*.9} ${-L*.7} 0 ${-L}C${w*.9} ${-L*.7} ${w} ${-L*.25} 0 0Z`;
+ const back=[-74,-37,0,37,74].map(a=>({a,L:80,w:24,row:0})), front=[-56,-19,19,56].map(a=>({a,L:70,w:23,row:1}));
+ const all=[...back,...front]; let defs='', pet='';
+ all.forEach((p,k)=>{
+  let c1,c2;
+  if(m.rainbow){const h=(k*40)%360;c1=`hsl(${h} 90% 45%)`;c2=`hsl(${(h+40)%360} 100% 75%)`;}
+  else{c1=m.c[0];c2=m.c[1]; if(p.row==0){c1=lotusMix(c1,'#000000',.25);c2=lotusMix(c2,'#000000',.2)}}
+  defs+=`<linearGradient id="${id}g${k}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+  const d=P(p.L,p.w); p.d=d;
+  let fill=`url(#${id}g${k})`, st=m.stroke?`stroke="${m.stroke}" stroke-width="1.6"`:`stroke="rgba(255,255,255,.35)" stroke-width="1"`;
+  if(m.glass){fill='rgba(190,230,255,.38)';st='stroke="#fff" stroke-width="2"'}
+  if(m.neon){fill=`url(#${id}g${k})`;st=`stroke="${k%2?'#19f0ff':'#ff2bd6'}" stroke-width="2.4"`}
+  pet+=`<path d="${d}" transform="translate(100 150) rotate(${p.a})" fill="${fill}" ${st}/>`;
+  if(m.neon)pet+=`<path d="${d}" transform="translate(100 150) rotate(${p.a}) scale(.7)" fill="none" stroke="${k%2?'#ff2bd6':'#19f0ff'}" stroke-width="1.4" opacity=".9"/>`;
+ });
+ const clip=`<clipPath id="${id}c">${all.map(p=>`<path d="${p.d}" transform="translate(100 150) rotate(${p.a})"/>`).join('')}</clipPath>`;
+ const glow=m.glow?`<filter id="${id}f" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="${m.strongGlow?9:5}" result="b"/><feFlood flood-color="${m.glow}" flood-opacity=".9"/><feComposite in2="b" operator="in" result="g"/><feMerge><feMergeNode in="g"/>${m.strongGlow?'<feMergeNode in="g"/>':''}<feMergeNode in="SourceGraphic"/></feMerge></filter>`:'';
+ let top='';
+ if(m.facets)top+=`<g clip-path="url(#${id}c)" stroke="#fff" stroke-width="1" opacity=".7" fill="none">${all.map(p=>`<path d="M0 0L${-p.w*.6} ${-p.L*.5}L0 ${-p.L}M0 0L${p.w*.6} ${-p.L*.5}M${-p.w*.6} ${-p.L*.5}L${p.w*.6} ${-p.L*.5}" transform="translate(100 150) rotate(${p.a})"/>`).join('')}</g>`;
+ if(m.ov)top+=`<g clip-path="url(#${id}c)">${m.ov()}</g>`;
+ if(m.glass)top+=`<g clip-path="url(#${id}c)"><path d="M40 170L100 60L112 66L58 170Z" fill="#fff" opacity=".45"/><path d="M130 160L150 110L156 114L142 160Z" fill="#fff" opacity=".35"/></g>`;
+ if(m.top)top+=m.top();
+ if(m.sparkle)top+=[[60,70,1.4],[145,62,1.8],[100,36,1.1],[160,115,1.2],[40,120,1]].map(([x,y,s])=>`<path d="${LOTUS_STAR}" transform="translate(${x} ${y}) scale(${s})" fill="#fff" style="filter:drop-shadow(0 0 4px #fff)"/>`).join('');
+ if(m.bolts)top+=[[58,70],[142,66],[100,34]].map(([x,y])=>`<path d="M${x} ${y}l-8 16h7l-5 16 14-20h-8l6-12z" fill="#fff36b" stroke="#fff" stroke-width=".6" style="filter:drop-shadow(0 0 4px #ffe14a)"/>`).join('');
+ if(m.flames)top+=[[44,78,.8],[100,40,1.1],[156,78,.8],[72,56,.7],[128,56,.7]].map(([x,y,s])=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 22C-14 14-12-2 0-18C2-8 14-2 12 12C11 18 6 22 0 22Z" fill="#ff7b00"/><path d="M0 22C-7 16-5 6 0-4C2 2 8 6 6 14C5 18 3 21 0 22Z" fill="#ffd60a"/></g>`).join('');
+ if(m.coins)top+=[[58,84],[142,84]].map(([x,y])=>`<g><circle cx="${x}" cy="${y}" r="11" fill="#ffd23f" stroke="#b8860b" stroke-width="2"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-family="Arial" font-weight="900" font-size="13" fill="#8a5a00">$</text></g>`).join('');
+ if(m.ice)top+=`<g clip-path="url(#${id}c)">${all.map((p,k)=>`<path d="${p.d}" transform="translate(100 150) rotate(${p.a})" fill="${['#ff8fc0','#fff3e0','#9ff0d0','#ffc7a0','#c8b0ff'][k%5]}" opacity=".85"/>`).join('')}${LOTUS_SP.map(([x,y],k)=>`<rect x="${x}" y="${y}" width="6" height="2" rx="1" fill="${['#ff3d71','#3dc1ff','#ffe14a','#7bff7b'][k%4]}" transform="rotate(${k*37} ${x} ${y})"/>`).join('')}</g><circle cx="100" cy="146" r="10" fill="#e0102f" stroke="#8a0016" stroke-width="2"/><path d="M100 136q4-14 14-18" stroke="#2e8b3a" stroke-width="2.5" fill="none"/>`;
+ if(m.clock)top+=`<g><circle cx="86" cy="86" r="9" fill="#ffc400" stroke="#a87b00" stroke-width="1.5" transform="rotate(-25 100 100)"/><circle cx="114" cy="86" r="9" fill="#ffc400" stroke="#a87b00" stroke-width="1.5" transform="rotate(25 100 100)"/><circle cx="100" cy="116" r="31" fill="#fff" stroke="#e0245e" stroke-width="5"/><path d="M100 116V96M100 116L114 124" stroke="#222" stroke-width="3.5" stroke-linecap="round"/><circle cx="100" cy="116" r="3" fill="#e0245e"/><path d="M80 146l-6 10M120 146l6 10" stroke="#a87b00" stroke-width="4" stroke-linecap="round"/></g>`;
+ if(m.fries)top+=`<text x="100" y="120" text-anchor="middle" font-size="64">🍟</text>`;
+ let pod=`<ellipse cx="100" cy="146" rx="9" ry="6" fill="#ffd23f" stroke="#b8860b"/>`;
+ if(m.nopod)pod='';
+ const water=`<ellipse cx="100" cy="168" rx="86" ry="15" fill="#fff" opacity=".18"/><ellipse cx="100" cy="164" rx="66" ry="10" fill="#1f9a5a" opacity=".95"/><path d="M34 170q66 14 132 0" stroke="#fff" stroke-width="1.6" fill="none" opacity=".4"/>`;
+ return {defs:defs+clip+glow,body:water+`<g ${m.glow?`filter="url(#${id}f)"`:''}>${pet}</g>`+top+pod};
+}
+function lotusGiftArt() {
+  const p = lotusParts(LOTUS_MODELS[8]);
+  return '<div class="gift-fx gfx-lotus"><i class="gf-rays"></i><svg class="gift-art" viewBox="0 0 200 200" aria-hidden="true"><defs>' + p.defs + '</defs>' + p.body + '</svg>'
+    + '<i class="gf-s gf-s1"></i><i class="gf-s gf-s2"></i><i class="gf-s gf-s3"></i><i class="gf-s gf-s4"></i><i class="gf-s gf-s5"></i></div>';
+}
+function lotusNftArt(nft) {
+  const m = LOTUS_MODELS[(Number(nft.model) || 1) - 1] || LOTUS_MODELS[0], bg = NFT_BGS[Number(nft.bg) || 0] || NFT_BGS[0], id = "nf" + (++giftUid), p = lotusParts(m);
+  return '<svg class="nft-svg" viewBox="0 0 100 100" aria-hidden="true"><defs>'
+    + '<linearGradient id="' + id + 'b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + bg[1] + '"/><stop offset="1" stop-color="' + bg[2] + '"/></linearGradient>'
+    + '<radialGradient id="' + id + 'g" cx=".5" cy=".55" r=".55"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+    + nftPattern(Number(nft.pattern) || 0, id + 'p') + p.defs + '</defs>'
+    + '<rect width="100" height="100" fill="url(#' + id + 'b)"/><rect width="100" height="100" fill="url(#' + id + 'p)"/><rect width="100" height="100" fill="url(#' + id + 'g)"/>'
+    + '<g transform="translate(0 3) scale(.5)">' + p.body + '</g>'
+    + '<text x="95" y="95" font-size="9" font-weight="800" fill="#fff" fill-opacity=".9" text-anchor="end">#' + (Number(nft.no) || 0) + '</text></svg>';
+}
 function nftInfoLines(nft) {
-  const m = NFT_MODELS[(Number(nft.model) || 1) - 1] || NFT_MODELS[0], bg = NFT_BGS[Number(nft.bg) || 0] || NFT_BGS[0];
+  const ML = nft.key === "lotus" ? LOTUS_MODELS : NFT_MODELS;
+  const m = ML[(Number(nft.model) || 1) - 1] || ML[0], bg = NFT_BGS[Number(nft.bg) || 0] || NFT_BGS[0];
   return { name: m.n, line: "Фон: " + bg[0] + " · Узор: " + NFT_PATS[Number(nft.pattern) || 0] };
 }
 function openNftModal(nft) {
@@ -1998,8 +2097,8 @@ function openNftModal(nft) {
   document.getElementById("nft-view").innerHTML = '<div class="nft-big">' + nftArt(nft) + '</div><div class="gift-title" style="margin-top:10px;font-weight:800;font-size:17px;">' + escapeHtml(i.name) + '</div><div style="color:#ff8fc0;font-weight:800;margin-top:2px;">NFT #' + (Number(nft.no) || 0) + '</div><div style="font-size:13px;color:#7e8b99;margin-top:4px;">' + escapeHtml(i.line) + '</div>';
   openModal("modal-nft");
 }
-async function nftConvert(userId, blockId, gridId, gid, price) {
-  if (!confirm("Превратить гирлянду в NFT за " + price + " Di?\nМодель, фон и узор выпадут случайно. Отменить нельзя.")) return;
+async function nftConvert(userId, blockId, gridId, gid, price, what) {
+  if (!confirm("Превратить " + (what || "подарок") + " в NFT за " + price + " Di?\nМодель, фон и узор выпадут случайно. Отменить нельзя.")) return;
   try {
     const r = await api("/api/gifts/" + gid + "/nft", { method: "POST" });
     if (r.balance != null && currentUser) currentUser.balance = r.balance;
@@ -2013,11 +2112,11 @@ async function loadGifts(userId, blockId, gridId, mine) {
   try {
     const r = await api("/api/gifts/of/" + userId);
     if (!r.gifts || !r.gifts.length) return;
-    grid.innerHTML = r.gifts.map(g => '<div class="gift-tile' + (g.hidden ? ' is-hidden' : '') + (g.nft ? ' is-nft' : '') + '"' + (g.nft ? ' data-nft="' + g.id + '"' : '') + '>' + (g.nft ? '<span class="gift-badge nft">NFT #' + (Number(g.nft.no) || 0) + '</span><div class="nft-art">' + nftArt(g.nft) + '</div><div style="font-size:11px;">' + escapeHtml(nftInfoLines(g.nft).name) + '</div>' : giftBadge(g.key) + giftArt(g.key) + '<div>' + escapeHtml(g.name) + '</div>') + (g.series_no ? '<div class="gift-ser">№' + g.series_no + ' из ' + g.limit + '</div>' : '') + (g.nft_price && mine ? '<button class="gift-nft-btn" type="button" data-gid="' + g.id + '" data-price="' + g.nft_price + '">В NFT · ' + g.nft_price + ' Di</button>' : '') + '<div style="color:#7e8b99;">' + (g.sender ? 'от ' + escapeHtml(g.sender.first_name || g.sender.username || "—") : '') + '</div>' + (mine ? '<button class="gift-hide" type="button" data-gid="' + g.id + '" data-h="' + (g.hidden ? 0 : 1) + '">' + (g.hidden ? "Показать" : "Скрыть") + '</button>' : '') + '</div>').join("");
+    grid.innerHTML = r.gifts.map(g => '<div class="gift-tile' + (g.hidden ? ' is-hidden' : '') + (g.nft ? ' is-nft' : '') + '"' + (g.nft ? ' data-nft="' + g.id + '"' : '') + '>' + (g.nft ? '<span class="gift-badge nft">NFT #' + (Number(g.nft.no) || 0) + '</span><div class="nft-art">' + nftArt(g.nft) + '</div><div style="font-size:11px;">' + escapeHtml(nftInfoLines(g.nft).name) + '</div>' : giftBadge(g.key) + giftArt(g.key) + '<div>' + escapeHtml(g.name) + '</div>') + (g.series_no ? '<div class="gift-ser">№' + g.series_no + ' из ' + g.limit + '</div>' : '') + (g.nft_price && mine ? '<button class="gift-nft-btn" type="button" data-gid="' + g.id + '" data-price="' + g.nft_price + '" data-what="' + (g.key === "lotus" ? "лотос" : "гирлянду") + '">В NFT · ' + g.nft_price + ' Di</button>' : '') + '<div style="color:#7e8b99;">' + (g.sender ? 'от ' + escapeHtml(g.sender.first_name || g.sender.username || "—") : '') + '</div>' + (mine ? '<button class="gift-hide" type="button" data-gid="' + g.id + '" data-h="' + (g.hidden ? 0 : 1) + '">' + (g.hidden ? "Показать" : "Скрыть") + '</button>' : '') + '</div>').join("");
     block.style.display = "block";
     const byId = {}; r.gifts.forEach(g => { byId[g.id] = g; });
     grid.querySelectorAll(".gift-tile[data-nft]").forEach(t => t.onclick = e => { if (e.target.closest("button")) return; const g = byId[t.dataset.nft]; if (g && g.nft) openNftModal(g.nft); });
-    grid.querySelectorAll(".gift-nft-btn").forEach(b => b.onclick = () => nftConvert(userId, blockId, gridId, b.dataset.gid, b.dataset.price));
+    grid.querySelectorAll(".gift-nft-btn").forEach(b => b.onclick = () => nftConvert(userId, blockId, gridId, b.dataset.gid, b.dataset.price, b.dataset.what));
     if (mine) grid.querySelectorAll(".gift-hide").forEach(b => b.onclick = async () => { try { await api("/api/gifts/" + b.dataset.gid + "/hide", { method: "POST", body: JSON.stringify({ hidden: b.dataset.h === "1" }) }); loadGifts(userId, blockId, gridId, true); } catch (e) { alert(e.message); } });
   } catch (e) { /* без подарков профиль работает как раньше */ }
 }

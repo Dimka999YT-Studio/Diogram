@@ -1,4 +1,5 @@
-"""Подарки (миграция supabase/migrations/20261215_gifts.sql). Подарки: «Сердечко» 30 Di, «Гирлянда» 100 Di (лимитированная, тираж 100, номер выдачи series_no; миграция 20261216_gift_limited.sql).
+"""Подарки (миграция supabase/migrations/20261215_gifts.sql). Подарки: «Сердечко» 30 Di, «Гирлянда» 100 Di (лимитированная, тираж 100, номер выдачи series_no; миграция 20261216_gift_limited.sql),
+«Цветок лотоса» 99 Di (тираж 250, в магазине с 1.01.2027 20:00 МСК, до этого сервер его не отдаёт и не продаёт; миграция 20261218_lotus_nft_per_gift.sql).
 Покупает отправитель (Di списываются атомарно), подарок уходит в личный чат сообщением типа gift
 (file_type = ключ подарка, чтобы клиент нарисовал нужную картинку) и ложится в коллекцию получателя (user_gifts).
 Порядок: списать Di -> сообщение -> строка коллекции; при сбое на любом шаге всё откатывается (Di возвращаются, сообщение удаляется)."""
@@ -6,59 +7,91 @@ import os, secrets
 from datetime import datetime, timezone, timedelta
 from db import supabase, save_message, spend_balance, add_balance, get_user_by_id
 
+MSK = timezone(timedelta(hours=3))
 GIFTS = {
     "heart": {"name": "Сердечко", "emoji": "❤️", "price": 30},
     "garland": {"name": "Гирлянда", "emoji": "✨", "price": 100, "limit": 100},
+    # «Цветок лотоса»: до open_at (переменная LOTUS_OPEN_AT, ISO) подарка для клиентов нет: ни в каталоге, ни в продаже
+    "lotus": {"name": "Цветок лотоса", "emoji": "🌸", "price": 99, "limit": 250,
+              "open_env": "LOTUS_OPEN_AT", "open_default": datetime(2027, 1, 1, 20, 0, tzinfo=MSK)},
 }
 LIST_MAX = 200
 
-# NFT-гирлянды (миграция 20261217_gift_nft.sql): с 31.12 23:53 МСК владелец может превратить свою «Гирлянду» в NFT за Di
-# (цена зависит от номера гирлянды в тираже). Модель (1..NFT_MODELS), фон и узор выпадают случайно, номер NFT выдаёт SQL-функция.
-# До даты сервер вообще не отдаёт NFT-поля и цены. Для проверки дату можно сдвинуть переменной NFT_OPEN_AT (ISO, например 2026-12-31T23:53:00+03:00).
-NFT_MODELS, NFT_BGS, NFT_PATTERNS = 25, 8, 8
-NFT_KEY = "garland"
-NFT_OPEN_DEFAULT = datetime(2026, 12, 31, 23, 53, tzinfo=timezone(timedelta(hours=3)))
+# NFT (миграции 20261217_gift_nft.sql и 20261218_lotus_nft_per_gift.sql): с даты open_default владелец может превратить свой подарок в NFT за Di
+# (цена зависит от номера подарка в тираже: tiers = (последний номер диапазона, цена)). Модель (1..models), фон и узор выпадают случайно,
+# номер NFT выдаёт SQL-функция отдельно для каждого подарка (#1.. у гирлянды и #1.. у лотоса). До даты сервер вообще не отдаёт NFT-поля и цены.
+# Для проверки дату можно сдвинуть переменной (ISO, например 2026-12-31T23:53:00+03:00): NFT_OPEN_AT у гирлянды, NFT_OPEN_AT_LOTUS у лотоса.
+NFT = {
+    "garland": {"models": 25, "env": "NFT_OPEN_AT", "open_default": datetime(2026, 12, 31, 23, 53, tzinfo=MSK),
+                "tiers": ((10, 599), (50, 100), (100, 25))},
+    "lotus": {"models": 30, "env": "NFT_OPEN_AT_LOTUS", "open_default": datetime(2027, 2, 28, 23, 50, tzinfo=MSK),
+              "tiers": ((10, 1005), (50, 501), (100, 499), (202, 250), (250, 101))},
+}
+NFT_BGS, NFT_PATTERNS = 8, 8
+NFT_NOT_YET = "Пока недоступно"
+# оставлено для старых имён
+NFT_MODELS = NFT["garland"]["models"]; NFT_KEY = "garland"; NFT_OPEN_DEFAULT = NFT["garland"]["open_default"]
 
 
-def nft_open_at():
-    raw = (os.environ.get("NFT_OPEN_AT") or "").strip()
+def _env_date(name, default):
+    raw = (os.environ.get(name) or "").strip() if name else ""
     if raw:
         try:
             d = datetime.fromisoformat(raw)
-            return d if d.tzinfo else d.replace(tzinfo=timezone(timedelta(hours=3)))
+            return d if d.tzinfo else d.replace(tzinfo=MSK)
         except Exception: pass
-    return NFT_OPEN_DEFAULT
+    return default
 
 
-def nft_is_open(): return datetime.now(timezone.utc) >= nft_open_at()
+def gift_open_at(key):
+    g = GIFTS.get(key) or {}
+    return _env_date(g.get("open_env"), g.get("open_default")) if g.get("open_default") else None
 
 
-def nft_price(series_no):
-    """Цена превращения по номеру гирлянды в тираже: №1-10 = 599 Di, №11-50 = 100 Di, №51-100 = 25 Di."""
-    if not series_no or series_no < 1: return None
-    if series_no <= 10: return 599
-    if series_no <= 50: return 100
-    return 25
+def gift_is_open(key):
+    """Подарок есть в продаже (у «Сердечка» и «Гирлянды» даты нет, они открыты всегда)."""
+    d = gift_open_at(key)
+    return d is None or datetime.now(timezone.utc) >= d
+
+
+def nft_open_at(key="garland"):
+    c = NFT[key]; return _env_date(c["env"], c["open_default"])
+
+
+def nft_is_open(key="garland"): return key in NFT and datetime.now(timezone.utc) >= nft_open_at(key)
+
+
+def nft_price(series_no, key="garland"):
+    """Цена превращения по номеру подарка в тираже (гирлянда: №1-10 = 599 Di, №11-50 = 100, №51-100 = 25;
+    лотос: №1-10 = 1005, №11-50 = 501, №51-100 = 499, №101-202 = 250, №203-250 = 101)."""
+    c = NFT.get(key)
+    if not c or not series_no or series_no < 1: return None
+    for last, price in c["tiers"]:
+        if series_no <= last: return price
+    return None
 
 
 def _nft_view(r):
     if r.get("nft_no") is None: return None
-    return {"no": r["nft_no"], "model": r.get("nft_model"), "bg": r.get("nft_bg"), "pattern": r.get("nft_pattern"), "at": r.get("nft_at")}
+    return {"key": r.get("gift_key"), "no": r["nft_no"], "model": r.get("nft_model"), "bg": r.get("nft_bg"), "pattern": r.get("nft_pattern"), "at": r.get("nft_at")}
 
 
 def make_nft(user, gift_id):
-    """Превращает гирлянду пользователя в NFT. Возвращает (строка подарка, ошибка). Di списываются до, при любом сбое возвращаются."""
-    if not nft_is_open(): return None, "Пока недоступно"
+    """Превращает подарок пользователя (гирлянду или лотос) в NFT. Возвращает (строка подарка, ошибка). Di списываются до, при любом сбое возвращаются.
+    Ошибка NFT_NOT_YET значит, что дата этого подарка ещё не наступила."""
     rows = supabase.table("user_gifts").select("*").eq("id", gift_id).eq("recipient_id", user["id"]).limit(1).execute().data
     r = rows[0] if rows else None
-    if not r or r["gift_key"] != NFT_KEY: return None, "Подарок не найден"
+    if not r or r["gift_key"] not in NFT: return None, "Подарок не найден"
+    key = r["gift_key"]
+    if not nft_is_open(key): return None, NFT_NOT_YET
     if r.get("nft_no") is not None: return None, "Уже превращено"
-    price = nft_price(r.get("series_no"))
+    price = nft_price(r.get("series_no"), key)
     if not price: return None, "Этот подарок нельзя превратить"
-    ok, err = spend_balance(user["id"], price, f"Превращение гирлянды №{r.get('series_no')}")
+    name = GIFTS[key]["name"]
+    ok, err = spend_balance(user["id"], price, f"Превращение в NFT: «{name}» №{r.get('series_no')}")
     if not ok: return None, err or "Недостаточно Di"
     try:
-        res = supabase.rpc("gift_make_nft", {"p_gift": gift_id, "p_owner": user["id"], "p_model": 1 + secrets.randbelow(NFT_MODELS),
+        res = supabase.rpc("gift_make_nft", {"p_gift": gift_id, "p_owner": user["id"], "p_model": 1 + secrets.randbelow(NFT[key]["models"]),
                                              "p_bg": secrets.randbelow(NFT_BGS), "p_pattern": secrets.randbelow(NFT_PATTERNS)}).execute().data
         if isinstance(res, list): res = res[0] if res else None
         if not res or res.get("error"): raise RuntimeError(f"отказ функции: {res!r}")
@@ -81,6 +114,7 @@ def issued(key):
 def catalog():
     out = []
     for k, g in GIFTS.items():
+        if not gift_is_open(k): continue   # до даты подарка для клиентов нет
         row = {"key": k, "name": g["name"], "emoji": g["emoji"], "price": g["price"]}
         if g.get("limit"):
             n = issued(k); row["limit"] = g["limit"]; row["left"] = None if n is None else max(0, g["limit"] - n)
@@ -91,7 +125,7 @@ def catalog():
 def send(sender, recipient_id, chat_id, key):
     """Возвращает (результат, ошибка). Все проверки доступа (чат, приватность, бан) делает вызывающий."""
     g = GIFTS.get(key)
-    if not g: return None, "Такого подарка нет"
+    if not g or not gift_is_open(key): return None, "Такого подарка нет"
     price = int(g["price"]); limit = g.get("limit")
     if limit:   # быстрая проверка до списания Di; окончательно номер выдаёт SQL-функция под блокировкой
         n = issued(key)
@@ -132,17 +166,17 @@ def of_user(owner_id, viewer_id):
     for sid in {r["sender_id"] for r in rows}:
         u = get_user_by_id(sid)
         if u: senders[sid] = {"id": u["id"], "first_name": u.get("first_name"), "username": u.get("username")}
-    out = []; opened = nft_is_open()
+    out = []
     for r in rows:
         g = GIFTS.get(r["gift_key"])
         if not g: continue
         out.append({"id": r["id"], "key": r["gift_key"], "name": g["name"], "emoji": g["emoji"], "hidden": bool(r["hidden"]),
                     "created_at": r["created_at"], "sender": senders.get(r["sender_id"]),
                     "series_no": r.get("series_no"), "limit": g.get("limit")})
-        if opened:
+        if nft_is_open(r["gift_key"]):
             nv = _nft_view(r)
             if nv: out[-1]["nft"] = nv
-            elif owner_id == viewer_id and r["gift_key"] == NFT_KEY and nft_price(r.get("series_no")): out[-1]["nft_price"] = nft_price(r.get("series_no"))
+            elif owner_id == viewer_id and nft_price(r.get("series_no"), r["gift_key"]): out[-1]["nft_price"] = nft_price(r.get("series_no"), r["gift_key"])
     return out
 
 
