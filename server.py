@@ -76,6 +76,7 @@ import gaming
 import gold
 import vnumbers
 import tg_game
+import dg
 import orgs
 import emoji
 import gifts
@@ -2298,6 +2299,26 @@ def api_tg_game_claim():
     if not check_rate_limit("tgclaim_" + str(d.get("tg_id")), 60, 60): return jsonify({"error": "Слишком часто"}), 429
     st, data = tg_game.claim(to_int(d.get("tg_id")), str_field(d, "task_id"))
     code = 200 if st == "ok" else 400 if st == "bad" else 409 if st in ("already", "cap") else 403 if st in ("not_linked", "too_new") else 404
+    return jsonify(dict(data, status=st)), code
+
+@app.route("/api/tg/dg", methods=["POST"])
+def api_tg_dg():
+    """Сервер игры Arrow Puzzle: DG coin. {tg_id, action: state|ad_start|ad_done|exchange|spin|case|gc_claim, purpose?, amount?}.
+    tg_id игра берёт из проверенной подписи Telegram (initData), ключ X-Game-Key как у /api/tg/game/*."""
+    if not game_key_ok(): return jsonify({"error": "Нет доступа"}), 403
+    d = json_body()
+    tg = to_int(d.get("tg_id"))
+    if not check_rate_limit("tgdg_" + str(tg), 60, 60): return jsonify({"error": "Слишком часто"}), 429
+    act = str_field(d, "action")
+    if act == "state": st, data = dg.state(tg)
+    elif act == "ad_start": st, data = dg.ad_start(tg, str_field(d, "purpose"))
+    elif act == "ad_done": st, data = dg.ad_done(tg)
+    elif act == "exchange": st, data = dg.exchange(tg, to_int(d.get("amount")))
+    elif act == "spin": st, data = dg.spin(tg)
+    elif act == "case": st, data = dg.open_case(tg)
+    elif act == "gc_claim": st, data = dg.gc_claim(tg)
+    else: return jsonify({"error": "Неизвестное действие"}), 400
+    code = 200 if st == "ok" else 400 if st == "bad" else 500 if st == "fail" else 409
     return jsonify(dict(data, status=st)), code
 
 @app.route("/api/tg/state")
