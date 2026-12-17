@@ -574,7 +574,7 @@ def _csp():
     vh = videos.host_url()   # второй проект Supabase с видео: ролики, постеры и прямая загрузка из браузера
     return ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
             f"img-src 'self' data: blob: {storage} {vh}; media-src 'self' blob: {storage} {vh}; connect-src 'self' {vh}; font-src 'self'; "
-            "frame-src https://acceptable.a-ads.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+            "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 CSP_HEADER = _csp()
 
 @app.after_request
