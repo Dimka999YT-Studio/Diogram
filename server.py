@@ -1523,7 +1523,8 @@ def api_gifts_nft(gift_id):
     user = get_current_user()
     if not user: return jsonify({"error": "Не авторизован"}), 401
     if not check_rate_limit(f"giftnft_{user['id']}", 10, 60): return jsonify({"error": "Слишком часто. Подожди минуту."}), 429
-    res, err = gifts.make_nft(user, gift_id)
+    exp = to_int(json_body().get("price"), None)
+    res, err = gifts.make_nft(user, gift_id, exp)
     if err: return jsonify({"error": err}), (403 if err == gifts.NFT_NOT_YET else 400)
     update_last_seen(user["id"])
     fresh = get_user_by_id(user["id"]) or {}

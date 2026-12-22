@@ -29,7 +29,8 @@ NFT = {
               "tiers": ((10, 1005), (50, 501), (100, 499), (202, 250), (250, 101))},
 }
 # «Квадрат»: NFT открывается не по дате, а когда выдано `open_after` подарков (10 из 1000); 40 моделей; цена по номеру: №1-10 9999, №11-42 5000, №43-99 1000, №100-1000 952.
-NFT["square"] = {"models": 40, "env": None, "open_default": None, "open_after": 10,
+# Цена квадрата зависит не от номера подарка, а от порядка превращения (by_order): первые 10 превращений по 9999 Di, 11-42 по 5000, 43-99 по 1000, 100-1000 по 952.
+NFT["square"] = {"models": 40, "env": None, "open_default": None, "open_after": 10, "by_order": True,
                  "tiers": ((10, 9999), (42, 5000), (99, 1000), (1000, 952))}
 NFT_BGS, NFT_PATTERNS = 8, 8
 NFT_NOT_YET = "Пока недоступно"
@@ -88,12 +89,43 @@ def nft_price(series_no, key="garland"):
     return None
 
 
+def nft_count(key):
+    """Сколько NFT этого подарка уже сделано; None, если не прочиталось."""
+    try:
+        r = supabase.table("user_gifts").select("id", count="exact").eq("gift_key", key).not_.is_("nft_no", "null").limit(1).execute()
+        return int(r.count or 0)
+    except Exception as e:
+        print(f"[gifts] nft_count {e!r}"); return None
+
+
+def next_nft_price(key, series_no, count=None):
+    """Цена превращения сейчас: у гирлянды и лотоса по номеру подарка, у квадрата по порядку превращения (count + 1)."""
+    c = NFT.get(key)
+    if not c: return None
+    if c.get("by_order"):
+        n = count if count is not None else nft_count(key)
+        return None if n is None else nft_price(n + 1, key)
+    return nft_price(series_no, key)
+
+
 def _nft_view(r):
     if r.get("nft_no") is None: return None
     return {"key": r.get("gift_key"), "no": r["nft_no"], "model": r.get("nft_model"), "bg": r.get("nft_bg"), "pattern": r.get("nft_pattern"), "at": r.get("nft_at")}
 
 
-def make_nft(user, gift_id):
+import threading
+_nft_locks = {}
+
+
+def make_nft(user, gift_id, expect_price=None):
+    """Один процесс с потоками: превращения одного подарка идут по очереди, чтобы цена (по порядку) совпала с выданным номером."""
+    r = supabase.table("user_gifts").select("gift_key").eq("id", gift_id).limit(1).execute().data
+    key = r[0]["gift_key"] if r else None
+    with _nft_locks.setdefault(key, threading.Lock()):
+        return _make_nft(user, gift_id, expect_price)
+
+
+def _make_nft(user, gift_id, expect_price=None):
     """Превращает подарок пользователя (гирлянду, лотос или квадрат) в NFT. Возвращает (строка подарка, ошибка). Di списываются до, при любом сбое возвращаются.
     Ошибка NFT_NOT_YET значит, что NFT этого подарка ещё не открыт (дата не наступила или выдано мало подарков)."""
     rows = supabase.table("user_gifts").select("*").eq("id", gift_id).eq("recipient_id", user["id"]).limit(1).execute().data
@@ -102,8 +134,9 @@ def make_nft(user, gift_id):
     key = r["gift_key"]
     if not nft_is_open(key): return None, NFT_NOT_YET
     if r.get("nft_no") is not None: return None, "Уже превращено"
-    price = nft_price(r.get("series_no"), key)
+    price = next_nft_price(key, r.get("series_no"))
     if not price: return None, "Этот подарок нельзя превратить"
+    if expect_price is not None and int(expect_price) != price: return None, f"Цена изменилась: теперь {price} Di. Обнови страницу."
     name = GIFTS[key]["name"]
     ok, err = spend_balance(user["id"], price, f"Превращение в NFT: «{name}» №{r.get('series_no')}")
     if not ok: return None, err or "Недостаточно Di"
@@ -183,7 +216,7 @@ def of_user(owner_id, viewer_id):
     for sid in {r["sender_id"] for r in rows}:
         u = get_user_by_id(sid)
         if u: senders[sid] = {"id": u["id"], "first_name": u.get("first_name"), "username": u.get("username")}
-    out = []
+    out = []; counts = {}
     for r in rows:
         g = GIFTS.get(r["gift_key"])
         if not g: continue
@@ -193,7 +226,11 @@ def of_user(owner_id, viewer_id):
         if nft_is_open(r["gift_key"]):
             nv = _nft_view(r)
             if nv: out[-1]["nft"] = nv
-            elif owner_id == viewer_id and nft_price(r.get("series_no"), r["gift_key"]): out[-1]["nft_price"] = nft_price(r.get("series_no"), r["gift_key"])
+            elif owner_id == viewer_id:
+                k = r["gift_key"]
+                if k not in counts: counts[k] = nft_count(k) if NFT[k].get("by_order") else None
+                p = next_nft_price(k, r.get("series_no"), counts[k])
+                if p: out[-1]["nft_price"] = p
     return out
 
 
