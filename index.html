@@ -2152,8 +2152,14 @@ function sqRender(m, u) {
     + `<ellipse cx="100" cy="166" rx="62" ry="9" fill="url(#${u}s)"/>` + inner;
 }
 function squareGiftArt() {
-  const u = "sq" + (++giftUid), m = SQUARE_MODELS[2];
-  return '<div class="gift-fx gfx-square"><i class="gf-rays"></i><svg class="gift-art" viewBox="0 0 200 200" aria-hidden="true">' + sqRender(m, u) + '</svg>'
+  // Картинка подарка: обычный белый квадрат
+  const u = "sq" + (++giftUid);
+  return '<div class="gift-fx gfx-square"><i class="gf-rays"></i><svg class="gift-art" viewBox="0 0 200 200" aria-hidden="true"><defs>'
+    + '<linearGradient id="' + u + 'a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4e9f2"/></linearGradient>'
+    + '<radialGradient id="' + u + 's" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>'
+    + '<ellipse cx="100" cy="166" rx="62" ry="9" fill="url(#' + u + 's)"/>'
+    + '<rect x="40" y="40" width="120" height="120" rx="8" fill="url(#' + u + 'a)" stroke="#c9d1e0" stroke-width="2"/>'
+    + '<rect x="46" y="46" width="108" height="30" rx="5" fill="#fff" opacity=".7"/></svg>'
     + '<i class="gf-s gf-s1"></i><i class="gf-s gf-s2"></i><i class="gf-s gf-s3"></i><i class="gf-s gf-s4"></i><i class="gf-s gf-s5"></i></div>';
 }
 function squareNftArt(nft) {
