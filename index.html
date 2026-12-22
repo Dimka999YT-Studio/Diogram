@@ -2144,26 +2144,13 @@ const SQUARE_MODELS = [
 /*40*/{n:'Мармеладка', d:u=>`<defs>${SQ_LG(u+'a','#ff8a5c','#e8421e',1,1)}</defs>${SQ_SH}<rect x="38" y="50" width="124" height="112" rx="18" fill="url(#${u}a)" opacity=".92"/><rect x="38" y="50" width="124" height="112" rx="18" fill="none" stroke="#fff" stroke-width="2" opacity=".6"/><g fill="#fff" opacity=".95">${Array.from({length:30}).map((_,i)=>`<circle cx="${46+(i%6)*21+((i*7)%5)}" cy="${60+Math.floor(i/6)*21+((i*3)%4)}" r="2.2"/>`).join('')}</g><rect x="48" y="58" width="50" height="16" rx="8" fill="#fff" opacity=".3" transform="rotate(-8 70 66)"/>`},
 ];
 
-// Реалистичный слой: мягкая тень на полу, объёмный блик (feSpecularLighting по форме), лёгкое зерно материала и тень предмета.
+// Слой тени для моделей «Квадрата» (см. sqRender ниже).
 function sqRender(m, u) {
+  // Первый вариант: плоская картинка без SVG-фильтров (фильтры сильно тормозили при десятках картинок на экране), только мягкая тень на полу.
   const inner = m.d(u).split(SQ_SH).join('');
-  const f = `<filter id="${u}f" x="-15%" y="-15%" width="130%" height="135%" color-interpolation-filters="sRGB">
-<feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="bl"/>
-<feSpecularLighting in="bl" surfaceScale="5" specularConstant=".9" specularExponent="24" lighting-color="#fff" result="sp"><fePointLight x="46" y="14" z="130"/></feSpecularLighting>
-<feComposite in="sp" in2="SourceAlpha" operator="in" result="sp2"/>
-<feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7" result="nz"/>
-<feColorMatrix in="nz" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .5 0 0 0 -.17" result="nz2"/>
-<feComposite in="nz2" in2="SourceAlpha" operator="in" result="nz3"/>
-<feComposite in="SourceGraphic" in2="sp2" operator="arithmetic" k1="0" k2="1" k3=".5" k4="0" result="lit"/>
-<feComposite in="nz3" in2="lit" operator="over" result="tex"/>
-<feComposite in="tex" in2="SourceAlpha" operator="in" result="t2"/>
-<feDropShadow in="t2" dx="0" dy="3" stdDeviation="3" flood-color="#10102a" flood-opacity=".38"/>
-</filter>`;
-  return `<defs>${f}<radialGradient id="${u}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`
-    + `<ellipse cx="100" cy="166" rx="62" ry="9" fill="url(#${u}s)"/>`
-    + `<g filter="url(#${u}f)">${inner}</g>`;
+  return `<defs><radialGradient id="${u}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`
+    + `<ellipse cx="100" cy="166" rx="62" ry="9" fill="url(#${u}s)"/>` + inner;
 }
-
 function squareGiftArt() {
   const u = "sq" + (++giftUid), m = SQUARE_MODELS[2];
   return '<div class="gift-fx gfx-square"><i class="gf-rays"></i><svg class="gift-art" viewBox="0 0 200 200" aria-hidden="true">' + sqRender(m, u) + '</svg>'
