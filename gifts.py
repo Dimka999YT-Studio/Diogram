@@ -12,6 +12,7 @@ GIFTS = {
     "heart": {"name": "Сердечко", "emoji": "❤️", "price": 30},
     "garland": {"name": "Гирлянда", "emoji": "✨", "price": 100, "limit": 100},
     # «Цветок лотоса»: до open_at (переменная LOTUS_OPEN_AT, ISO) подарка для клиентов нет: ни в каталоге, ни в продаже
+    "square": {"name": "Квадрат", "emoji": "⬜", "price": 50, "limit": 1000},
     "lotus": {"name": "Цветок лотоса", "emoji": "🌸", "price": 99, "limit": 250,
               "open_env": "LOTUS_OPEN_AT", "open_default": datetime(2027, 1, 1, 20, 0, tzinfo=MSK)},
 }
@@ -27,6 +28,9 @@ NFT = {
     "lotus": {"models": 30, "env": "NFT_OPEN_AT_LOTUS", "open_default": datetime(2027, 2, 28, 23, 50, tzinfo=MSK),
               "tiers": ((10, 1005), (50, 501), (100, 499), (202, 250), (250, 101))},
 }
+# «Квадрат»: NFT открывается не по дате, а когда выдано `open_after` подарков (10 из 1000); 40 моделей; цена по номеру: №1-10 9999, №11-42 5000, №43-99 1000, №100-1000 952.
+NFT["square"] = {"models": 40, "env": None, "open_default": None, "open_after": 10,
+                 "tiers": ((10, 9999), (42, 5000), (99, 1000), (1000, 952))}
 NFT_BGS, NFT_PATTERNS = 8, 8
 NFT_NOT_YET = "Пока недоступно"
 # оставлено для старых имён
@@ -55,10 +59,23 @@ def gift_is_open(key):
 
 
 def nft_open_at(key="garland"):
-    c = NFT[key]; return _env_date(c["env"], c["open_default"])
+    c = NFT[key]; return _env_date(c["env"], c["open_default"]) if c.get("open_default") else None
 
 
-def nft_is_open(key="garland"): return key in NFT and datetime.now(timezone.utc) >= nft_open_at(key)
+_open_cache = {}
+
+
+def nft_is_open(key="garland"):
+    """NFT доступен: по дате (гирлянда, лотос) или после выдачи open_after подарков (квадрат; считаем не чаще раза в 15 с, открывшись, остаётся открытым)."""
+    c = NFT.get(key)
+    if not c: return False
+    if c.get("open_after"):
+        import time
+        hit = _open_cache.get(key)
+        if hit and (hit[0] or time.time() - hit[1] < 15): return hit[0]
+        n = issued(key); ok = n is not None and n >= c["open_after"]
+        _open_cache[key] = (ok, time.time()); return ok
+    return datetime.now(timezone.utc) >= nft_open_at(key)
 
 
 def nft_price(series_no, key="garland"):
@@ -77,8 +94,8 @@ def _nft_view(r):
 
 
 def make_nft(user, gift_id):
-    """Превращает подарок пользователя (гирлянду или лотос) в NFT. Возвращает (строка подарка, ошибка). Di списываются до, при любом сбое возвращаются.
-    Ошибка NFT_NOT_YET значит, что дата этого подарка ещё не наступила."""
+    """Превращает подарок пользователя (гирлянду, лотос или квадрат) в NFT. Возвращает (строка подарка, ошибка). Di списываются до, при любом сбое возвращаются.
+    Ошибка NFT_NOT_YET значит, что NFT этого подарка ещё не открыт (дата не наступила или выдано мало подарков)."""
     rows = supabase.table("user_gifts").select("*").eq("id", gift_id).eq("recipient_id", user["id"]).limit(1).execute().data
     r = rows[0] if rows else None
     if not r or r["gift_key"] not in NFT: return None, "Подарок не найден"
