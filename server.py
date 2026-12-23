@@ -81,6 +81,7 @@ import orgs
 import emoji
 import gifts
 import videos
+import music
 
 _flask_jsonify = jsonify
 def jsonify(*args, **kwargs):
@@ -401,7 +402,7 @@ CACHE_KEEP_PATHS = ("/api/send", "/api/typing", "/api/poll", "/api/game/tick", "
 @app.after_request
 def invalidate_caches_on_write(resp):
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.path.startswith("/api/") \
-       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react"):
+       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not (request.path.startswith("/api/music/") and request.path.endswith("/play")):
         clear_caches()
     return resp
 
@@ -1923,6 +1924,64 @@ def api_video_follow():
     if not author or not get_user_by_id(author): return jsonify({"error": "Автор не найден"}), 404
     e = videos.set_follow(author, user["id"], bool(d.get("on", True)))
     return (jsonify({"error": e}), 400) if e else jsonify({"ok": True, "following": bool(d.get("on", True)), **videos.author_stats(author, user["id"])})
+
+
+# ===== DiogramD Music =====
+def _music_guard():
+    user = get_current_user()
+    if not user: return None, (jsonify({"error": "Не авторизован"}), 401)
+    if not music.enabled(): return None, (jsonify({"error": "Музыка пока не настроена", "disabled": True}), 503)
+    return user, None
+
+@app.route("/api/music/state")
+def api_music_state():
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    return jsonify({"enabled": music.enabled(), "can_upload": music.can_upload(user), "max_mb": music.MAX_MB})
+
+@app.route("/api/music")
+def api_music():
+    user, err = _music_guard()
+    if err: return err
+    items = music.feed(int_arg("before", 0) or None, int_arg("author", 0) or None)
+    return jsonify({"tracks": items, "more": len(items) >= music.PAGE})
+
+@app.route("/api/music/upload_url", methods=["POST"])
+def api_music_upload_url():
+    user, err = _music_guard()
+    if err: return err
+    if not music.can_upload(user): return jsonify({"error": "Музыку загружают только владелец и разработчики"}), 403
+    if not check_rate_limit(f"musup_{user['id']}", 60, 3600): return jsonify({"error": "Слишком много загрузок, подожди"}), 429
+    d = json_body()
+    r, e = music.upload_slot(user["id"], str_field(d, "mime"), to_int(d.get("size")), bool(d.get("cover", True)))
+    return (jsonify({"error": e}), 400) if e else jsonify(r)
+
+@app.route("/api/music/create", methods=["POST"])
+def api_music_create():
+    user, err = _music_guard()
+    if err: return err
+    if not music.can_upload(user): return jsonify({"error": "Нет доступа"}), 403
+    d = json_body()
+    t, e = music.create(user["id"], str_field(d, "title"), str_field(d, "artist"), str_field(d, "path"), str_field(d, "cover") or None, to_int(d.get("duration")))
+    if e: return jsonify({"error": e}), 400
+    return jsonify({"ok": True, "id": t["id"]})
+
+@app.route("/api/music/<int:tid>/play", methods=["POST"])
+def api_music_play(tid):
+    """Клиент зовёт после 30 секунд прослушивания; один зачёт в час с человека на песню."""
+    user, err = _music_guard()
+    if err: return err
+    if not check_rate_limit(f"musplay_{user['id']}_{tid}", 1, 3600): return jsonify({"ok": True, "counted": False})
+    n = music.add_play(tid)
+    if n is None: return jsonify({"error": "Песня не найдена"}), 404
+    return jsonify({"ok": True, "counted": True, "plays": n})
+
+@app.route("/api/music/<int:tid>", methods=["DELETE"])
+def api_music_delete(tid):
+    user, err = _music_guard()
+    if err: return err
+    e = music.remove(tid, user)
+    return (jsonify({"error": e}), 403 if e == "Нет доступа" else 404) if e else jsonify({"ok": True})
 
 @app.route("/api/tgbot/admin/video", methods=["POST"])
 def api_tgbot_admin_video():

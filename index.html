@@ -559,6 +559,37 @@
   .em-pgrid .em-cell { border-radius: 10px; }
 
   /* ВИДЕО */
+  /* DiogramD Music */
+  #screen-music { background: radial-gradient(900px 380px at 85% -10%, rgba(255,95,162,.16), transparent 60%), radial-gradient(700px 320px at -10% 0%, rgba(138,99,255,.18), transparent 55%), #0e1621; }
+  #screen-music .header h1 .mu-name { background: linear-gradient(90deg, #ff7ab8, #b08cff); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; }
+  .mu-list { flex: 1; overflow-y: auto; padding: 8px 12px 150px; }
+  .mu-row { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; cursor: pointer; border: 1px solid transparent; transition: background .15s; }
+  .mu-row:hover { background: rgba(255,255,255,.05); }
+  .mu-row.playing { background: rgba(138,99,255,.16); border-color: rgba(176,140,255,.35); }
+  .mu-cover { position: relative; width: 54px; height: 54px; flex: 0 0 54px; border-radius: 12px; overflow: hidden; background: linear-gradient(135deg, #5b6cff, #ff5fa2); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .mu-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mu-info { flex: 1; min-width: 0; }
+  .mu-title { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mu-sub { font-size: 12.5px; color: #8b9bb0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .mu-plays { font-size: 12px; color: #9aa6ba; white-space: nowrap; text-align: right; }
+  .mu-del { background: none; border: none; color: #8b9bb0; font-size: 16px; cursor: pointer; padding: 4px 6px; }
+  .mu-eq { display: none; position: absolute; inset: 0; background: rgba(0,0,0,.45); align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 14px; }
+  .mu-row.playing.live .mu-eq { display: flex; }
+  .mu-eq i { width: 4px; background: #fff; border-radius: 2px; animation: muEq .8s ease-in-out infinite; height: 8px; }
+  .mu-eq i:nth-child(2) { animation-delay: .2s; } .mu-eq i:nth-child(3) { animation-delay: .4s; }
+  @keyframes muEq { 0%, 100% { height: 6px; } 50% { height: 20px; } }
+  #mini-player { position: fixed; left: 10px; right: 10px; bottom: 74px; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 10px 12px; border-radius: 18px; background: rgba(26,30,52,.96); border: 1px solid rgba(176,140,255,.35); box-shadow: 0 10px 30px rgba(0,0,0,.55); max-width: 520px; margin: 0 auto; backdrop-filter: blur(8px); }
+  #mini-player.on { display: flex; }
+  body.in-game #mini-player { display: none; }
+  #mini-player .mp-cover { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, #5b6cff, #ff5fa2); display: flex; align-items: center; justify-content: center; }
+  #mini-player .mp-cover img { width: 100%; height: 100%; object-fit: cover; }
+  #mini-player .mp-info { flex: 1; min-width: 0; cursor: pointer; }
+  #mini-player .mp-title { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mini-player .mp-sub { font-size: 12px; color: #9aa6ba; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mini-player button { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; padding: 4px 6px; }
+  #mini-player .mp-play { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, #8a63ff, #ff5fa2); font-size: 16px; padding: 0; }
+  #mini-player .mp-bar { position: absolute; left: 14px; right: 14px; bottom: 4px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); cursor: pointer; }
+  #mini-player .mp-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: linear-gradient(90deg, #8a63ff, #ff5fa2); }
   /* DimkaTube */
   #screen-videos, #screen-video { background: radial-gradient(900px 380px at 85% -10%, rgba(138,99,255,.16), transparent 60%), radial-gradient(700px 320px at -10% 0%, rgba(91,139,255,.14), transparent 55%), #0e1621; }
   #screen-videos .header h1 .vt-name { background: linear-gradient(90deg, #7fa5ff, #b08cff); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; letter-spacing: .2px; }
@@ -1020,6 +1051,12 @@
     <div class="vid-watch" id="video-watch"></div>
   </div>
 
+  <!-- MUSIC -->
+  <div class="screen" id="screen-music">
+    <div class="header"><button class="header-icon" id="btn-music-back">←</button><h1><span style="margin-right:6px;">🎵</span><span class="mu-name">DiogramD Music</span></h1><button class="header-icon" id="btn-mu-upload" title="Загрузить" style="display:none;">⬆️</button></div>
+    <div class="mu-list" id="mu-list"><div class="empty-state">Загрузка...</div></div>
+  </div>
+
   <!-- SHOP (Магазин) -->
   <div class="screen" id="screen-shop">
     <div class="header"><button class="header-icon" id="btn-shop-back">←</button><h1>🛒 Магазин</h1></div>
@@ -1141,6 +1178,7 @@
   <div class="menu-item" id="menu-profile"><span class="icon">👤</span> Профиль</div>
   <div class="menu-item" id="menu-shop"><span class="icon">🛒</span> Магазин</div>
   <div class="menu-item" id="menu-videos"><span class="icon">📺</span> DimkaTube</div>
+  <div class="menu-item" id="menu-music"><span class="icon">🎵</span> DiogramD Music</div>
   <div class="menu-item" id="menu-promo"><span class="icon">🎟</span> Промокод</div>
   <div class="menu-item" id="menu-frig"><span class="icon">🏷️</span> Frigdmant</div>
   <div class="menu-item" id="menu-new-channel"><span class="icon">📢</span> Новый канал</div>
@@ -1161,6 +1199,16 @@
 <textarea id="vup-descr" maxlength="1000" rows="3" placeholder="Описание (необязательно)" style="width:100%;margin-bottom:8px;"></textarea>
 <div class="vid-prog" id="vup-prog"><div id="vup-bar"></div></div><div class="balance-sub" id="vup-note" style="margin-bottom:8px;"></div>
 <button class="btn btn-primary" id="vup-go">Загрузить</button> <button class="btn btn-secondary" onclick="vidUploadClose()">Отмена</button></div></div>
+<div class="modal" id="modal-mupload"><div class="modal-bg" onclick="closeModal('modal-mupload')"></div><div class="modal-content"><div class="modal-title">⬆️ Загрузить песню</div>
+<input type="file" id="mup-file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav,audio/flac,.mp3,.m4a,.aac,.ogg,.wav,.flac" style="margin-bottom:10px;width:100%;">
+<input type="text" id="mup-title" maxlength="100" placeholder="Название песни" style="width:100%;margin-bottom:8px;">
+<input type="text" id="mup-artist" maxlength="100" placeholder="Исполнитель" style="width:100%;margin-bottom:8px;">
+<div class="balance-sub" style="margin-bottom:4px;">Фото (обложка), необязательно:</div>
+<input type="file" id="mup-cover" accept="image/*" style="margin-bottom:10px;width:100%;">
+<div class="vid-prog" id="mup-prog"><div id="mup-bar"></div></div><div class="balance-sub" id="mup-note" style="margin-bottom:8px;"></div>
+<button class="btn btn-primary" id="mup-go">Загрузить</button> <button class="btn btn-secondary" onclick="closeModal('modal-mupload')">Отмена</button></div></div>
+<div id="mini-player"><div class="mp-cover" id="mp-cover">🎵</div><div class="mp-info" id="mp-info"><div class="mp-title" id="mp-title"></div><div class="mp-sub" id="mp-sub"></div></div><button id="mp-prev" aria-label="Назад">⏮</button><button class="mp-play" id="mp-play" aria-label="Пуск">▶</button><button id="mp-next" aria-label="Дальше">⏭</button><button id="mp-close" aria-label="Закрыть">✕</button><div class="mp-bar" id="mp-bar"><i id="mp-fill"></i></div></div>
+<audio id="music-audio" preload="none"></audio>
 <div class="modal" id="modal-nft"><div class="modal-bg" onclick="closeModal('modal-nft')"></div><div class="modal-content" style="text-align:center;"><div id="nft-view"></div><div class="modal-actions"><button class="btn" onclick="closeModal('modal-nft')">Закрыть</button></div></div></div>
 <div class="modal" id="modal-gift"><div class="modal-bg" onclick="closeModal('modal-gift')"></div><div class="modal-content"><div class="modal-title">🎁 Подарок</div><div class="gift-pick" id="gift-pick"></div><div style="font-size:13px;color:#7e8b99;text-align:center;" id="gift-info"></div><div class="error" id="gift-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-gift')">Отмена</button><button class="btn" id="btn-gift-send">Подарить</button></div></div></div>
 <div class="modal" id="modal-forward"><div class="modal-bg" onclick="closeModal('modal-forward')"></div><div class="modal-content"><div class="modal-title">↪ Переслать</div><div id="forward-list" style="max-height:55vh;overflow-y:auto;"></div><button class="btn btn-secondary" onclick="closeModal('modal-forward')">Отмена</button></div></div>
@@ -1327,6 +1375,7 @@ async function api(path, opts = {}) {
 function show(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); const scr = document.getElementById(id); scr.classList.add("active");
   if (id !== "screen-shorts") { try { shStop(); } catch (e) {} }
+  document.body.classList.toggle("in-game", id === "screen-gameplay");
 }
 function setError(id, msg) { document.getElementById(id).textContent = msg || ""; }
 function escapeHtml(t) { const d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; }
@@ -4795,6 +4844,160 @@ document.getElementById("btn-shorts-back").onclick = () => { shStop(); openVideo
 document.getElementById("btn-videos-back").onclick = () => show("screen-list");
 document.getElementById("btn-video-back").onclick = () => { vidStop(); openVideos(); };
 document.getElementById("menu-videos").onclick = () => { closeMenu(); openVideos(); };
+// ===== DiogramD Music =====
+const MUS = { list: [], more: false, busy: false, state: null, cur: -1, counted: false };
+const MU_AUDIO = document.getElementById("music-audio");
+const MU_MIME = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", wav: "audio/wav", flac: "audio/flac", weba: "audio/webm" };
+function fmtPlays(n) { n = Number(n) || 0; return n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace(".", ",") + " млн" : n >= 1e4 ? (Math.round(n / 100) / 10).toString().replace(".", ",") + " тыс." : String(n); }
+function fmtTime(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+function plural(n, a, b, c) { n = Math.abs(n) % 100; const m = n % 10; return n > 10 && n < 20 ? c : m > 1 && m < 5 ? b : m === 1 ? a : c; }
+function muCoverEl(t, cls) { const box = document.createElement("div"); box.className = cls; if (t && t.cover_url) { const im = document.createElement("img"); im.src = t.cover_url; im.alt = ""; im.loading = "lazy"; box.appendChild(im); } else box.textContent = "🎵"; return box; }
+async function openMusic() {
+  show("screen-music");
+  const box = document.getElementById("mu-list");
+  try { MUS.state = await api("/api/music/state"); } catch (e) { if (e.message !== "banned") box.textContent = "Ошибка: " + e.message; return; }
+  document.getElementById("btn-mu-upload").style.display = MUS.state.can_upload ? "" : "none";
+  if (!MUS.state.enabled) { box.innerHTML = '<div class="empty-state">Музыка ещё настраивается.</div>'; return; }
+  await loadMusic(true);
+}
+async function loadMusic(reset) {
+  if (MUS.busy) return; MUS.busy = true;
+  const box = document.getElementById("mu-list");
+  try {
+    const playingId = MUS.cur >= 0 && MUS.list[MUS.cur] ? MUS.list[MUS.cur].id : null;
+    const before = !reset && MUS.list.length ? "?before=" + MUS.list[MUS.list.length - 1].id : "";
+    const r = await api("/api/music" + before);
+    MUS.list = reset ? (r.tracks || []) : MUS.list.concat(r.tracks || []); MUS.more = !!r.more;
+    if (playingId != null) MUS.cur = MUS.list.findIndex(t => t.id === playingId);
+    renderMusic();
+  } catch (e) { if (e.message !== "banned") box.textContent = "Ошибка: " + e.message; }
+  MUS.busy = false;
+}
+function renderMusic() {
+  const box = document.getElementById("mu-list"); box.textContent = "";
+  if (!MUS.list.length) { box.innerHTML = '<div class="empty-state">Песен пока нет.</div>'; return; }
+  const canDel = t => currentUser && (t.author_id === currentUser.id || currentUser.role === "owner" || currentUser.role === "moderator");
+  MUS.list.forEach((t, i) => {
+    const row = document.createElement("div"); row.className = "mu-row"; row.dataset.id = t.id; row.dataset.i = i;
+    const cv = muCoverEl(t, "mu-cover"); const eq = document.createElement("div"); eq.className = "mu-eq"; eq.innerHTML = "<i></i><i></i><i></i>"; cv.appendChild(eq); row.appendChild(cv);
+    const info = document.createElement("div"); info.className = "mu-info";
+    const ti = document.createElement("div"); ti.className = "mu-title"; ti.textContent = t.title;
+    const su = document.createElement("div"); su.className = "mu-sub"; su.textContent = (t.artist || "") + (t.artist && t.duration ? " · " : "") + (t.duration ? fmtTime(t.duration) : "");
+    info.appendChild(ti); info.appendChild(su); row.appendChild(info);
+    const pl = document.createElement("div"); pl.className = "mu-plays"; pl.dataset.plays = t.id; pl.textContent = "🎧 " + fmtPlays(t.plays); pl.title = (t.plays || 0) + " " + plural(t.plays || 0, "прослушивание", "прослушивания", "прослушиваний"); row.appendChild(pl);
+    if (canDel(t)) { const d = document.createElement("button"); d.className = "mu-del"; d.textContent = "🗑"; d.title = "Удалить"; d.onclick = e => { e.stopPropagation(); muDelete(t); }; row.appendChild(d); }
+    row.onclick = () => muPlay(i);
+    box.appendChild(row);
+  });
+  if (MUS.more) { const m = document.createElement("button"); m.className = "btn btn-secondary"; m.style.cssText = "width:100%;margin-top:8px;"; m.textContent = "Ещё"; m.onclick = () => loadMusic(false); box.appendChild(m); }
+  muMark();
+}
+async function muDelete(t) {
+  if (!confirm("Удалить песню «" + t.title + "»?")) return;
+  try {
+    await api("/api/music/" + t.id, { method: "DELETE" });
+    if (MUS.cur >= 0 && MUS.list[MUS.cur] && MUS.list[MUS.cur].id === t.id) muClose();
+    showToast("Песня удалена"); await loadMusic(true);
+  } catch (e) { alert(e.message); }
+}
+function muMark() {
+  const cur = MUS.cur >= 0 ? MUS.list[MUS.cur] : null, live = !MU_AUDIO.paused;
+  document.querySelectorAll(".mu-row").forEach(r => { const on = !!cur && Number(r.dataset.id) === cur.id; r.classList.toggle("playing", on); r.classList.toggle("live", on && live); });
+}
+function muPlay(i) {
+  const t = MUS.list[i]; if (!t) return;
+  if (MUS.cur === i && MU_AUDIO.src) { MU_AUDIO.paused ? MU_AUDIO.play().catch(() => {}) : MU_AUDIO.pause(); return; }
+  MUS.cur = i; MUS.counted = false;
+  MU_AUDIO.src = t.audio_url; MU_AUDIO.play().catch(e => showToast("Не удалось запустить: " + (e && e.message || "ошибка")));
+  muShowMini(t); muSession(t); muMark();
+}
+function muShowMini(t) {
+  const mp = document.getElementById("mini-player"); mp.classList.add("on");
+  document.getElementById("mp-title").textContent = t.title; document.getElementById("mp-sub").textContent = t.artist || "DiogramD Music";
+  const c = document.getElementById("mp-cover"); c.textContent = ""; if (t.cover_url) { const im = document.createElement("img"); im.src = t.cover_url; im.alt = ""; c.appendChild(im); } else c.textContent = "🎵";
+}
+function muNext(dir) {
+  if (!MUS.list.length) return;
+  let i = MUS.cur + dir; if (i >= MUS.list.length) i = 0; if (i < 0) i = MUS.list.length - 1;
+  MUS.cur = -1; muPlay(i);
+}
+function muClose() { MU_AUDIO.pause(); MU_AUDIO.removeAttribute("src"); MU_AUDIO.load(); MUS.cur = -1; document.getElementById("mini-player").classList.remove("on"); try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } catch (e) {} muMark(); }
+// Системный плеер: кнопки на экране блокировки и в шторке, музыка не обрывается при сворачивании браузера
+function muSession(t) {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist || "DiogramD Music", album: "DiogramD Music", artwork: t.cover_url ? [{ src: t.cover_url, sizes: "512x512", type: "image/jpeg" }] : [] });
+    const set = (n, f) => { try { navigator.mediaSession.setActionHandler(n, f); } catch (e) {} };
+    set("play", () => MU_AUDIO.play().catch(() => {})); set("pause", () => MU_AUDIO.pause());
+    set("previoustrack", () => muNext(-1)); set("nexttrack", () => muNext(1));
+    set("seekto", d => { if (d && d.seekTime != null) MU_AUDIO.currentTime = d.seekTime; });
+    set("seekbackward", d => { MU_AUDIO.currentTime = Math.max(0, MU_AUDIO.currentTime - ((d && d.seekOffset) || 10)); });
+    set("seekforward", d => { MU_AUDIO.currentTime = Math.min(MU_AUDIO.duration || 1e9, MU_AUDIO.currentTime + ((d && d.seekOffset) || 10)); });
+  } catch (e) {}
+}
+let muPosAt = 0;
+MU_AUDIO.addEventListener("timeupdate", () => {
+  const d = MU_AUDIO.duration, c = MU_AUDIO.currentTime;
+  if (d && isFinite(d)) document.getElementById("mp-fill").style.width = Math.min(100, c / d * 100) + "%";
+  const now = Date.now();
+  if (now - muPosAt > 1000 && "mediaSession" in navigator && d && isFinite(d)) { muPosAt = now; try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: MU_AUDIO.playbackRate || 1, position: Math.min(c, d) }); } catch (e) {} }
+  const t = MUS.cur >= 0 ? MUS.list[MUS.cur] : null;
+  if (t && !MUS.counted && d && isFinite(d) && c >= Math.min(30, d * 0.8)) {   // прослушивание засчитывается после 30 секунд (у коротких песен после 80%)
+    MUS.counted = true;
+    api("/api/music/" + t.id + "/play", { method: "POST" }).then(r => {
+      if (r && r.counted && r.plays != null) { t.plays = r.plays; const el = document.querySelector('[data-plays="' + t.id + '"]'); if (el) el.textContent = "🎧 " + fmtPlays(r.plays); }
+    }).catch(() => {});
+  }
+});
+MU_AUDIO.addEventListener("play", () => { document.getElementById("mp-play").textContent = "⏸"; try { navigator.mediaSession.playbackState = "playing"; } catch (e) {} muMark(); });
+MU_AUDIO.addEventListener("pause", () => { document.getElementById("mp-play").textContent = "▶"; try { navigator.mediaSession.playbackState = "paused"; } catch (e) {} muMark(); });
+MU_AUDIO.addEventListener("ended", () => muNext(1));
+MU_AUDIO.addEventListener("error", () => { if (MU_AUDIO.getAttribute("src")) showToast("Песня не воспроизводится"); });
+document.getElementById("mp-play").onclick = () => { if (!MU_AUDIO.src) return; MU_AUDIO.paused ? MU_AUDIO.play().catch(() => {}) : MU_AUDIO.pause(); };
+document.getElementById("mp-next").onclick = () => muNext(1);
+document.getElementById("mp-prev").onclick = () => { if (MU_AUDIO.currentTime > 5) MU_AUDIO.currentTime = 0; else muNext(-1); };
+document.getElementById("mp-close").onclick = muClose;
+document.getElementById("mp-info").onclick = openMusic;
+document.getElementById("mp-bar").onclick = e => { const r = e.currentTarget.getBoundingClientRect(), d = MU_AUDIO.duration; if (d && isFinite(d)) MU_AUDIO.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d; };
+function muCoverBlob(file) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      try {
+        const side = Math.min(im.width, im.height), size = Math.min(512, side), c = document.createElement("canvas"); c.width = size; c.height = size;
+        c.getContext("2d").drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, size, size);
+        const tryQ = q => c.toBlob(b => { if (b && b.size > 380 * 1024 && q > 0.35) tryQ(q - 0.2); else { URL.revokeObjectURL(url); res(b); } }, "image/jpeg", q); tryQ(0.85);
+      } catch (e) { URL.revokeObjectURL(url); res(null); }
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); res(null); }; im.src = url; setTimeout(() => res(null), 10000);
+  });
+}
+function muDuration(file) { return new Promise(res => { const u = URL.createObjectURL(file), a = new Audio(); a.preload = "metadata"; a.onloadedmetadata = () => { URL.revokeObjectURL(u); res(isFinite(a.duration) ? Math.round(a.duration) : 0); }; a.onerror = () => { URL.revokeObjectURL(u); res(0); }; a.src = u; setTimeout(() => res(0), 8000); }); }
+async function muUploadGo() {
+  const f = document.getElementById("mup-file").files[0], cf = document.getElementById("mup-cover").files[0], title = document.getElementById("mup-title").value.trim(), artist = document.getElementById("mup-artist").value.trim();
+  const note = document.getElementById("mup-note"), prog = document.getElementById("mup-prog"), bar = document.getElementById("mup-bar"), go = document.getElementById("mup-go");
+  if (!f) { note.textContent = "Выбери файл песни"; return; }
+  if (!title) { note.textContent = "Напиши название"; return; }
+  const ext = (f.name.split(".").pop() || "").toLowerCase(), mime = MU_MIME[ext] || (f.type && Object.values(MU_MIME).includes(f.type) ? f.type : "");
+  if (!mime) { note.textContent = "Нужен MP3, M4A, AAC, OGG, WAV или FLAC"; return; }
+  go.disabled = true; prog.style.display = "block"; bar.style.width = "0"; note.textContent = "Готовлю...";
+  try {
+    const dur = await muDuration(f), cover = cf ? await muCoverBlob(cf) : null;
+    const slot = await api("/api/music/upload_url", { method: "POST", body: JSON.stringify({ mime, size: f.size, cover: !!cover }) });
+    note.textContent = "Загружаю песню...";
+    await vidPut(slot.audio, slot.apikey, new Blob([f], { type: mime }), p => { bar.style.width = Math.round(p * 100) + "%"; });
+    let coverPath = null;
+    if (cover && slot.cover) { try { await vidPut(slot.cover, slot.apikey, cover); coverPath = slot.cover.path; } catch (e) { coverPath = null; } }
+    note.textContent = "Сохраняю...";
+    await api("/api/music/create", { method: "POST", body: JSON.stringify({ path: slot.audio.path, cover: coverPath, title, artist, duration: dur || null }) });
+    closeModal("modal-mupload"); showToast("Песня загружена"); await loadMusic(true);
+  } catch (e) { note.textContent = "Ошибка: " + e.message; }
+  go.disabled = false;
+}
+document.getElementById("btn-mu-upload").onclick = () => { ["mup-file", "mup-cover"].forEach(i => document.getElementById(i).value = ""); document.getElementById("mup-title").value = ""; document.getElementById("mup-artist").value = ""; document.getElementById("mup-prog").style.display = "none"; document.getElementById("mup-note").textContent = "MP3, M4A, AAC, OGG, WAV или FLAC, до " + ((MUS.state || {}).max_mb || 25) + " МБ"; openModal("modal-mupload"); };
+document.getElementById("mup-go").onclick = muUploadGo;
+document.getElementById("btn-music-back").onclick = () => show("screen-list");
+document.getElementById("menu-music").onclick = () => { closeMenu(); openMusic(); };
 function vidDeepLink() { try { const q = new URLSearchParams(location.search).get("v"); if (q && /^\d{1,12}$/.test(q)) { history.replaceState(null, "", location.pathname); openVideo(+q); } } catch (e) {} }
 document.getElementById("btn-menu").onclick = openMenu;
 document.getElementById("menu-profile").onclick = () => { closeMenu(); openProfile(); };
