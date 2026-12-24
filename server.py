@@ -402,7 +402,7 @@ CACHE_KEEP_PATHS = ("/api/send", "/api/typing", "/api/poll", "/api/game/tick", "
 @app.after_request
 def invalidate_caches_on_write(resp):
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.path.startswith("/api/") \
-       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not (request.path.startswith("/api/music/") and request.path.endswith("/play")):
+       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not request.path.startswith("/api/music/"):
         clear_caches()
     return resp
 
@@ -1943,8 +1943,71 @@ def api_music_state():
 def api_music():
     user, err = _music_guard()
     if err: return err
-    items = music.feed(int_arg("before", 0) or None, int_arg("author", 0) or None)
+    if request.args.get("mode") == "liked": return jsonify({"tracks": music.liked_feed(user["id"]), "more": False})
+    items = music.feed(int_arg("before", 0) or None, int_arg("author", 0) or None, user["id"])
     return jsonify({"tracks": items, "more": len(items) >= music.PAGE})
+
+@app.route("/api/music/<int:tid>/like", methods=["POST"])
+def api_music_like(tid):
+    """Сердечко песне {on: true|false}; возвращает likes и liked."""
+    user, err = _music_guard()
+    if err: return err
+    if not check_rate_limit(f"muslike_{user['id']}", 120, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    on = bool(json_body().get("on", True))
+    n = music.set_like(tid, user["id"], on)
+    if n is None: return jsonify({"error": "Песня не найдена или лайки пока недоступны"}), 404
+    return jsonify({"ok": True, "liked": on, "likes": n})
+
+@app.route("/api/music/playlists")
+def api_music_playlists():
+    user, err = _music_guard()
+    if err: return err
+    try: return jsonify({"playlists": music.playlists(user, int_arg("track", 0) or None), "can_create": music.can_upload(user)})
+    except Exception as e:
+        print(f"[music] playlists {e!r}"); return jsonify({"error": "Плейлисты пока недоступны"}), 503
+
+@app.route("/api/music/playlists", methods=["POST"])
+def api_music_playlist_create():
+    user, err = _music_guard()
+    if err: return err
+    if not check_rate_limit(f"muspl_{user['id']}", 30, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    d = json_body()
+    pid, e = music.create_playlist(user, str_field(d, "title"), bool(d.get("public")), to_int(d.get("track")) or None)
+    return (jsonify({"error": e}), 400) if e else jsonify({"ok": True, "id": pid})
+
+@app.route("/api/music/playlists/<int:pid>")
+def api_music_playlist(pid):
+    user, err = _music_guard()
+    if err: return err
+    p = music.playlist(user, pid)
+    return jsonify(p) if p else (jsonify({"error": "Плейлист не найден"}), 404)
+
+@app.route("/api/music/playlists/<int:pid>/edit", methods=["POST"])
+def api_music_playlist_edit(pid):
+    user, err = _music_guard()
+    if err: return err
+    if not check_rate_limit(f"muspl_{user['id']}", 30, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    d = json_body()
+    e = music.update_playlist(user, pid, str_field(d, "title") if "title" in d else None, bool(d["public"]) if "public" in d else None)
+    return (jsonify({"error": e}), 400) if e else jsonify({"ok": True})
+
+@app.route("/api/music/playlists/<int:pid>", methods=["DELETE"])
+def api_music_playlist_delete(pid):
+    user, err = _music_guard()
+    if err: return err
+    e = music.delete_playlist(user, pid)
+    return (jsonify({"error": e}), 403 if e == "Нет доступа" else 404) if e else jsonify({"ok": True})
+
+@app.route("/api/music/playlists/<int:pid>/tracks", methods=["POST"])
+def api_music_playlist_track(pid):
+    """Добавить или убрать песню {track_id, on} (только создатель плейлиста)."""
+    user, err = _music_guard()
+    if err: return err
+    if not check_rate_limit(f"muspl_{user['id']}", 120, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    d = json_body(); tid = to_int(d.get("track_id"))
+    if not tid: return jsonify({"error": "Не указана песня"}), 400
+    e = music.set_playlist_track(user, pid, tid, bool(d.get("on", True)))
+    return (jsonify({"error": e}), 400) if e else jsonify({"ok": True})
 
 @app.route("/api/music/upload_url", methods=["POST"])
 def api_music_upload_url():
