@@ -1,7 +1,8 @@
 """DiogramD Music: песни загружают owner и developer, слушают все. SQL: supabase/migrations/20261224_music.sql.
 Файлы лежат во втором проекте Supabase (тот же, что у видео: VIDEO_SUPABASE_URL / KEY / ANON, бакет music, публичный), метаданные и счётчик прослушиваний в основной базе.
 Загрузка идёт напрямую из браузера по подписанной ссылке хранилища, потом клиент вызывает create, а сервер проверяет, что файл правда лежит в бакете.
-Прослушивание засчитывает клиент после 30 секунд (серверного способа проверить нет), сервер ограничивает: один зачёт в час с человека на песню."""
+Прослушивание засчитывает клиент после 30 секунд (серверного способа проверить нет), сервер ограничивает: один зачёт в час с человека на песню.
+Лайки (music_likes, счётчик music_tracks.likes обновляет SQL-функция music_like) и плейлисты (music_playlists + music_playlist_tracks, создают owner и developer, личные или для всех): миграция 20261225_music_likes_playlists.sql."""
 import os
 import secrets
 import time
@@ -104,16 +105,170 @@ def create(uid, title, artist, path, cover, duration=None):
     return r[0], None
 
 
-def _pack(r):
+def _pack(r, liked=()):
     return {"id": r["id"], "author_id": r["author_id"], "title": r["title"], "artist": r.get("artist") or "", "plays": r.get("plays") or 0, "duration": r.get("duration"),
+            "likes": r.get("likes") or 0, "liked": r["id"] in liked,
             "created_at": r["created_at"], "audio_url": public_url(r["audio_path"]), "cover_url": public_url(r.get("cover_path"))}
 
 
-def feed(before=None, author=None):
+def _liked_ids(uid, ids):
+    """Какие из песен лайкнул человек (без таблицы лайков пусто)."""
+    if not uid or not ids: return set()
+    try: return {r["track_id"] for r in supabase.table("music_likes").select("track_id").eq("user_id", uid).in_("track_id", list(ids)).execute().data or []}
+    except Exception as e:
+        print(f"[music] liked {e!r}"); return set()
+
+
+def _pack_rows(rows, uid):
+    liked = _liked_ids(uid, [r["id"] for r in rows])
+    return [_pack(r, liked) for r in rows]
+
+
+def feed(before=None, author=None, uid=None):
     q = supabase.table("music_tracks").select("*").eq("deleted", False)
     if author: q = q.eq("author_id", author)
     if before: q = q.lt("id", before)
-    return [_pack(r) for r in q.order("id", desc=True).limit(PAGE).execute().data or []]
+    return _pack_rows(q.order("id", desc=True).limit(PAGE).execute().data or [], uid)
+
+
+def _tracks_in_order(ids, uid):
+    """Живые песни из списка id в том же порядке."""
+    if not ids: return []
+    rows = {r["id"]: r for r in supabase.table("music_tracks").select("*").eq("deleted", False).in_("id", list(ids)).execute().data or []}
+    return _pack_rows([rows[i] for i in ids if i in rows], uid)
+
+
+LIKED_MAX = 200
+
+
+def liked_feed(uid):
+    """Песни, которые лайкнул человек: свежие лайки сверху."""
+    try: ids = [r["track_id"] for r in supabase.table("music_likes").select("track_id").eq("user_id", uid).order("created_at", desc=True).limit(LIKED_MAX).execute().data or []]
+    except Exception as e:
+        print(f"[music] liked_feed {e!r}"); return []
+    return _tracks_in_order(ids, uid)
+
+
+def set_like(tid, uid, on):
+    """Возвращает число лайков (None: песни нет или лайки недоступны)."""
+    try:
+        r = supabase.rpc("music_like", {"p_track": tid, "p_user": uid, "p_on": bool(on)}).execute().data
+        if isinstance(r, list): r = r[0] if r else None
+        r = int(r) if r is not None else None
+        return None if r is None or r < 0 else r
+    except Exception as e:
+        print(f"[music] like {e!r}"); return None
+
+
+# ===== плейлисты =====
+PL_TITLE = 60
+PL_MAX_USER = 50
+PL_MAX_TRACKS = 500
+
+
+def _pl_get(pid):
+    r = supabase.table("music_playlists").select("*").eq("id", pid).limit(1).execute().data
+    return r[0] if r else None
+
+
+def _pl_visible(p, user): return bool(p) and (p["is_public"] or p["owner_id"] == user["id"])
+
+
+def _pl_pack(p, n, owner_name, user):
+    return {"id": p["id"], "title": p["title"], "public": bool(p["is_public"]), "owner_id": p["owner_id"], "owner_name": owner_name or "",
+            "mine": p["owner_id"] == user["id"], "count": int(n or 0), "created_at": p["created_at"]}
+
+
+def _owner_names(ids):
+    try: rows = supabase.table("users").select("id,username,first_name").in_("id", list(set(ids))).execute().data or []
+    except Exception as e:
+        print(f"[music] names {e!r}"); return {}
+    return {u["id"]: (u.get("first_name") or u.get("username") or "") for u in rows}
+
+
+def playlists(user, track=None):
+    """Публичные плейлисты всех и свои личные. Если задана песня track, у своих плейлистов есть флаг has (песня уже внутри)."""
+    rows = supabase.table("music_playlists").select("*").or_(f"is_public.eq.true,owner_id.eq.{int(user['id'])}").order("id", desc=True).limit(200).execute().data or []
+    if not rows: return []
+    ids = [p["id"] for p in rows]
+    counts = {}
+    try:
+        for c in supabase.rpc("music_playlist_counts", {"p_ids": ids}).execute().data or []: counts[c["playlist_id"]] = c["n"]
+    except Exception as e: print(f"[music] counts {e!r}")
+    names = _owner_names([p["owner_id"] for p in rows])
+    has = set()
+    if track:
+        mine = [p["id"] for p in rows if p["owner_id"] == user["id"]]
+        if mine:
+            try: has = {r["playlist_id"] for r in supabase.table("music_playlist_tracks").select("playlist_id").eq("track_id", track).in_("playlist_id", mine).execute().data or []}
+            except Exception as e: print(f"[music] has {e!r}")
+    out = []
+    for p in rows:
+        d = _pl_pack(p, counts.get(p["id"]), names.get(p["owner_id"]), user)
+        if track and d["mine"]: d["has"] = p["id"] in has
+        out.append(d)
+    return out
+
+
+def playlist(user, pid):
+    """Плейлист с песнями (None: нет или личный чужой)."""
+    p = _pl_get(pid)
+    if not _pl_visible(p, user): return None
+    ids = [r["track_id"] for r in supabase.table("music_playlist_tracks").select("track_id").eq("playlist_id", pid).order("added_at").limit(PL_MAX_TRACKS).execute().data or []]
+    tracks = _tracks_in_order(ids, user["id"])
+    return {**_pl_pack(p, len(tracks), _owner_names([p["owner_id"]]).get(p["owner_id"]), user), "tracks": tracks}
+
+
+def _clean_title(t): return " ".join(str(t or "").split())[:PL_TITLE]
+
+
+def create_playlist(user, title, public, track=None):
+    """Создают owner и developer. Возвращает (id, ошибка)."""
+    if not can_upload(user): return None, "Плейлисты создают только владелец и разработчики"
+    title = _clean_title(title)
+    if not title: return None, "Напиши название плейлиста"
+    n = supabase.table("music_playlists").select("id", count="exact").eq("owner_id", user["id"]).limit(1).execute().count or 0
+    if n >= PL_MAX_USER: return None, f"Не больше {PL_MAX_USER} плейлистов"
+    try: r = supabase.table("music_playlists").insert({"owner_id": user["id"], "title": title, "is_public": bool(public)}).execute().data
+    except Exception as e:
+        print(f"[music] pl create {e!r}"); r = None
+    if not r: return None, "Не удалось создать (миграция применена?)"
+    if track: set_playlist_track(user, r[0]["id"], track, True)
+    return r[0]["id"], None
+
+
+def update_playlist(user, pid, title=None, public=None):
+    p = _pl_get(pid)
+    if not p or p["owner_id"] != user["id"]: return "Плейлист не найден"
+    patch = {}
+    if title is not None:
+        title = _clean_title(title)
+        if not title: return "Напиши название плейлиста"
+        patch["title"] = title
+    if public is not None: patch["is_public"] = bool(public)
+    if patch: supabase.table("music_playlists").update(patch).eq("id", pid).execute()
+    return None
+
+
+def delete_playlist(user, pid):
+    p = _pl_get(pid)
+    if not p: return "Плейлист не найден"
+    if p["owner_id"] != user["id"] and user.get("role") not in ("owner", "moderator"): return "Нет доступа"
+    supabase.table("music_playlists").delete().eq("id", pid).execute()
+    return None
+
+
+def set_playlist_track(user, pid, tid, on):
+    p = _pl_get(pid)
+    if not p or p["owner_id"] != user["id"]: return "Плейлист не найден"
+    if on:
+        if not supabase.table("music_tracks").select("id").eq("id", tid).eq("deleted", False).limit(1).execute().data: return "Песня не найдена"
+        n = supabase.table("music_playlist_tracks").select("track_id", count="exact").eq("playlist_id", pid).limit(1).execute().count or 0
+        if n >= PL_MAX_TRACKS: return f"В плейлисте не больше {PL_MAX_TRACKS} песен"
+        supabase.table("music_playlist_tracks").upsert({"playlist_id": pid, "track_id": tid}, on_conflict="playlist_id,track_id", ignore_duplicates=True).execute()
+    else:
+        supabase.table("music_playlist_tracks").delete().eq("playlist_id", pid).eq("track_id", tid).execute()
+    return None
 
 
 def add_play(tid):

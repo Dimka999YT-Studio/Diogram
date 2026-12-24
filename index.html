@@ -590,6 +590,21 @@
   #mini-player .mp-play { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, #8a63ff, #ff5fa2); font-size: 16px; padding: 0; }
   #mini-player .mp-bar { position: absolute; left: 14px; right: 14px; bottom: 4px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); cursor: pointer; }
   #mini-player .mp-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: linear-gradient(90deg, #8a63ff, #ff5fa2); }
+  .mu-tabs { display: flex; gap: 8px; padding: 8px 12px 0; }
+  .mu-tab { flex: 1; padding: 9px 6px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: #c5cee0; font-weight: 700; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+  .mu-tab.active { background: linear-gradient(135deg, #8a63ff, #ff5fa2); color: #fff; border-color: transparent; }
+  .mu-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .mu-like { background: none; border: 1px solid rgba(255,255,255,.14); color: #9aa6ba; border-radius: 999px; padding: 3px 9px; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  .mu-like.on, #mini-player #mp-like.on { color: #ff5fa2; }
+  .mu-like.on { border-color: rgba(255,95,162,.5); background: rgba(255,95,162,.12); }
+  .mu-acts { display: flex; flex-direction: column; }
+  .mu-plicon { font-size: 26px; }
+  .mu-plhead { padding: 4px 4px 12px; }
+  .mu-plname { font-size: 20px; font-weight: 800; margin: 10px 0 2px; word-break: break-word; }
+  .mu-plbtns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .mu-plpick { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+  .mu-plpick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  @media (max-width: 380px) { #mini-player { gap: 4px; } #mini-player button { font-size: 17px; padding: 4px 2px; } .mu-tab { font-size: 12.5px; } }
   /* DimkaTube */
   #screen-videos, #screen-video { background: radial-gradient(900px 380px at 85% -10%, rgba(138,99,255,.16), transparent 60%), radial-gradient(700px 320px at -10% 0%, rgba(91,139,255,.14), transparent 55%), #0e1621; }
   #screen-videos .header h1 .vt-name { background: linear-gradient(90deg, #7fa5ff, #b08cff); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; letter-spacing: .2px; }
@@ -1054,6 +1069,7 @@
   <!-- MUSIC -->
   <div class="screen" id="screen-music">
     <div class="header"><button class="header-icon" id="btn-music-back">←</button><h1><span style="margin-right:6px;">🎵</span><span class="mu-name">DiogramD Music</span></h1><button class="header-icon" id="btn-mu-upload" title="Загрузить" style="display:none;">⬆️</button></div>
+    <div class="mu-tabs" id="mu-tabs"><button class="mu-tab active" data-tab="all">Все</button><button class="mu-tab" data-tab="liked">♥ Мне понравилось</button><button class="mu-tab" data-tab="lists">Плейлисты</button></div>
     <div class="mu-list" id="mu-list"><div class="empty-state">Загрузка...</div></div>
   </div>
 
@@ -1207,7 +1223,15 @@
 <input type="file" id="mup-cover" accept="image/*" style="margin-bottom:10px;width:100%;">
 <div class="vid-prog" id="mup-prog"><div id="mup-bar"></div></div><div class="balance-sub" id="mup-note" style="margin-bottom:8px;"></div>
 <button class="btn btn-primary" id="mup-go">Загрузить</button> <button class="btn btn-secondary" onclick="closeModal('modal-mupload')">Отмена</button></div></div>
-<div id="mini-player"><div class="mp-cover" id="mp-cover">🎵</div><div class="mp-info" id="mp-info"><div class="mp-title" id="mp-title"></div><div class="mp-sub" id="mp-sub"></div></div><button id="mp-prev" aria-label="Назад">⏮</button><button class="mp-play" id="mp-play" aria-label="Пуск">▶</button><button id="mp-next" aria-label="Дальше">⏭</button><button id="mp-close" aria-label="Закрыть">✕</button><div class="mp-bar" id="mp-bar"><i id="mp-fill"></i></div></div>
+<div class="modal" id="modal-muplist"><div class="modal-bg" onclick="closeModal('modal-muplist')"></div><div class="modal-content"><div class="modal-title">➕ В плейлист</div>
+<div class="balance-sub" id="mupl-song" style="margin-bottom:8px;"></div><div id="mupl-rows" style="max-height:50vh;overflow-y:auto;margin-bottom:10px;"></div>
+<button class="btn btn-primary" id="mupl-new">➕ Новый плейлист</button> <button class="btn btn-secondary" onclick="closeModal('modal-muplist')">Закрыть</button></div></div>
+<div class="modal" id="modal-muplnew"><div class="modal-bg" onclick="closeModal('modal-muplnew')"></div><div class="modal-content"><div class="modal-title" id="mupl-head">➕ Новый плейлист</div>
+<input type="text" id="mupl-title" maxlength="60" placeholder="Название плейлиста" style="width:100%;margin-bottom:8px;">
+<select id="mupl-pub" style="width:100%;margin-bottom:8px;"><option value="0">🔒 Только для меня</option><option value="1">🌐 Для всех</option></select>
+<div class="balance-sub" id="mupl-note" style="margin-bottom:8px;"></div>
+<button class="btn btn-primary" id="mupl-save">Сохранить</button> <button class="btn btn-secondary" onclick="closeModal('modal-muplnew')">Отмена</button> <button class="btn btn-secondary" id="mupl-del" style="display:none;color:#ff6b6b;">Удалить</button></div></div>
+<div id="mini-player"><div class="mp-cover" id="mp-cover">🎵</div><div class="mp-info" id="mp-info"><div class="mp-title" id="mp-title"></div><div class="mp-sub" id="mp-sub"></div></div><button id="mp-like" aria-label="Нравится">♡</button><button id="mp-prev" aria-label="Назад">⏮</button><button class="mp-play" id="mp-play" aria-label="Пуск">▶</button><button id="mp-next" aria-label="Дальше">⏭</button><button id="mp-close" aria-label="Закрыть">✕</button><div class="mp-bar" id="mp-bar"><i id="mp-fill"></i></div></div>
 <audio id="music-audio" preload="none"></audio>
 <div class="modal" id="modal-nft"><div class="modal-bg" onclick="closeModal('modal-nft')"></div><div class="modal-content" style="text-align:center;"><div id="nft-view"></div><div class="modal-actions"><button class="btn" onclick="closeModal('modal-nft')">Закрыть</button></div></div></div>
 <div class="modal" id="modal-gift"><div class="modal-bg" onclick="closeModal('modal-gift')"></div><div class="modal-content"><div class="modal-title">🎁 Подарок</div><div class="gift-pick" id="gift-pick"></div><div style="font-size:13px;color:#7e8b99;text-align:center;" id="gift-info"></div><div class="error" id="gift-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-gift')">Отмена</button><button class="btn" id="btn-gift-send">Подарить</button></div></div></div>
@@ -4845,38 +4869,57 @@ document.getElementById("btn-videos-back").onclick = () => show("screen-list");
 document.getElementById("btn-video-back").onclick = () => { vidStop(); openVideos(); };
 document.getElementById("menu-videos").onclick = () => { closeMenu(); openVideos(); };
 // ===== DiogramD Music =====
-const MUS = { list: [], more: false, busy: false, state: null, cur: -1, counted: false };
+const MUS = { list: [], queue: [], more: false, state: null, cur: -1, counted: false, tab: "all", pl: null, seq: 0, plEdit: null };
 const MU_AUDIO = document.getElementById("music-audio");
 const MU_MIME = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", wav: "audio/wav", flac: "audio/flac", weba: "audio/webm" };
 function fmtPlays(n) { n = Number(n) || 0; return n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace(".", ",") + " млн" : n >= 1e4 ? (Math.round(n / 100) / 10).toString().replace(".", ",") + " тыс." : String(n); }
 function fmtTime(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
 function plural(n, a, b, c) { n = Math.abs(n) % 100; const m = n % 10; return n > 10 && n < 20 ? c : m > 1 && m < 5 ? b : m === 1 ? a : c; }
 function muCoverEl(t, cls) { const box = document.createElement("div"); box.className = cls; if (t && t.cover_url) { const im = document.createElement("img"); im.src = t.cover_url; im.alt = ""; im.loading = "lazy"; box.appendChild(im); } else box.textContent = "🎵"; return box; }
+function muCur() { return MUS.cur >= 0 ? MUS.queue[MUS.cur] || null : null; }   // играет очередь, она не меняется, пока человек листает вкладки
 async function openMusic() {
   show("screen-music");
   const box = document.getElementById("mu-list");
   try { MUS.state = await api("/api/music/state"); } catch (e) { if (e.message !== "banned") box.textContent = "Ошибка: " + e.message; return; }
   document.getElementById("btn-mu-upload").style.display = MUS.state.can_upload ? "" : "none";
+  document.getElementById("mu-tabs").style.display = MUS.state.enabled ? "" : "none";
   if (!MUS.state.enabled) { box.innerHTML = '<div class="empty-state">Музыка ещё настраивается.</div>'; return; }
-  await loadMusic(true);
+  await muShow();
 }
+function muTab(tab) {
+  MUS.tab = tab; MUS.pl = null;
+  document.querySelectorAll("#mu-tabs .mu-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  return muShow();
+}
+function muShow() { return MUS.tab === "lists" ? (MUS.pl ? muOpenPlaylist(MUS.pl.id) : muLoadPlaylists()) : loadMusic(true); }
 async function loadMusic(reset) {
-  if (MUS.busy) return; MUS.busy = true;
-  const box = document.getElementById("mu-list");
+  const box = document.getElementById("mu-list"), my = ++MUS.seq;
   try {
-    const playingId = MUS.cur >= 0 && MUS.list[MUS.cur] ? MUS.list[MUS.cur].id : null;
-    const before = !reset && MUS.list.length ? "?before=" + MUS.list[MUS.list.length - 1].id : "";
-    const r = await api("/api/music" + before);
+    const liked = MUS.tab === "liked";
+    const before = !reset && !liked && MUS.list.length ? "?before=" + MUS.list[MUS.list.length - 1].id : "";
+    const r = await api("/api/music" + (liked ? "?mode=liked" : before));
+    if (my !== MUS.seq) return;
     MUS.list = reset ? (r.tracks || []) : MUS.list.concat(r.tracks || []); MUS.more = !!r.more;
-    if (playingId != null) MUS.cur = MUS.list.findIndex(t => t.id === playingId);
     renderMusic();
-  } catch (e) { if (e.message !== "banned") box.textContent = "Ошибка: " + e.message; }
-  MUS.busy = false;
+  } catch (e) { if (my === MUS.seq && e.message !== "banned") box.textContent = "Ошибка: " + e.message; }
+}
+function muLikeBtn(t) {
+  const b = document.createElement("button"); b.className = "mu-like" + (t.liked ? " on" : ""); b.dataset.like = t.id;
+  b.textContent = (t.liked ? "♥ " : "♡ ") + fmtPlays(t.likes); b.title = (t.likes || 0) + " " + plural(t.likes || 0, "лайк", "лайка", "лайков");
+  b.onclick = e => { e.stopPropagation(); muLike(t); };
+  return b;
 }
 function renderMusic() {
   const box = document.getElementById("mu-list"); box.textContent = "";
-  if (!MUS.list.length) { box.innerHTML = '<div class="empty-state">Песен пока нет.</div>'; return; }
+  const pl = MUS.tab === "lists" ? MUS.pl : null;
+  if (pl) box.appendChild(muPlHead(pl));
+  if (!MUS.list.length) {
+    const em = document.createElement("div"); em.className = "empty-state";
+    em.textContent = pl ? "В плейлисте пока нет песен." + (pl.mine ? " Добавляй их кнопкой ➕ в списке «Все»." : "") : MUS.tab === "liked" ? "Здесь будут песни, которым ты поставил ♥" : "Песен пока нет.";
+    box.appendChild(em); return;
+  }
   const canDel = t => currentUser && (t.author_id === currentUser.id || currentUser.role === "owner" || currentUser.role === "moderator");
+  const canAdd = !!(MUS.state && MUS.state.can_upload);
   MUS.list.forEach((t, i) => {
     const row = document.createElement("div"); row.className = "mu-row"; row.dataset.id = t.id; row.dataset.i = i;
     const cv = muCoverEl(t, "mu-cover"); const eq = document.createElement("div"); eq.className = "mu-eq"; eq.innerHTML = "<i></i><i></i><i></i>"; cv.appendChild(eq); row.appendChild(cv);
@@ -4884,8 +4927,14 @@ function renderMusic() {
     const ti = document.createElement("div"); ti.className = "mu-title"; ti.textContent = t.title;
     const su = document.createElement("div"); su.className = "mu-sub"; su.textContent = (t.artist || "") + (t.artist && t.duration ? " · " : "") + (t.duration ? fmtTime(t.duration) : "");
     info.appendChild(ti); info.appendChild(su); row.appendChild(info);
-    const pl = document.createElement("div"); pl.className = "mu-plays"; pl.dataset.plays = t.id; pl.textContent = "🎧 " + fmtPlays(t.plays); pl.title = (t.plays || 0) + " " + plural(t.plays || 0, "прослушивание", "прослушивания", "прослушиваний"); row.appendChild(pl);
-    if (canDel(t)) { const d = document.createElement("button"); d.className = "mu-del"; d.textContent = "🗑"; d.title = "Удалить"; d.onclick = e => { e.stopPropagation(); muDelete(t); }; row.appendChild(d); }
+    const side = document.createElement("div"); side.className = "mu-side";
+    const pc = document.createElement("div"); pc.className = "mu-plays"; pc.dataset.plays = t.id; pc.textContent = "🎧 " + fmtPlays(t.plays); pc.title = (t.plays || 0) + " " + plural(t.plays || 0, "прослушивание", "прослушивания", "прослушиваний");
+    side.appendChild(pc); side.appendChild(muLikeBtn(t)); row.appendChild(side);
+    const acts = document.createElement("div"); acts.className = "mu-acts";
+    const act = (txt, title, fn) => { const d = document.createElement("button"); d.className = "mu-del"; d.textContent = txt; d.title = title; d.onclick = e => { e.stopPropagation(); fn(); }; acts.appendChild(d); };
+    if (canAdd) act("➕", "В плейлист", () => muAddToPlaylist(t));
+    if (pl && pl.mine) act("➖", "Убрать из плейлиста", () => muPlRemove(pl, t)); else if (canDel(t)) act("🗑", "Удалить песню", () => muDelete(t));
+    if (acts.children.length) row.appendChild(acts);
     row.onclick = () => muPlay(i);
     box.appendChild(row);
   });
@@ -4896,17 +4945,23 @@ async function muDelete(t) {
   if (!confirm("Удалить песню «" + t.title + "»?")) return;
   try {
     await api("/api/music/" + t.id, { method: "DELETE" });
-    if (MUS.cur >= 0 && MUS.list[MUS.cur] && MUS.list[MUS.cur].id === t.id) muClose();
-    showToast("Песня удалена"); await loadMusic(true);
+    const c = muCur(); if (c && c.id === t.id) muClose();
+    showToast("Песня удалена"); await muShow();
   } catch (e) { alert(e.message); }
 }
 function muMark() {
-  const cur = MUS.cur >= 0 ? MUS.list[MUS.cur] : null, live = !MU_AUDIO.paused;
+  const cur = muCur(), live = !MU_AUDIO.paused;
   document.querySelectorAll(".mu-row").forEach(r => { const on = !!cur && Number(r.dataset.id) === cur.id; r.classList.toggle("playing", on); r.classList.toggle("live", on && live); });
 }
+// Запуск из показанного списка: он становится очередью, дальше песни идут по ней
 function muPlay(i) {
   const t = MUS.list[i]; if (!t) return;
-  if (MUS.cur === i && MU_AUDIO.src) { MU_AUDIO.paused ? MU_AUDIO.play().catch(() => {}) : MU_AUDIO.pause(); return; }
+  const c = muCur();
+  if (c && c.id === t.id && MU_AUDIO.src) { MU_AUDIO.paused ? MU_AUDIO.play().catch(() => {}) : MU_AUDIO.pause(); return; }
+  MUS.queue = MUS.list.slice(); muStart(i);
+}
+function muStart(i) {
+  const t = MUS.queue[i]; if (!t) return;
   MUS.cur = i; MUS.counted = false;
   MU_AUDIO.src = t.audio_url; MU_AUDIO.play().catch(e => showToast("Не удалось запустить: " + (e && e.message || "ошибка")));
   muShowMini(t); muSession(t); muMark();
@@ -4915,13 +4970,121 @@ function muShowMini(t) {
   const mp = document.getElementById("mini-player"); mp.classList.add("on");
   document.getElementById("mp-title").textContent = t.title; document.getElementById("mp-sub").textContent = t.artist || "DiogramD Music";
   const c = document.getElementById("mp-cover"); c.textContent = ""; if (t.cover_url) { const im = document.createElement("img"); im.src = t.cover_url; im.alt = ""; c.appendChild(im); } else c.textContent = "🎵";
+  muMiniLike(t);
 }
+function muMiniLike(t) { const b = document.getElementById("mp-like"); if (!b) return; b.textContent = t && t.liked ? "♥" : "♡"; b.classList.toggle("on", !!(t && t.liked)); }
 function muNext(dir) {
-  if (!MUS.list.length) return;
-  let i = MUS.cur + dir; if (i >= MUS.list.length) i = 0; if (i < 0) i = MUS.list.length - 1;
-  MUS.cur = -1; muPlay(i);
+  if (!MUS.queue.length) return;
+  let i = MUS.cur + dir; if (i >= MUS.queue.length) i = 0; if (i < 0) i = MUS.queue.length - 1;
+  muStart(i);
 }
-function muClose() { MU_AUDIO.pause(); MU_AUDIO.removeAttribute("src"); MU_AUDIO.load(); MUS.cur = -1; document.getElementById("mini-player").classList.remove("on"); try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } catch (e) {} muMark(); }
+function muClose() { MU_AUDIO.pause(); MU_AUDIO.removeAttribute("src"); MU_AUDIO.load(); MUS.cur = -1; MUS.queue = []; document.getElementById("mini-player").classList.remove("on"); try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } catch (e) {} muMark(); }
+// ===== лайки =====
+function muApplyLike(id, liked, likes) {
+  [MUS.list, MUS.queue].forEach(a => a.forEach(t => { if (t.id === id) { t.liked = liked; if (likes != null) t.likes = likes; } }));
+  const t = MUS.list.find(x => x.id === id) || MUS.queue.find(x => x.id === id);
+  document.querySelectorAll('[data-like="' + id + '"]').forEach(b => { b.classList.toggle("on", liked); b.textContent = (liked ? "♥ " : "♡ ") + fmtPlays(t ? t.likes : 0); if (t) b.title = (t.likes || 0) + " " + plural(t.likes || 0, "лайк", "лайка", "лайков"); });
+  const c = muCur(); if (c && c.id === id) muMiniLike(c);
+}
+async function muLike(t) {
+  const on = !t.liked, was = t.liked, wasN = t.likes || 0;
+  muApplyLike(t.id, on, Math.max(0, wasN + (on ? 1 : -1)));
+  try { const r = await api("/api/music/" + t.id + "/like", { method: "POST", body: JSON.stringify({ on }) }); muApplyLike(t.id, !!r.liked, r.likes); }
+  catch (e) { muApplyLike(t.id, was, wasN); if (e.message !== "banned") showToast(e.message); }
+}
+// ===== плейлисты =====
+async function muLoadPlaylists() {
+  const box = document.getElementById("mu-list"), my = ++MUS.seq;
+  box.textContent = "";
+  try {
+    const r = await api("/api/music/playlists"); if (my !== MUS.seq) return;
+    MUS.list = []; MUS.more = false;
+    if (r.can_create) { const nb = document.createElement("button"); nb.className = "btn btn-primary"; nb.style.cssText = "width:100%;margin:4px 0 10px;"; nb.textContent = "➕ Новый плейлист"; nb.onclick = () => muPlEditOpen(null, null); box.appendChild(nb); }
+    const pls = r.playlists || [];
+    if (!pls.length) { const em = document.createElement("div"); em.className = "empty-state"; em.textContent = "Плейлистов пока нет."; box.appendChild(em); return; }
+    pls.forEach(p => {
+      const row = document.createElement("div"); row.className = "mu-row";
+      const ic = document.createElement("div"); ic.className = "mu-cover mu-plicon"; ic.textContent = "🎶"; row.appendChild(ic);
+      const info = document.createElement("div"); info.className = "mu-info";
+      const ti = document.createElement("div"); ti.className = "mu-title"; ti.textContent = p.title;
+      const su = document.createElement("div"); su.className = "mu-sub"; su.textContent = p.count + " " + plural(p.count, "песня", "песни", "песен") + " · " + (p.public ? "🌐 Для всех" : "🔒 Только для меня") + (p.mine || !p.owner_name ? "" : " · " + p.owner_name);
+      info.appendChild(ti); info.appendChild(su); row.appendChild(info);
+      row.onclick = () => muOpenPlaylist(p.id);
+      box.appendChild(row);
+    });
+  } catch (e) { if (my === MUS.seq && e.message !== "banned") box.textContent = "Ошибка: " + e.message; }
+}
+async function muOpenPlaylist(id) {
+  const box = document.getElementById("mu-list"), my = ++MUS.seq;
+  try {
+    const p = await api("/api/music/playlists/" + id); if (my !== MUS.seq) return;
+    MUS.pl = p; MUS.list = p.tracks || []; MUS.more = false; renderMusic();
+  } catch (e) { if (my !== MUS.seq) return; MUS.pl = null; if (e.message !== "banned") showToast(e.message); muLoadPlaylists(); }
+}
+function muPlHead(p) {
+  const h = document.createElement("div"); h.className = "mu-plhead";
+  const back = document.createElement("button"); back.className = "btn btn-secondary"; back.textContent = "← Плейлисты"; back.onclick = () => { MUS.pl = null; muLoadPlaylists(); }; h.appendChild(back);
+  const t = document.createElement("div"); t.className = "mu-plname"; t.textContent = p.title; h.appendChild(t);
+  const s = document.createElement("div"); s.className = "mu-sub"; s.textContent = (p.public ? "🌐 Для всех" : "🔒 Только для меня") + " · " + (p.tracks || []).length + " " + plural((p.tracks || []).length, "песня", "песни", "песен") + (p.mine || !p.owner_name ? "" : " · " + p.owner_name); h.appendChild(s);
+  const bt = document.createElement("div"); bt.className = "mu-plbtns";
+  if ((p.tracks || []).length) { const pb = document.createElement("button"); pb.className = "btn btn-primary"; pb.textContent = "▶ Слушать"; pb.onclick = () => { MUS.queue = MUS.list.slice(); muStart(0); }; bt.appendChild(pb); }
+  if (p.mine) { const eb = document.createElement("button"); eb.className = "btn btn-secondary"; eb.textContent = "✏️ Изменить"; eb.onclick = () => muPlEditOpen(p, null); bt.appendChild(eb); }
+  h.appendChild(bt); return h;
+}
+function muPlEditOpen(p, track) {
+  MUS.plEdit = { id: p ? p.id : null, track: track || null };
+  document.getElementById("mupl-head").textContent = p ? "✏️ Плейлист" : "➕ Новый плейлист";
+  document.getElementById("mupl-title").value = p ? p.title : "";
+  document.getElementById("mupl-pub").value = p && p.public ? "1" : "0";
+  document.getElementById("mupl-del").style.display = p ? "" : "none";
+  document.getElementById("mupl-note").textContent = "";
+  closeModal("modal-muplist"); openModal("modal-muplnew");
+}
+async function muPlSave() {
+  const e = MUS.plEdit; if (!e) return;
+  const title = document.getElementById("mupl-title").value.trim(), pub = document.getElementById("mupl-pub").value === "1", note = document.getElementById("mupl-note"), go = document.getElementById("mupl-save");
+  if (!title) { note.textContent = "Напиши название"; return; }
+  go.disabled = true;
+  try {
+    if (e.id) { await api("/api/music/playlists/" + e.id + "/edit", { method: "POST", body: JSON.stringify({ title, public: pub }) }); if (MUS.pl && MUS.pl.id === e.id) { MUS.pl.title = title; MUS.pl.public = pub; } }
+    else await api("/api/music/playlists", { method: "POST", body: JSON.stringify({ title, public: pub, track: e.track }) });
+    closeModal("modal-muplnew"); showToast(e.id ? "Сохранено" : e.track ? "Плейлист создан, песня добавлена" : "Плейлист создан");
+    if (MUS.tab === "lists") await muShow();
+  } catch (err) { note.textContent = err.message; }
+  go.disabled = false;
+}
+async function muPlDelete() {
+  const e = MUS.plEdit; if (!e || !e.id || !confirm("Удалить плейлист? Песни останутся в музыке.")) return;
+  try { await api("/api/music/playlists/" + e.id, { method: "DELETE" }); closeModal("modal-muplnew"); showToast("Плейлист удалён"); MUS.pl = null; if (MUS.tab === "lists") await muLoadPlaylists(); }
+  catch (err) { document.getElementById("mupl-note").textContent = err.message; }
+}
+async function muPlRemove(p, t) {
+  try { await api("/api/music/playlists/" + p.id + "/tracks", { method: "POST", body: JSON.stringify({ track_id: t.id, on: false }) }); showToast("Убрано из плейлиста"); await muOpenPlaylist(p.id); }
+  catch (e) { showToast(e.message); }
+}
+async function muAddToPlaylist(t) {
+  const rows = document.getElementById("mupl-rows"); rows.textContent = "Загрузка...";
+  document.getElementById("mupl-song").textContent = t.title;
+  document.getElementById("mupl-new").onclick = () => muPlEditOpen(null, t.id);
+  openModal("modal-muplist");
+  try {
+    const r = await api("/api/music/playlists?track=" + t.id), mine = (r.playlists || []).filter(p => p.mine);
+    rows.textContent = "";
+    if (!mine.length) { rows.textContent = "У тебя пока нет плейлистов, создай первый."; return; }
+    mine.forEach(p => {
+      const row = document.createElement("div"); row.className = "mu-plpick";
+      const nm = document.createElement("div"); nm.className = "mu-plpick-name"; nm.textContent = (p.public ? "🌐 " : "🔒 ") + p.title; row.appendChild(nm);
+      const b = document.createElement("button"); b.className = "btn " + (p.has ? "btn-secondary" : "btn-primary"); b.textContent = p.has ? "✓ Добавлена" : "Добавить";
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await api("/api/music/playlists/" + p.id + "/tracks", { method: "POST", body: JSON.stringify({ track_id: t.id, on: !p.has }) }); p.has = !p.has; b.className = "btn " + (p.has ? "btn-secondary" : "btn-primary"); b.textContent = p.has ? "✓ Добавлена" : "Добавить"; }
+        catch (e) { showToast(e.message); }
+        b.disabled = false;
+      };
+      row.appendChild(b); rows.appendChild(row);
+    });
+  } catch (e) { rows.textContent = "Ошибка: " + e.message; }
+}
 // Системный плеер: кнопки на экране блокировки и в шторке, музыка не обрывается при сворачивании браузера
 function muSession(t) {
   if (!("mediaSession" in navigator)) return;
@@ -4941,7 +5104,7 @@ MU_AUDIO.addEventListener("timeupdate", () => {
   if (d && isFinite(d)) document.getElementById("mp-fill").style.width = Math.min(100, c / d * 100) + "%";
   const now = Date.now();
   if (now - muPosAt > 1000 && "mediaSession" in navigator && d && isFinite(d)) { muPosAt = now; try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: MU_AUDIO.playbackRate || 1, position: Math.min(c, d) }); } catch (e) {} }
-  const t = MUS.cur >= 0 ? MUS.list[MUS.cur] : null;
+  const t = muCur();
   if (t && !MUS.counted && d && isFinite(d) && c >= Math.min(30, d * 0.8)) {   // прослушивание засчитывается после 30 секунд (у коротких песен после 80%)
     MUS.counted = true;
     api("/api/music/" + t.id + "/play", { method: "POST" }).then(r => {
@@ -4957,6 +5120,10 @@ document.getElementById("mp-play").onclick = () => { if (!MU_AUDIO.src) return; 
 document.getElementById("mp-next").onclick = () => muNext(1);
 document.getElementById("mp-prev").onclick = () => { if (MU_AUDIO.currentTime > 5) MU_AUDIO.currentTime = 0; else muNext(-1); };
 document.getElementById("mp-close").onclick = muClose;
+document.getElementById("mp-like").onclick = () => { const t = muCur(); if (t) muLike(t); };
+document.querySelectorAll("#mu-tabs .mu-tab").forEach(b => b.onclick = () => muTab(b.dataset.tab));
+document.getElementById("mupl-save").onclick = muPlSave;
+document.getElementById("mupl-del").onclick = muPlDelete;
 document.getElementById("mp-info").onclick = openMusic;
 document.getElementById("mp-bar").onclick = e => { const r = e.currentTarget.getBoundingClientRect(), d = MU_AUDIO.duration; if (d && isFinite(d)) MU_AUDIO.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d; };
 function muCoverBlob(file) {
@@ -4990,7 +5157,7 @@ async function muUploadGo() {
     if (cover && slot.cover) { try { await vidPut(slot.cover, slot.apikey, cover); coverPath = slot.cover.path; } catch (e) { coverPath = null; } }
     note.textContent = "Сохраняю...";
     await api("/api/music/create", { method: "POST", body: JSON.stringify({ path: slot.audio.path, cover: coverPath, title, artist, duration: dur || null }) });
-    closeModal("modal-mupload"); showToast("Песня загружена"); await loadMusic(true);
+    closeModal("modal-mupload"); showToast("Песня загружена"); await muTab("all");
   } catch (e) { note.textContent = "Ошибка: " + e.message; }
   go.disabled = false;
 }
