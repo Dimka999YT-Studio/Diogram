@@ -4873,7 +4873,7 @@ const MUS = { list: [], queue: [], more: false, state: null, cur: -1, counted: f
 const MU_AUDIO = document.getElementById("music-audio");
 const MU_MIME = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", wav: "audio/wav", flac: "audio/flac", weba: "audio/webm" };
 function fmtPlays(n) { n = Number(n) || 0; return n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace(".", ",") + " млн" : n >= 1e4 ? (Math.round(n / 100) / 10).toString().replace(".", ",") + " тыс." : String(n); }
-function fmtTime(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+function muTime(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
 function plural(n, a, b, c) { n = Math.abs(n) % 100; const m = n % 10; return n > 10 && n < 20 ? c : m > 1 && m < 5 ? b : m === 1 ? a : c; }
 function muCoverEl(t, cls) { const box = document.createElement("div"); box.className = cls; if (t && t.cover_url) { const im = document.createElement("img"); im.src = t.cover_url; im.alt = ""; im.loading = "lazy"; box.appendChild(im); } else box.textContent = "🎵"; return box; }
 function muCur() { return MUS.cur >= 0 ? MUS.queue[MUS.cur] || null : null; }   // играет очередь, она не меняется, пока человек листает вкладки
@@ -4925,7 +4925,7 @@ function renderMusic() {
     const cv = muCoverEl(t, "mu-cover"); const eq = document.createElement("div"); eq.className = "mu-eq"; eq.innerHTML = "<i></i><i></i><i></i>"; cv.appendChild(eq); row.appendChild(cv);
     const info = document.createElement("div"); info.className = "mu-info";
     const ti = document.createElement("div"); ti.className = "mu-title"; ti.textContent = t.title;
-    const su = document.createElement("div"); su.className = "mu-sub"; su.textContent = (t.artist || "") + (t.artist && t.duration ? " · " : "") + (t.duration ? fmtTime(t.duration) : "");
+    const su = document.createElement("div"); su.className = "mu-sub"; su.textContent = (t.artist || "") + (t.artist && t.duration ? " · " : "") + (t.duration ? muTime(t.duration) : "");
     info.appendChild(ti); info.appendChild(su); row.appendChild(info);
     const side = document.createElement("div"); side.className = "mu-side";
     const pc = document.createElement("div"); pc.className = "mu-plays"; pc.dataset.plays = t.id; pc.textContent = "🎧 " + fmtPlays(t.plays); pc.title = (t.plays || 0) + " " + plural(t.plays || 0, "прослушивание", "прослушивания", "прослушиваний");
