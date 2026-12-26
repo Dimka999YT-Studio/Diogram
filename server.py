@@ -76,6 +76,7 @@ import gaming
 import gold
 import vnumbers
 import tg_game
+import diogame
 import dg
 import orgs
 import emoji
@@ -402,7 +403,7 @@ CACHE_KEEP_PATHS = ("/api/send", "/api/typing", "/api/poll", "/api/game/tick", "
 @app.after_request
 def invalidate_caches_on_write(resp):
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.path.startswith("/api/") \
-       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not request.path.startswith("/api/music/"):
+       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not request.path.startswith("/api/music/") and not request.path.startswith("/api/diogame/"):
         clear_caches()
     return resp
 
@@ -529,7 +530,7 @@ def messaging_blocked(sender, recipient):
     """True, если sender не может писать recipient из-за настройки приватности «Никто».
     Сотрудники (STAFF_ROLES) исключение; себе и ИИ-боту писать можно всегда."""
     if not sender or not recipient or sender["id"] == recipient["id"]: return False
-    if recipient["id"] in (DIO_BOT_ID, GAME_BOT_ID, gaming.BOT_ID, tg_game.BOT_ID): return False
+    if recipient["id"] in (DIO_BOT_ID, GAME_BOT_ID, gaming.BOT_ID, tg_game.BOT_ID, diogame.BOT_ID): return False
     if (sender.get("role") or "user") in STAFF_ROLES: return False
     return recipient.get("who_can_message") == "nobody"
 
@@ -1457,6 +1458,10 @@ def api_send():
             try:
                 if check_rate_limit(f"gamingbot_{user['id']}", 1, 300): save_message(chat_id, gaming.BOT_ID, gaming.INVITE_TEXT, "gaming_invite")
             except Exception as e: print(f"[gaming] {e!r}")
+        elif other_id == diogame.BOT_ID and user["id"] != diogame.BOT_ID:
+            try:
+                if check_rate_limit(f"gamesbot_{user['id']}", 1, 300): save_message(chat_id, diogame.BOT_ID, diogame.INVITE_TEXT, "diogame_invite")
+            except Exception as e: print(f"[diogame] {e!r}")
         elif other_id == tg_game.BOT_ID and user["id"] != tg_game.BOT_ID:
             try:
                 if check_rate_limit(f"arrowbot_{user['id']}", 1, 300): save_message(chat_id, tg_game.BOT_ID, tg_game.INVITE_TEXT, "arrow_invite")
@@ -2092,6 +2097,69 @@ def api_tgbot_admin_emoji():
             pid = to_int(d.get("pack"))
             if not pid: return {"error": "Нет набора"}
             emoji.delete_pack(pid); return {"ok": True}
+        return {"error": "Неизвестное действие"}
+    return _bot_admin(go)
+
+# ---------- Dio Game (@Games): угадай по фото и фактам (diogame.py) ----------
+def _dg_user():
+    user = get_current_user()
+    if not user: return None, (jsonify({"error": "Не авторизован"}), 401)
+    return user, None
+
+@app.route("/api/diogame/state")
+def api_diogame_state():
+    user, err = _dg_user()
+    if err: return err
+    try: return jsonify(diogame.info(user["id"]))
+    except Exception as e:
+        print(f"[diogame state] {e!r}"); return jsonify({"error": "Игра пока недоступна"}), 503
+
+@app.route("/api/diogame/solo/start", methods=["POST"])
+def api_diogame_solo_start():
+    user, err = _dg_user()
+    if err: return err
+    if not check_rate_limit(f"dgstart_{user['id']}", 20, 600): return jsonify({"error": "Слишком часто, подожди"}), 429
+    try: st, e = diogame.start_solo(user["id"])
+    except Exception as ex:
+        print(f"[diogame start] {ex!r}"); return jsonify({"error": "Игра пока недоступна"}), 503
+    return (jsonify({"error": e}), 400) if e else jsonify(st)
+
+@app.route("/api/diogame/solo/answer", methods=["POST"])
+@serialized_per_user
+def api_diogame_solo_answer():
+    user, err = _dg_user()
+    if err: return err
+    if not check_rate_limit(f"dgans_{user['id']}", 40, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    d = json_body()
+    try: st, e = diogame.answer(user["id"], to_int(d.get("run")), str_field(d, "text")[:80])
+    except Exception as ex:
+        print(f"[diogame answer] {ex!r}"); return jsonify({"error": "Игра пока недоступна"}), 503
+    return (jsonify({"error": e}), 400) if e else jsonify(st)
+
+@app.route("/api/diogame/solo/hint", methods=["POST"])
+@serialized_per_user
+def api_diogame_solo_hint():
+    user, err = _dg_user()
+    if err: return err
+    if not check_rate_limit(f"dghint_{user['id']}", 40, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    try: st, e = diogame.hint(user["id"], to_int(json_body().get("run")))
+    except Exception as ex:
+        print(f"[diogame hint] {ex!r}"); return jsonify({"error": "Игра пока недоступна"}), 503
+    return (jsonify({"error": e}), 400) if e else jsonify(st)
+
+@app.route("/api/tgbot/admin/diogame", methods=["POST"])
+def api_tgbot_admin_diogame():
+    """Вопросы Dio Game из бота (только owner): list | photo {b64, id?}. Фото без id создаёт черновик (не показывается игрокам)."""
+    def go(tg, d):
+        act = str(d.get("action") or "")
+        if act == "list": return {"questions": diogame.list_questions()}
+        if act == "photo":
+            import base64
+            try: raw = base64.b64decode(str(d.get("b64") or ""), validate=False)
+            except Exception: return {"error": "Неверный файл"}
+            if not raw or len(raw) > 8 * 1024 * 1024: return {"error": "Файл пустой или больше 8 МБ"}
+            q, e = diogame.save_photo(raw, to_int(d.get("id")) or None)
+            return {"error": e} if e else {"id": q["id"], "active": q["active"]}
         return {"error": "Неизвестное действие"}
     return _bot_admin(go)
 

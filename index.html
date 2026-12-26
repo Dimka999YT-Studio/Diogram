@@ -1028,6 +1028,12 @@
     <div id="gaming-body" style="overflow-y:auto; flex:1;"><div class="spinner"></div></div>
   </div>
 
+  <!-- DIO GAME (@Games) -->
+  <div class="screen" id="screen-diogame">
+    <div class="header"><button class="header-icon" id="btn-diogame-back">←</button><h1>🎮 Dio Game</h1></div>
+    <div id="diogame-body" style="overflow-y:auto; flex:1;"><div class="spinner"></div></div>
+  </div>
+
   <!-- GAMEPLAY (карта) -->
   <div class="screen" id="screen-gameplay">
     <canvas id="game-canvas"></canvas>
@@ -1874,6 +1880,7 @@ document.getElementById("messages").addEventListener("click", async (ev) => {
   }
   if (!ev.target.closest || !ev.target.closest(".game-play-btn")) return;
   if (ev.target.closest(".gaming-btn")) { openGaming(); return; }
+  if (ev.target.closest(".diogame-btn")) { openDioGame(); return; }
   if (ev.target.closest(".arrow-btn")) { tgGame(); return; }
   openGame();
 });
@@ -1919,10 +1926,11 @@ function appendMessage(m) {
   if (body.startsWith("\u2063")) {   // пересланное сообщение: метку ставит только сервер, первая строка это заголовок
     const nl = body.indexOf("\n"); fwdHead = (nl < 0 ? body : body.slice(0, nl)).replace(/\u2063/g, ""); body = nl < 0 ? "" : body.slice(nl + 1);
   }
-  content += (m.type === "game_invite" || m.type === "gaming_invite" || m.type === "arrow_invite" || m.type === "game_case_give" ? '<span class="pre-line">' + linkify(body) + '</span>' : linkify(body));
+  content += (m.type === "game_invite" || m.type === "gaming_invite" || m.type === "arrow_invite" || m.type === "diogame_invite" || m.type === "game_case_give" ? '<span class="pre-line">' + linkify(body) + '</span>' : linkify(body));
   if (m.type === "gift") content = giftCardHtml(m, isOwn);
   if (fwdHead) content = '<div class="fwd">' + escapeHtml(fwdHead) + '</div>' + content;
   if (m.type === "gaming_invite") content += '<button class="game-play-btn gaming-btn" type="button">🎰 Играть</button>';
+  if (m.type === "diogame_invite") content += '<button class="game-play-btn diogame-btn" type="button">🎮 Играть</button>';
   if (m.type === "arrow_invite") content += '<button class="game-play-btn arrow-btn" type="button">🧩 Задания игры</button>';
   if (m.type === "game_invite") content += '<button class="game-play-btn" type="button">🎮 Играть</button>';
   if (m.type === "game_case_give") { const idm = /ID (\d{1,12})/.exec(m.text || ""); if (idm) content += '<div class="cg-form" data-uid="' + parseInt(idm[1], 10) + '"><select class="cg-case">' + GAME_CASES.map(c => '<option value="' + c.key + '">' + escapeHtml(c.title) + ' (' + c.price + ' Di)</option>').join("") + '</select><input class="cg-qty" type="number" min="1" max="100" value="1"><button class="game-play-btn cg-go" type="button">Выдать</button><div class="cg-out"></div></div>'; }
@@ -3535,6 +3543,58 @@ document.getElementById("admin-list").addEventListener("click", async (e) => {
 let gameView = "menu";
 const GAME_PRIZES_TEXT = ["🥇 Виртуальный номер +999 4200 1601", "🥈 Подарок «Гирлянда» №6 (лимитированный, 1 из 100)", "🥉 Подарок «Квадрат» №6 (лимитированный, 1 из 1000)"];
 function gameBody() { return document.getElementById("game-body"); }
+// ---- Dio Game (@Games): угадай по фото и фактам ----
+let dgBusy = false;
+function dgEl(tag, text, css) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (css) e.style.cssText = css; return e; }
+async function openDioGame() { show("screen-diogame"); await dgMenu(); }
+async function dgMenu() {
+  const box = document.getElementById("diogame-body"); box.innerHTML = '<div class="spinner"></div>';
+  try {
+    const st = await api("/api/diogame/state"); box.innerHTML = "";
+    const c = dgEl("div", null); c.className = "game-card";
+    c.appendChild(dgEl("h3", "Угадай по фото и подсказкам"));
+    c.appendChild(dgEl("div", "Открывай подсказки по одной: чем меньше открыл, тем больше очков. В забеге до " + (parseInt(st.run_len, 10) || 5) + " вопросов, они идут от простых к сложным. Лучший результат: " + (parseInt(st.best, 10) || 0) + " оч.", "font-size:13px;color:#9fb0c0;margin-bottom:10px;"));
+    const solo = dgEl("button", st.questions ? "🧍 Играть одному" : "Вопросов пока нет"); solo.className = "btn"; solo.disabled = !st.questions;
+    solo.onclick = async () => { solo.disabled = true; try { dgRender(await api("/api/diogame/solo/start", { method: "POST", body: "{}" })); } catch (e) { if (e.message !== "banned") alert("Ошибка: " + e.message); solo.disabled = false; } };
+    c.appendChild(solo);
+    const team = dgEl("button", "👥 Командой (скоро)"); team.className = "btn"; team.disabled = true; team.style.cssText = "margin-top:8px;opacity:.6;"; c.appendChild(team);
+    box.appendChild(c);
+  } catch (e) { if (e.message !== "banned") box.innerHTML = '<div class="empty-state">Ошибка: ' + escapeHtml(e.message) + '</div>'; }
+}
+function dgRender(st, note) {
+  const box = document.getElementById("diogame-body"); box.innerHTML = "";
+  const c = dgEl("div", null); c.className = "game-card";
+  const last = st.last;
+  if (last) {
+    const msg = last.correct ? "✅ Верно! +" + (parseInt(last.gained, 10) || 0) + " оч." : last.failed ? "❌ Подсказки кончились. Ответ: " + (last.answer || "") : "❌ Не то, держи ещё подсказку";
+    c.appendChild(dgEl("div", msg, "margin-bottom:10px;font-weight:600;color:" + (last.correct ? "#5ecb7a" : "#ff8a8a") + ";"));
+  }
+  if (st.finished) {
+    c.appendChild(dgEl("h3", "🏁 Забег окончен"));
+    c.appendChild(dgEl("div", "Угадано: " + (parseInt(st.solved, 10) || 0) + " из " + (parseInt(st.count, 10) || 0) + ". Очки: " + (parseInt(st.score, 10) || 0), "font-size:16px;margin:8px 0 12px;"));
+    const again = dgEl("button", "Играть ещё"); again.className = "btn"; again.onclick = dgMenu; c.appendChild(again);
+    box.appendChild(c); return;
+  }
+  const q = st.question;
+  if (!q) { c.appendChild(dgEl("div", "Вопрос недоступен")); box.appendChild(c); return; }
+  c.appendChild(dgEl("div", "Вопрос " + ((parseInt(st.index, 10) || 0) + 1) + " из " + (parseInt(st.count, 10) || 0) + " · очки: " + (parseInt(st.score, 10) || 0) + " · категория: " + (q.category || "—"), "font-size:12px;color:#9fb0c0;margin-bottom:8px;"));
+  if (q.photo && /^https:\/\//.test(q.photo)) { const im = document.createElement("img"); im.src = q.photo; im.alt = ""; im.style.cssText = "width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:#0e1621;margin-bottom:10px;"; c.appendChild(im); }
+  else c.appendChild(dgEl("div", "🖼", "text-align:center;font-size:56px;padding:18px;border-radius:12px;background:#0e1621;margin-bottom:10px;"));
+  const fl = dgEl("div", null, "margin-bottom:10px;");
+  (q.facts || []).forEach((f, i) => fl.appendChild(dgEl("div", (i + 1) + ". " + f, "padding:8px 10px;margin-bottom:6px;border-radius:10px;background:#1f2c3a;font-size:14px;")));
+  c.appendChild(fl);
+  c.appendChild(dgEl("div", "Подсказок открыто: " + (q.facts || []).length + " из " + (parseInt(q.total, 10) || 0) + " · за верный ответ сейчас " + (parseInt(q.points, 10) || 0) + " оч.", "font-size:12px;color:#9fb0c0;margin-bottom:8px;"));
+  const inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 80; inp.placeholder = "Кто или что это?"; inp.style.cssText = "width:100%;"; c.appendChild(inp);
+  const row = dgEl("div", null, "display:flex;gap:8px;margin-top:8px;");
+  const go = dgEl("button", "Ответить"); go.className = "btn"; go.style.flex = "1";
+  const hb = dgEl("button", "💡 Подсказка"); hb.className = "btn"; hb.style.cssText = "flex:1;background:#2a3445;";
+  const act = async (path, body) => { if (dgBusy) return; dgBusy = true; go.disabled = hb.disabled = true; try { dgRender(await api(path, { method: "POST", body: JSON.stringify(Object.assign({ run: st.run }, body)) })); } catch (e) { if (e.message !== "banned") alert("Ошибка: " + e.message); go.disabled = hb.disabled = false; } dgBusy = false; };
+  go.onclick = () => { if (inp.value.trim()) act("/api/diogame/solo/answer", { text: inp.value }); };
+  hb.onclick = () => act("/api/diogame/solo/hint", {});
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") go.onclick(); });
+  row.appendChild(go); row.appendChild(hb); c.appendChild(row);
+  box.appendChild(c); setTimeout(() => { try { inp.focus(); } catch (e) {} }, 50);
+}
 // ---- @Gaming: кейсы с виртуальными предметами ----
 async function openGaming() { show("screen-gaming"); await gamingRender(); }
 async function gamingRender(st) {
@@ -3858,6 +3918,7 @@ async function gamingWithdraw(it, btn) {
   catch (e) { alert(e.message); btn.disabled = false; }
 }
 document.getElementById("btn-gaming-back").onclick = () => { show("screen-list"); loadList(); };
+document.getElementById("btn-diogame-back").onclick = () => { show("screen-list"); loadList(); };
 async function openGame() { gameView = "menu"; show("screen-game"); await gameRender(); }
 async function gameRender() {
   const box = gameBody(); box.innerHTML = '<div class="spinner"></div>';
