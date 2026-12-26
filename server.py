@@ -2147,6 +2147,77 @@ def api_diogame_solo_hint():
         print(f"[diogame hint] {ex!r}"); return jsonify({"error": "Игра пока недоступна"}), 503
     return (jsonify({"error": e}), 400) if e else jsonify(st)
 
+def _dg_name(user):
+    return (user.get("first_name") or user.get("username") or "Игрок")[:40]
+
+def _dg_team(fn):
+    user, err = _dg_user()
+    if err: return err
+    if not check_rate_limit(f"dgteam_{user['id']}", 240, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    try: st, e = fn(user)
+    except Exception as ex:
+        print(f"[diogame team] {ex!r}"); return jsonify({"error": "Игра пока недоступна"}), 503
+    return (jsonify({"error": e}), 400) if e else jsonify(st)
+
+@app.route("/api/diogame/team/create", methods=["POST"])
+def api_diogame_team_create():
+    return _dg_team(lambda u: diogame.team_create(u["id"], _dg_name(u)))
+
+@app.route("/api/diogame/team/join", methods=["POST"])
+def api_diogame_team_join():
+    return _dg_team(lambda u: diogame.team_join(u["id"], _dg_name(u), str_field(json_body(), "code")[:8]))
+
+@app.route("/api/diogame/team/state")
+def api_diogame_team_state():
+    user, err = _dg_user()
+    if err: return err
+    if not check_rate_limit(f"dgteam_{user['id']}", 240, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    try: st = diogame.team_state(user["id"])
+    except Exception as ex:
+        print(f"[diogame team state] {ex!r}"); return jsonify({"error": "Игра пока недоступна"}), 503
+    return jsonify(st or {"none": True})
+
+@app.route("/api/diogame/team/start", methods=["POST"])
+def api_diogame_team_start():
+    return _dg_team(lambda u: diogame.team_start(u["id"]))
+
+@app.route("/api/diogame/team/answer", methods=["POST"])
+def api_diogame_team_answer():
+    return _dg_team(lambda u: diogame.team_answer(u["id"], str_field(json_body(), "text")[:80]))
+
+@app.route("/api/diogame/team/hint", methods=["POST"])
+def api_diogame_team_hint():
+    return _dg_team(lambda u: diogame.team_hint(u["id"]))
+
+@app.route("/api/diogame/team/leave", methods=["POST"])
+def api_diogame_team_leave():
+    user, err = _dg_user()
+    if err: return err
+    return jsonify(diogame.team_leave(user["id"]))
+
+@app.route("/api/admin/diogame/list")
+def api_admin_diogame_list():
+    if not require_owner(): return jsonify({"error": "Нет доступа"}), 403
+    return jsonify({"questions": diogame.list_questions()})
+
+@app.route("/api/admin/diogame/photo", methods=["POST"])
+def api_admin_diogame_photo():
+    """Фото вопроса с сайта (только owner): multipart file, id (пусто = новый черновик)."""
+    if not require_owner(): return jsonify({"error": "Нет доступа"}), 403
+    f = request.files.get("file")
+    if not f: return jsonify({"error": "Нет файла"}), 400
+    raw = f.read(8 * 1024 * 1024 + 1)
+    if not raw or len(raw) > 8 * 1024 * 1024: return jsonify({"error": "Файл пустой или больше 8 МБ"}), 400
+    q, e = diogame.save_photo(raw, to_int(request.form.get("id")) or None)
+    return (jsonify({"error": e}), 400) if e else jsonify({"id": q["id"], "active": q["active"]})
+
+@app.route("/api/admin/diogame/active", methods=["POST"])
+def api_admin_diogame_active():
+    if not require_owner(): return jsonify({"error": "Нет доступа"}), 403
+    d = json_body()
+    ok, e = diogame.set_active(to_int(d.get("id")), bool(d.get("on")))
+    return (jsonify({"error": e}), 400) if e else jsonify({"ok": True})
+
 @app.route("/api/tgbot/admin/diogame", methods=["POST"])
 def api_tgbot_admin_diogame():
     """Вопросы Dio Game из бота (только owner): list | photo {b64, id?}. Фото без id создаёт черновик (не показывается игрокам)."""

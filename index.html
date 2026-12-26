@@ -1126,6 +1126,7 @@
       <button class="admin-tab" data-tab="vnum" id="admin-tab-vnum" style="display:none;">📞 Номера</button>
       <button class="admin-tab" data-tab="orgs" id="admin-tab-orgs" style="display:none;">🏢 Организации</button>
       <button class="admin-tab" data-tab="game" id="admin-tab-game" style="display:none;">🍂 Призы турнира</button>
+      <button class="admin-tab" data-tab="diog" id="admin-tab-diog" style="display:none;">🎮 Dio Game</button>
     </div>
     <div class="search-bar"><input type="text" id="admin-search" placeholder="Поиск по @username или email"></div>
     <div class="list" id="admin-list"><div class="spinner"></div></div>
@@ -3435,6 +3436,7 @@ async function openAdmin() {
 document.getElementById("admin-tab-orgs").style.display = currentUser && currentUser.role === "owner" ? "" : "none";
   document.getElementById("admin-tab-gaming").style.display = currentUser && currentUser.role === "owner" ? "" : "none";
   document.getElementById("admin-tab-game").style.display = currentUser && currentUser.role === "owner" ? "" : "none";
+  document.getElementById("admin-tab-diog").style.display = currentUser && currentUser.role === "owner" ? "" : "none";
   document.getElementById("admin-tab-captcha").style.display = currentUser && currentUser.role === "owner" ? "" : "none";
   adminShowTab();
 }
@@ -3442,7 +3444,7 @@ document.getElementById("admin-tab-orgs").style.display = currentUser && current
 document.querySelectorAll(".admin-tab").forEach(tab => { tab.onclick = () => { document.querySelectorAll(".admin-tab").forEach(t => t.classList.remove("active")); tab.classList.add("active"); currentAdminTab = tab.dataset.tab; adminShowTab(); }; });
 function adminShowTab() {
   document.querySelector("#screen-admin > .search-bar").style.display = currentAdminTab === "users" ? "" : "none";
-  if (currentAdminTab === "users") loadAdminUsers(); else if (currentAdminTab === "reserved") loadAdminReserved(); else if (currentAdminTab === "game") loadAdminGame(); else if (currentAdminTab === "promo") loadAdminPromo(); else if (currentAdminTab === "captcha") loadAdminCaptcha(); else if (currentAdminTab === "gaming") loadAdminGaming(); else if (currentAdminTab === "gold") loadAdminGold(); else if (currentAdminTab === "tgame") loadAdminTgame(); else if (currentAdminTab === "tgbot") loadAdminTgbot(); else if (currentAdminTab === "vnum") loadAdminVnumbers(); else if (currentAdminTab === "orgs") loadAdminOrgs(); else loadAdminReports();
+  if (currentAdminTab === "users") loadAdminUsers(); else if (currentAdminTab === "reserved") loadAdminReserved(); else if (currentAdminTab === "game") loadAdminGame(); else if (currentAdminTab === "promo") loadAdminPromo(); else if (currentAdminTab === "captcha") loadAdminCaptcha(); else if (currentAdminTab === "gaming") loadAdminGaming(); else if (currentAdminTab === "gold") loadAdminGold(); else if (currentAdminTab === "tgame") loadAdminTgame(); else if (currentAdminTab === "tgbot") loadAdminTgbot(); else if (currentAdminTab === "vnum") loadAdminVnumbers(); else if (currentAdminTab === "orgs") loadAdminOrgs(); else if (currentAdminTab === "diog") loadAdminDiog(); else loadAdminReports();
 }
 
 async function loadAdminUsers() {
@@ -3547,19 +3549,102 @@ function gameBody() { return document.getElementById("game-body"); }
 let dgBusy = false;
 function dgEl(tag, text, css) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (css) e.style.cssText = css; return e; }
 async function openDioGame() { show("screen-diogame"); await dgMenu(); }
+let dgPoll = null;
+function dgStopPoll() { if (dgPoll) { clearTimeout(dgPoll); dgPoll = null; } }
 async function dgMenu() {
+  dgStopPoll(); dgTeamSig = "";
   const box = document.getElementById("diogame-body"); box.innerHTML = '<div class="spinner"></div>';
   try {
     const st = await api("/api/diogame/state"); box.innerHTML = "";
+    if (st.team) { dgTeamOpen(); return; }
     const c = dgEl("div", null); c.className = "game-card";
     c.appendChild(dgEl("h3", "Угадай по фото и подсказкам"));
-    c.appendChild(dgEl("div", "Открывай подсказки по одной: чем меньше открыл, тем больше очков. В забеге до " + (parseInt(st.run_len, 10) || 5) + " вопросов, они идут от простых к сложным. Лучший результат: " + (parseInt(st.best, 10) || 0) + " оч.", "font-size:13px;color:#9fb0c0;margin-bottom:10px;"));
-    const solo = dgEl("button", st.questions ? "🧍 Играть одному" : "Вопросов пока нет"); solo.className = "btn"; solo.disabled = !st.questions;
+    c.appendChild(dgEl("div", "Открывай подсказки по одной: чем меньше открыл, тем больше очков. В забеге до " + (parseInt(st.run_len, 10) || 5) + " вопросов, они идут от простых к сложным. Угаданный вопрос больше не выпадает. Лучший результат: " + (parseInt(st.best, 10) || 0) + " оч.", "font-size:13px;color:#9fb0c0;margin-bottom:10px;"));
+    if (st.all_done) c.appendChild(dgEl("div", "🎉 В одиночной игре ты прошёл все вопросы. Новые скоро!", "margin-bottom:10px;color:#5ecb7a;"));
+    const solo = dgEl("button", st.questions ? "🧍 Играть одному" : st.all_done ? "Все вопросы пройдены" : "Вопросов пока нет"); solo.className = "btn"; solo.disabled = !st.questions;
     solo.onclick = async () => { solo.disabled = true; try { dgRender(await api("/api/diogame/solo/start", { method: "POST", body: "{}" })); } catch (e) { if (e.message !== "banned") alert("Ошибка: " + e.message); solo.disabled = false; } };
     c.appendChild(solo);
-    const team = dgEl("button", "👥 Командой (скоро)"); team.className = "btn"; team.disabled = true; team.style.cssText = "margin-top:8px;opacity:.6;"; c.appendChild(team);
+    const team = dgEl("button", "👥 Командой (2–5 человек)"); team.className = "btn"; team.style.cssText = "margin-top:8px;background:#2a3445;"; team.onclick = dgTeamMenu; c.appendChild(team);
     box.appendChild(c);
   } catch (e) { if (e.message !== "banned") box.innerHTML = '<div class="empty-state">Ошибка: ' + escapeHtml(e.message) + '</div>'; }
+}
+// ---- командный режим ----
+let dgTeamSig = "";
+function dgTeamMenu() {
+  dgStopPoll();
+  const box = document.getElementById("diogame-body"); box.innerHTML = "";
+  const c = dgEl("div", null); c.className = "game-card";
+  c.appendChild(dgEl("h3", "👥 Командная игра"));
+  c.appendChild(dgEl("div", "Создай команду и отправь друзьям код, либо введи код друга. В команде от 2 до 5 человек, вопросы общие, отвечать может любой. Вопрос, который прошёл хоть один из вас, в команде не выпадает.", "font-size:13px;color:#9fb0c0;margin-bottom:10px;"));
+  const msg = dgEl("div", "", "min-height:18px;font-size:13px;color:#ff8a8a;margin-bottom:6px;");
+  const mk = dgEl("button", "Создать команду"); mk.className = "btn";
+  mk.onclick = async () => { mk.disabled = true; try { await api("/api/diogame/team/create", { method: "POST", body: "{}" }); dgTeamOpen(); } catch (e) { if (e.message !== "banned") msg.textContent = e.message; mk.disabled = false; } };
+  c.appendChild(mk);
+  const inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 4; inp.placeholder = "Код команды (4 символа)"; inp.style.cssText = "width:100%;margin-top:12px;text-transform:uppercase;"; c.appendChild(inp);
+  const jn = dgEl("button", "Войти по коду"); jn.className = "btn"; jn.style.cssText = "margin-top:8px;background:#2a3445;";
+  jn.onclick = async () => { if (!inp.value.trim()) return; jn.disabled = true; try { await api("/api/diogame/team/join", { method: "POST", body: JSON.stringify({ code: inp.value }) }); dgTeamOpen(); } catch (e) { if (e.message !== "banned") msg.textContent = e.message; jn.disabled = false; } };
+  c.appendChild(jn); c.appendChild(msg);
+  const back = dgEl("button", "← Назад"); back.className = "btn"; back.style.cssText = "margin-top:8px;background:#242f3d;"; back.onclick = dgMenu; c.appendChild(back);
+  box.appendChild(c);
+}
+function dgTeamOpen() { dgTeamSig = ""; dgStopPoll(); dgTeamTick(); }
+async function dgTeamTick() {
+  if (!document.getElementById("screen-diogame").classList.contains("active")) { dgStopPoll(); return; }
+  let st = null;
+  try { st = await api("/api/diogame/team/state"); } catch (e) { if (e.message === "banned") return; }
+  if (!document.getElementById("screen-diogame").classList.contains("active")) { dgStopPoll(); return; }
+  if (st && st.none) { dgStopPoll(); dgTeamSig = ""; dgMenu(); return; }
+  if (st) {
+    const sig = JSON.stringify([st.state, st.index, st.seq, st.score, (st.members || []).map(m => m.id), st.leader, st.question && st.question.facts && st.question.facts.length]);
+    if (sig !== dgTeamSig) { dgTeamSig = sig; dgTeamRender(st); }
+  }
+  dgPoll = setTimeout(dgTeamTick, 1500);
+}
+function dgTeamRender(st) {
+  const box = document.getElementById("diogame-body"); box.innerHTML = "";
+  const c = dgEl("div", null); c.className = "game-card";
+  const members = dgEl("div", null, "display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;");
+  for (const m of st.members || []) members.appendChild(dgEl("span", (m.id === st.leader ? "👑 " : "") + m.name + (m.id === st.you ? " (ты)" : ""), "padding:4px 10px;border-radius:12px;background:#1f2c3a;font-size:12px;"));
+  const act = async (path, body) => { try { const r = await api(path, { method: "POST", body: JSON.stringify(body || {}) }); dgTeamSig = ""; dgTeamRender(r); } catch (e) { if (e.message !== "banned") alert("Ошибка: " + e.message); } };
+  const leave = () => { const b = dgEl("button", "Выйти из команды"); b.className = "btn"; b.style.cssText = "margin-top:10px;background:#3a2530;"; b.onclick = async () => { dgStopPoll(); try { await api("/api/diogame/team/leave", { method: "POST", body: "{}" }); } catch (e) {} dgMenu(); }; return b; };
+  if (st.state === "lobby") {
+    c.appendChild(dgEl("h3", "Команда " + st.code));
+    c.appendChild(dgEl("div", "Отправь друзьям код: " + st.code + ". Игроков: " + (st.members || []).length + " из " + st.max + ", для старта нужно минимум " + st.min + ".", "font-size:13px;color:#9fb0c0;margin-bottom:8px;"));
+    c.appendChild(members);
+    if (st.leader === st.you) { const go = dgEl("button", "▶ Начать игру"); go.className = "btn"; go.disabled = (st.members || []).length < st.min; go.onclick = () => act("/api/diogame/team/start"); c.appendChild(go); }
+    else c.appendChild(dgEl("div", "Ждём, пока создатель начнёт игру…", "font-size:13px;color:#9fb0c0;"));
+    c.appendChild(leave()); box.appendChild(c); return;
+  }
+  if (st.state === "done") {
+    c.appendChild(dgEl("h3", "🏁 Игра окончена"));
+    c.appendChild(dgEl("div", "Угадано: " + (parseInt(st.solved, 10) || 0) + " из " + (parseInt(st.count, 10) || 0) + ". Очки команды: " + (parseInt(st.score, 10) || 0), "font-size:16px;margin:8px 0 12px;"));
+    if (st.last) c.insertBefore(dgTeamLast(st.last), c.firstChild);
+    c.appendChild(members); c.appendChild(leave()); box.appendChild(c); return;
+  }
+  const q = st.question;
+  if (st.last) c.appendChild(dgTeamLast(st.last));
+  c.appendChild(members);
+  if (!q) { c.appendChild(dgEl("div", "Вопрос недоступен")); box.appendChild(c); return; }
+  c.appendChild(dgEl("div", "Вопрос " + ((parseInt(st.index, 10) || 0) + 1) + " из " + (parseInt(st.count, 10) || 0) + " · очки команды: " + (parseInt(st.score, 10) || 0) + " · категория: " + (q.category || "—"), "font-size:12px;color:#9fb0c0;margin-bottom:8px;"));
+  if (q.photo && /^https:\/\//.test(q.photo)) { const im = document.createElement("img"); im.src = q.photo; im.alt = ""; im.style.cssText = "width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:#0e1621;margin-bottom:10px;"; c.appendChild(im); }
+  else c.appendChild(dgEl("div", "🖼", "text-align:center;font-size:56px;padding:18px;border-radius:12px;background:#0e1621;margin-bottom:10px;"));
+  const fl = dgEl("div", null, "margin-bottom:10px;");
+  (q.facts || []).forEach((f, i) => fl.appendChild(dgEl("div", (i + 1) + ". " + f, "padding:8px 10px;margin-bottom:6px;border-radius:10px;background:#1f2c3a;font-size:14px;")));
+  c.appendChild(fl);
+  c.appendChild(dgEl("div", "Подсказок открыто: " + (q.facts || []).length + " из " + (parseInt(q.total, 10) || 0) + " · за верный ответ сейчас " + (parseInt(q.points, 10) || 0) + " оч.", "font-size:12px;color:#9fb0c0;margin-bottom:8px;"));
+  const inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 80; inp.placeholder = "Кто или что это?"; inp.style.cssText = "width:100%;"; c.appendChild(inp);
+  const row = dgEl("div", null, "display:flex;gap:8px;margin-top:8px;");
+  const go = dgEl("button", "Ответить"); go.className = "btn"; go.style.flex = "1";
+  const hb = dgEl("button", "💡 Подсказка"); hb.className = "btn"; hb.style.cssText = "flex:1;background:#2a3445;";
+  go.onclick = () => { if (inp.value.trim()) act("/api/diogame/team/answer", { text: inp.value }); };
+  hb.onclick = () => act("/api/diogame/team/hint");
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") go.onclick(); });
+  row.appendChild(go); row.appendChild(hb); c.appendChild(row); c.appendChild(leave());
+  box.appendChild(c);
+}
+function dgTeamLast(l) {
+  const msg = l.correct ? "✅ " + (l.who || "Кто-то") + " угадал(а)! +" + (parseInt(l.gained, 10) || 0) + " оч." : l.failed ? "❌ Подсказки кончились. Ответ: " + (l.answer || "") : "❌ " + (l.who || "Кто-то") + " ошибся(лась), открыта ещё подсказка";
+  return dgEl("div", msg, "margin-bottom:10px;font-weight:600;color:" + (l.correct ? "#5ecb7a" : "#ff8a8a") + ";");
 }
 function dgRender(st, note) {
   const box = document.getElementById("diogame-body"); box.innerHTML = "";
@@ -3674,6 +3759,33 @@ function tgGame() {
     if (!d.tasks.length) b.appendChild(goldEl("div", "Пока заданий нет", "font-size:13px;color:#7e8b99;"));
     for (const t of d.tasks) b.appendChild(goldEl("div", (t.done ? "✅ " : "▫️ ") + t.title + " · +" + t.gold + " голды · " + (t.kind === "daily" ? "раз в сутки" : "один раз"), "font-size:13px;margin-top:4px;" + (t.done ? "opacity:.6;" : "")));
   }).catch(e => { b.innerHTML = ""; b.appendChild(goldEl("div", "Ошибка: " + e.message, "color:#ff6b6b;")); });
+}
+async function loadAdminDiog() {
+  const box = document.getElementById("admin-list"); box.innerHTML = '<div class="spinner"></div>';
+  try {
+    const d = await api("/api/admin/diogame/list"); box.innerHTML = "";
+    const top = document.createElement("div"); top.className = "report-card";
+    top.appendChild(goldEl("div", "Вопросы Dio Game. Текст, ответы и факты вносит Claude по твоей просьбе, а фото можно загрузить здесь. «Новое фото» создаёт черновик (игрокам не виден, пока нет ответов и фактов).", "font-size:13px;color:#9fb0c0;margin-bottom:8px;"));
+    const addIn = document.createElement("input"); addIn.type = "file"; addIn.accept = "image/*"; addIn.style.display = "none";
+    const upload = async (file, id) => { const fd = new FormData(); fd.append("file", file); if (id) fd.append("id", id); try { await api("/api/admin/diogame/photo", { method: "POST", body: fd }); loadAdminDiog(); } catch (e) { alert("Ошибка: " + e.message); } };
+    addIn.onchange = () => { if (addIn.files[0]) upload(addIn.files[0], null); };
+    const addBtn = goldEl("button", "➕ Новое фото"); addBtn.className = "admin-btn primary"; addBtn.onclick = () => addIn.click();
+    top.appendChild(addBtn); top.appendChild(addIn); box.appendChild(top);
+    for (const q of d.questions) {
+      const card = document.createElement("div"); card.className = "report-card"; card.style.display = "flex"; card.style.gap = "10px"; card.style.alignItems = "center";
+      if (q.photo && /^https:\/\//.test(q.photo)) { const im = document.createElement("img"); im.src = q.photo; im.alt = ""; im.style.cssText = "width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none;"; card.appendChild(im); }
+      else card.appendChild(goldEl("div", "🖼", "width:64px;height:64px;display:flex;align-items:center;justify-content:center;font-size:28px;background:#0e1621;border-radius:10px;flex:none;"));
+      const info = document.createElement("div"); info.style.flex = "1";
+      info.appendChild(goldEl("b", "#" + q.id + " " + (q.category || "без категории")));
+      info.appendChild(goldEl("div", (q.answer ? "Ответ: " + q.answer : "ответа нет") + " · фактов: " + q.facts + " · " + (q.modes || []).join("/") + " · " + (q.active ? "✅ включён" : "⏸ выключен"), "font-size:12px;color:#9fb0c0;"));
+      card.appendChild(info);
+      const fi = document.createElement("input"); fi.type = "file"; fi.accept = "image/*"; fi.style.display = "none"; fi.onchange = () => { if (fi.files[0]) upload(fi.files[0], q.id); };
+      const pb = goldEl("button", q.has_photo ? "Заменить фото" : "Фото"); pb.className = "admin-btn"; pb.onclick = () => fi.click();
+      const tb = goldEl("button", q.active ? "Выключить" : "Включить"); tb.className = "admin-btn";
+      tb.onclick = async () => { try { await api("/api/admin/diogame/active", { method: "POST", body: JSON.stringify({ id: q.id, on: !q.active }) }); loadAdminDiog(); } catch (e) { alert("Ошибка: " + e.message); } };
+      card.appendChild(pb); card.appendChild(tb); card.appendChild(fi); box.appendChild(card);
+    }
+  } catch (e) { if (e.message !== "banned") box.innerHTML = '<div class="empty-state">Ошибка: ' + escapeHtml(e.message) + '</div>'; }
 }
 async function loadAdminOrgs() {
   const box = document.getElementById("admin-list"); box.innerHTML = '<div class="spinner"></div>';
@@ -3918,7 +4030,7 @@ async function gamingWithdraw(it, btn) {
   catch (e) { alert(e.message); btn.disabled = false; }
 }
 document.getElementById("btn-gaming-back").onclick = () => { show("screen-list"); loadList(); };
-document.getElementById("btn-diogame-back").onclick = () => { show("screen-list"); loadList(); };
+document.getElementById("btn-diogame-back").onclick = () => { dgStopPoll(); show("screen-list"); loadList(); };
 async function openGame() { gameView = "menu"; show("screen-game"); await gameRender(); }
 async function gameRender() {
   const box = gameBody(); box.innerHTML = '<div class="spinner"></div>';
