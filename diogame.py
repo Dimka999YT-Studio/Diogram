@@ -6,6 +6,8 @@ import io
 import random
 import re
 import secrets
+import threading
+import time
 import unicodedata
 
 from PIL import Image
@@ -65,19 +67,44 @@ def _view(q, opened):
             "total": len(facts), "points": points(opened, len(facts))}
 
 
-def pick_questions(mode="solo"):
-    """До RUN_LEN активных вопросов режима, по возрастанию уровня (внутри уровня случайно)."""
+def solved_ids(uids, mode):
+    """Вопросы, которые уже прошёл хоть один из игроков (пройденный вопрос больше не выпадает). Без таблицы пусто."""
+    try:
+        rows = supabase.table("dio_solved").select("qid").eq("mode", mode).in_("user_id", list(uids)).execute().data or []
+        return {r["qid"] for r in rows}
+    except Exception as e:
+        print(f"[diogame solved] {e!r}"); return set()
+
+
+def record_solved(uids, qid, mode):
+    try:
+        supabase.table("dio_solved").upsert([{"user_id": u, "qid": qid, "mode": mode} for u in uids], on_conflict="user_id,qid,mode").execute()
+    except Exception as e:
+        print(f"[diogame record] {e!r}")
+
+
+def pick_questions(mode="solo", uids=()):
+    """До RUN_LEN активных вопросов режима, по возрастанию уровня (внутри уровня случайно), без уже пройденных."""
     lv = "level_solo" if mode == "solo" else "level_team"
     rows = supabase.table("dio_questions").select("id," + lv + ",facts").eq("active", True).contains("modes", [mode]).execute().data or []
     rows = [r for r in rows if r.get(lv) is not None and r.get("facts")]
+    if uids:
+        done = solved_ids(uids, mode)
+        rows = [r for r in rows if r["id"] not in done]
     random.shuffle(rows)
     rows.sort(key=lambda r: r[lv])
     return [r["id"] for r in rows[:RUN_LEN]]
 
 
+def total_questions(mode):
+    lv = "level_solo" if mode == "solo" else "level_team"
+    rows = supabase.table("dio_questions").select("id," + lv + ",facts").eq("active", True).contains("modes", [mode]).execute().data or []
+    return len([r for r in rows if r.get(lv) is not None and r.get("facts")])
+
+
 def start_solo(uid):
-    ids = pick_questions("solo")
-    if not ids: return None, "Вопросов пока нет"
+    ids = pick_questions("solo", [uid])
+    if not ids: return None, ("Ты прошёл все вопросы! Новые скоро 🎉" if total_questions("solo") else "Вопросов пока нет")
     run = supabase.table("dio_runs").insert({"user_id": uid, "qids": ids}).execute().data[0]
     return _state(run), None
 
@@ -115,6 +142,7 @@ def answer(uid, rid, text):
     total = len(q["facts"] or [])
     if is_correct(text, q["answers"]):
         gained = points(run["opened"], total)
+        record_solved([uid], q["id"], "solo")
         st = _advance(run, gained, True, {"correct": True, "gained": gained, "answer": (q["answers"] or [""])[0]})
         return (st, None) if st else (None, "Повтори ещё раз")
     if run["opened"] >= total:   # подсказки кончились
@@ -147,8 +175,157 @@ def best(uid):
 
 
 def info(uid):
-    n = len(pick_questions("solo"))
-    return {"best": best(uid), "questions": n, "run_len": RUN_LEN}
+    n = len(pick_questions("solo", [uid]))
+    total = total_questions("solo")
+    return {"best": best(uid), "questions": n, "all_done": total > 0 and n == 0, "total": total, "run_len": RUN_LEN,
+            "team_questions": len(pick_questions("team", [uid])), "team": team_of(uid)}
+
+
+# ---- командный режим: 2-5 игроков, всё в памяти процесса (как лобби карты; при нескольких воркерах не работает) ----
+TEAM_MIN, TEAM_MAX = 2, 5
+TEAM_AWAY = 45          # секунд без опроса, и игрока убирают из команды
+TEAM_TTL = 1800         # команда без активности живёт не дольше
+_tlock = threading.RLock()
+_TEAMS = {}             # код -> команда
+_USER_TEAM = {}         # user_id -> код
+_CODE_CH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _new_code():
+    for _ in range(50):
+        c = "".join(secrets.choice(_CODE_CH) for _ in range(4))
+        if c not in _TEAMS: return c
+    return None
+
+
+def _gc():
+    now = time.time()
+    for code, t in list(_TEAMS.items()):
+        for uid, m in list(t["members"].items()):
+            if now - m["seen"] > TEAM_AWAY: _drop(t, uid)
+        if code in _TEAMS and (not t["members"] or now - t["touched"] > TEAM_TTL):
+            for uid in list(t["members"]): _USER_TEAM.pop(uid, None)
+            _TEAMS.pop(code, None)
+
+
+def _drop(t, uid):
+    t["members"].pop(uid, None); _USER_TEAM.pop(uid, None)
+    if t["leader"] == uid and t["members"]: t["leader"] = next(iter(t["members"]))
+    if t["state"] == "play" and len(t["members"]) < 1: t["state"] = "done"
+
+
+def team_of(uid):
+    with _tlock:
+        return _USER_TEAM.get(uid)
+
+
+def _tview(t, uid):
+    out = {"code": t["code"], "state": t["state"], "leader": t["leader"], "you": uid, "min": TEAM_MIN, "max": TEAM_MAX,
+           "members": [{"id": u, "name": m["name"]} for u, m in t["members"].items()],
+           "score": t["score"], "solved": t["solved"], "index": t["idx"], "count": len(t["qids"]), "seq": t["seq"], "last": t["last"]}
+    if t["state"] == "play":
+        q = _q(t["qids"][t["idx"]])
+        out["question"] = _view(q, t["opened"]) if q else None
+    return out
+
+
+def team_create(uid, name):
+    with _tlock:
+        _gc()
+        if uid in _USER_TEAM: return None, "Ты уже в команде"
+        if len(_TEAMS) >= 200: return None, "Сейчас слишком много команд, попробуй позже"
+        code = _new_code()
+        if not code: return None, "Не получилось создать команду"
+        now = time.time()
+        t = {"code": code, "leader": uid, "members": {uid: {"name": name[:40], "seen": now}}, "state": "lobby", "qids": [], "idx": 0, "opened": 1,
+             "score": 0, "solved": 0, "seq": 0, "last": None, "touched": now}
+        _TEAMS[code] = t; _USER_TEAM[uid] = code
+        return _tview(t, uid), None
+
+
+def team_join(uid, name, code):
+    with _tlock:
+        _gc()
+        code = str(code or "").strip().upper()[:4]
+        if uid in _USER_TEAM and _USER_TEAM[uid] != code: return None, "Ты уже в другой команде, сначала выйди"
+        t = _TEAMS.get(code)
+        if not t: return None, "Команда с таким кодом не найдена"
+        if uid in t["members"]:
+            t["members"][uid]["seen"] = time.time(); return _tview(t, uid), None
+        if t["state"] != "lobby": return None, "Игра уже идёт"
+        if len(t["members"]) >= TEAM_MAX: return None, "В команде уже %d человек" % TEAM_MAX
+        t["members"][uid] = {"name": name[:40], "seen": time.time()}; _USER_TEAM[uid] = code; t["touched"] = time.time()
+        return _tview(t, uid), None
+
+
+def team_leave(uid):
+    with _tlock:
+        code = _USER_TEAM.get(uid); t = _TEAMS.get(code)
+        if t: _drop(t, uid)
+        _USER_TEAM.pop(uid, None)
+        if t is not None and not t["members"]: _TEAMS.pop(code, None)
+        return {"ok": True}
+
+
+def team_state(uid):
+    with _tlock:
+        _gc()
+        t = _TEAMS.get(_USER_TEAM.get(uid))
+        if not t or uid not in t["members"]: _USER_TEAM.pop(uid, None); return None
+        t["members"][uid]["seen"] = time.time()
+        return _tview(t, uid)
+
+
+def team_start(uid):
+    with _tlock:
+        t = _TEAMS.get(_USER_TEAM.get(uid))
+        if not t: return None, "Ты не в команде"
+        if t["leader"] != uid: return None, "Начать игру может только создатель команды"
+        if t["state"] != "lobby": return None, "Игра уже идёт"
+        if len(t["members"]) < TEAM_MIN: return None, "Нужно минимум %d игрока" % TEAM_MIN
+        ids = pick_questions("team", list(t["members"]))
+        if not ids: return None, ("Вы всей командой уже прошли все вопросы! Новые скоро 🎉" if total_questions("team") else "Командных вопросов пока нет")
+        t.update(state="play", qids=ids, idx=0, opened=1, score=0, solved=0, last=None, touched=time.time()); t["seq"] += 1
+        return _tview(t, uid), None
+
+
+def _tadvance(t, last):
+    t["seq"] += 1; t["last"] = dict(last, seq=t["seq"])
+    t["idx"] += 1; t["opened"] = 1
+    if t["idx"] >= len(t["qids"]): t["idx"] = len(t["qids"]) - 1; t["state"] = "done"
+
+
+def team_answer(uid, text):
+    with _tlock:
+        t = _TEAMS.get(_USER_TEAM.get(uid))
+        if not t or t["state"] != "play": return None, "Игра не идёт"
+        t["touched"] = time.time(); t["members"][uid]["seen"] = time.time()
+        q = _q(t["qids"][t["idx"]])
+        if not q: return None, "Вопрос недоступен"
+        total = len(q["facts"] or []); who = t["members"][uid]["name"]; ans = (q["answers"] or [""])[0]
+        if is_correct(text, q["answers"]):
+            gained = points(t["opened"], total)
+            t["score"] += gained; t["solved"] += 1
+            record_solved(list(t["members"]), q["id"], "team")
+            _tadvance(t, {"correct": True, "gained": gained, "answer": ans, "who": who})
+        elif t["opened"] >= total:
+            _tadvance(t, {"correct": False, "failed": True, "answer": ans, "who": who})
+        else:
+            t["opened"] += 1; t["seq"] += 1; t["last"] = {"correct": False, "who": who, "seq": t["seq"]}
+        return _tview(t, uid), None
+
+
+def team_hint(uid):
+    with _tlock:
+        t = _TEAMS.get(_USER_TEAM.get(uid))
+        if not t or t["state"] != "play": return None, "Игра не идёт"
+        t["touched"] = time.time(); t["members"][uid]["seen"] = time.time()
+        q = _q(t["qids"][t["idx"]])
+        if not q: return None, "Вопрос недоступен"
+        total = len(q["facts"] or [])
+        if t["opened"] >= total: _tadvance(t, {"correct": False, "failed": True, "answer": (q["answers"] or [""])[0], "who": t["members"][uid]["name"]})
+        else: t["opened"] += 1; t["seq"] += 1; t["last"] = None
+        return _tview(t, uid), None
 
 
 # ---- загрузка фото владельцем (бот / админка) ----
@@ -173,7 +350,15 @@ def save_photo(raw, qid=None):
     return supabase.table("dio_questions").insert({"photo_url": url, "active": False}).execute().data[0], None
 
 
+def set_active(qid, on):
+    q = _q(qid)
+    if not q: return None, "Вопрос не найден"
+    if on and (not q["answers"] or not q["facts"]): return None, "Сначала нужны ответы и факты"
+    supabase.table("dio_questions").update({"active": bool(on)}).eq("id", qid).execute()
+    return True, None
+
+
 def list_questions():
-    rows = supabase.table("dio_questions").select("id,category,modes,level_solo,level_team,active,photo_url,answers").order("id").execute().data or []
+    rows = supabase.table("dio_questions").select("id,category,modes,level_solo,level_team,active,photo_url,answers,facts").order("id").execute().data or []
     return [{"id": r["id"], "category": r["category"], "modes": r["modes"], "level_solo": r["level_solo"], "level_team": r["level_team"],
-             "active": r["active"], "has_photo": bool(r["photo_url"]), "answer": (r["answers"] or [""])[0] if r["answers"] else ""} for r in rows]
+             "active": r["active"], "has_photo": bool(r["photo_url"]), "photo": r["photo_url"], "facts": len(r.get("facts") or []), "answer": (r["answers"] or [""])[0] if r["answers"] else ""} for r in rows]
