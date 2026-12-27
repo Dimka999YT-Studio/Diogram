@@ -77,6 +77,7 @@ import gold
 import vnumbers
 import tg_game
 import diogame
+import space
 import dg
 import orgs
 import emoji
@@ -399,11 +400,11 @@ def get_current_user():
     return user
 
 # Частые безопасные запросы не должны сбрасывать кэш, всё остальное, что что-то меняет (профиль, бан, группы, покупки), — сбрасывает.
-CACHE_KEEP_PATHS = ("/api/send", "/api/typing", "/api/poll", "/api/game/tick", "/api/game/chat")
+CACHE_KEEP_PATHS = ("/api/send", "/api/typing", "/api/poll", "/api/game/tick", "/api/game/chat", "/api/space/tick")
 @app.after_request
 def invalidate_caches_on_write(resp):
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.path.startswith("/api/") \
-       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not request.path.startswith("/api/music/") and not request.path.startswith("/api/diogame/"):
+       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not request.path.startswith("/api/music/") and not request.path.startswith("/api/diogame/") and not request.path.startswith("/api/space/"):
         clear_caches()
     return resp
 
@@ -530,7 +531,7 @@ def messaging_blocked(sender, recipient):
     """True, если sender не может писать recipient из-за настройки приватности «Никто».
     Сотрудники (STAFF_ROLES) исключение; себе и ИИ-боту писать можно всегда."""
     if not sender or not recipient or sender["id"] == recipient["id"]: return False
-    if recipient["id"] in (DIO_BOT_ID, GAME_BOT_ID, gaming.BOT_ID, tg_game.BOT_ID, diogame.BOT_ID): return False
+    if recipient["id"] in (DIO_BOT_ID, GAME_BOT_ID, gaming.BOT_ID, tg_game.BOT_ID, diogame.BOT_ID, space.BOT_ID): return False
     if (sender.get("role") or "user") in STAFF_ROLES: return False
     return recipient.get("who_can_message") == "nobody"
 
@@ -1462,6 +1463,10 @@ def api_send():
             try:
                 if check_rate_limit(f"gamesbot_{user['id']}", 1, 300): save_message(chat_id, diogame.BOT_ID, diogame.INVITE_TEXT, "diogame_invite")
             except Exception as e: print(f"[diogame] {e!r}")
+        elif other_id == space.BOT_ID and user["id"] != space.BOT_ID:
+            try:
+                if check_rate_limit(f"spacebot_{user['id']}", 1, 300): save_message(chat_id, space.BOT_ID, space.INVITE_TEXT, "space_invite")
+            except Exception as e: print(f"[space] {e!r}")
         elif other_id == tg_game.BOT_ID and user["id"] != tg_game.BOT_ID:
             try:
                 if check_rate_limit(f"arrowbot_{user['id']}", 1, 300): save_message(chat_id, tg_game.BOT_ID, tg_game.INVITE_TEXT, "arrow_invite")
@@ -2099,6 +2104,98 @@ def api_tgbot_admin_emoji():
             emoji.delete_pack(pid); return {"ok": True}
         return {"error": "Неизвестное действие"}
     return _bot_admin(go)
+
+# ---------- Diogram Space Station (@Diogramchik): лобби и ходьба, версия 0.1 (space.py) ----------
+def _sp_user():
+    user = get_current_user()
+    if not user: return None, (jsonify({"error": "Не авторизован"}), 401)
+    return user, None
+
+def _sp_name(user):
+    return (user.get("first_name") or user.get("username") or "Игрок")[:20]
+
+@app.route("/api/space/map")
+def api_space_map():
+    user, err = _sp_user()
+    if err: return err
+    return jsonify(space.MAP)
+
+@app.route("/api/space/list")
+def api_space_list():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"splist_{user['id']}", 60, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    return jsonify({"rooms": space.list_public()})
+
+@app.route("/api/space/state")
+def api_space_state():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"spstate_{user['id']}", 120, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    st = space.state(user["id"])
+    return jsonify(st if st else {"in_lobby": False})
+
+@app.route("/api/space/create", methods=["POST"])
+def api_space_create():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"spcreate_{user['id']}", 10, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    code, e = space.create(user["id"], _sp_name(user), json_body().get("public") is True)
+    if e: return jsonify({"error": e}), 400
+    return jsonify(space.state(user["id"]))
+
+@app.route("/api/space/join", methods=["POST"])
+def api_space_join():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"spjoin_{user['id']}", 20, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    code, e = space.join(user["id"], _sp_name(user), str_field(json_body(), "code")[:12])
+    if e: return jsonify({"error": e}), 400
+    return jsonify(space.state(user["id"]))
+
+def _sp_act(fn, limit=60):
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"spact_{user['id']}", limit, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    st, e = fn(user)
+    return (jsonify({"error": e}), 400) if e else jsonify(st)
+
+@app.route("/api/space/look", methods=["POST"])
+def api_space_look():
+    def go(u):
+        d = json_body()
+        tone = to_int(d.get("tone")) if d.get("tone") is not None else None
+        tie = to_int(d.get("tie")) if d.get("tie") is not None else None
+        return space.set_look(u["id"], tone, tie)
+    return _sp_act(go)
+
+@app.route("/api/space/visibility", methods=["POST"])
+def api_space_visibility():
+    return _sp_act(lambda u: space.set_public(u["id"], json_body().get("public") is True))
+
+@app.route("/api/space/start", methods=["POST"])
+def api_space_start():
+    return _sp_act(lambda u: space.start(u["id"], u.get("role") or "user"))
+
+@app.route("/api/space/stop", methods=["POST"])
+def api_space_stop():
+    return _sp_act(lambda u: space.stop(u["id"]))
+
+@app.route("/api/space/leave", methods=["POST"])
+def api_space_leave():
+    user, err = _sp_user()
+    if err: return err
+    space.leave(user["id"])
+    return jsonify({"ok": True})
+
+@app.route("/api/space/tick", methods=["POST"])
+def api_space_tick():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"sptick_{user['id']}", 420, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    d = json_body()
+    st = space.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")))
+    return jsonify(st if st else {"in_lobby": False})
 
 # ---------- Dio Game (@Games): угадай по фото и фактам (diogame.py) ----------
 def _dg_user():
