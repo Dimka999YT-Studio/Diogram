@@ -678,6 +678,22 @@ def vote(uid, target):
         return _view(lb, uid, now), None
 
 
+def chat_precheck(uid, text):
+    """Те же проверки, что у chat, но без записи: нужно, чтобы списать плату только за сообщение, которое пройдёт.
+    Ответ: (чистый текст, {room, role, name}, ошибка)."""
+    text = " ".join(str(text or "").replace("\u2063", "").split())[:CHAT_MAX]
+    if not text: return None, None, "Пустое сообщение"
+    with _LOCK:
+        now = time.time()
+        lb = _lobby_of(uid)
+        if not lb or uid not in lb.players: return None, None, "Ты не в комнате"
+        _advance(lb, now)
+        p = lb.players[uid]
+        if lb.state != "meeting" or lb.meeting["stage"] == "result": return None, None, "Чат работает только на собрании"
+        if not p.alive: return None, None, "Призраки молчат"
+        return text, {"room": lb.code, "role": p.role, "name": p.name}, None
+
+
 def chat(uid, text):
     text = " ".join(str(text or "").replace("\u2063", "").split())[:CHAT_MAX]
     if not text: return None, "Пустое сообщение"

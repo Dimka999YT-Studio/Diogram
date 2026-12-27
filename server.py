@@ -67,6 +67,7 @@ import promo
 import captcha
 import game_world
 import game_chatlog
+import space_chat
 import rainbow
 import daily
 import tgbot
@@ -2211,8 +2212,38 @@ def api_space_chat():
     uid = user["id"]
     if not check_rate_limit(f"spchat_burst_{uid}", 3, 4) or not check_rate_limit(f"spchat_min_{uid}", 25, 60):
         return jsonify({"error": "Слишком часто, подожди секунду"}), 429
-    st, e = space.chat(uid, str_field(json_body(), "text")[:300])
-    return (jsonify({"error": e}), 400) if e else jsonify(st)
+    text, meta, e = space.chat_precheck(uid, str_field(json_body(), "text")[:300])
+    if e: return jsonify({"error": e}), 400
+    staff = user.get("role") in STAFF_ROLES
+    info = None; paid = False; fee = None
+    if not staff:
+        ok, info, perr = space_chat.charge(uid)
+        if not ok: return jsonify({"error": perr, "need_di": True}), 402
+        paid = bool(info and info.get("paid"))
+        if info: fee = {"free_left": info["free_left"], "price": space_chat.PRICE, "free": space_chat.FREE_PER_DAY, "balance": info["balance"]}
+    st, e = space.chat(uid, text)
+    if e:
+        space_chat.refund(uid, info)
+        return jsonify({"error": e}), 400
+    space_chat.save(meta["room"], uid, meta["name"], meta["role"], paid, text)
+    if isinstance(st, dict): st["fee"] = fee
+    return jsonify(st)
+
+@app.route("/api/space/chat_info")
+def api_space_chat_info():
+    user, err = _sp_user()
+    if err: return err
+    if user.get("role") in STAFF_ROLES: return jsonify({"staff": True, "free_left": None, "free": space_chat.FREE_PER_DAY, "price": space_chat.PRICE})
+    return jsonify(space_chat.info(user["id"]))
+
+@app.route("/api/admin/space/chat")
+def api_admin_space_chat():
+    owner = require_owner()
+    if not owner: return jsonify({"error": "Нет доступа"}), 403
+    try: text, n = space_chat.export_txt(int_arg("days", 1), 5000)
+    except Exception as e:
+        print(f"[space_chat] выгрузка: {e!r}"); return jsonify({"error": "Журнал недоступен (применена ли миграция 20261228?)"}), 500
+    return jsonify({"text": text, "count": n})
 
 @app.route("/api/space/tick", methods=["POST"])
 def api_space_tick():
