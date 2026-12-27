@@ -3,7 +3,8 @@
 Всё хранится в памяти процесса (как «печатает…», лобби игры в прятки и командная Dio Game): сервис работает одним
 процессом gunicorn. Сервер авторитетен: клиент шлёт только направление движения (dx, dy), позиции считает сервер
 по тем же правилам коллизий, что описаны в карте (MAP отдаётся клиенту, чтобы он предсказывал свой ход).
-Ролей, убийств, собраний и заданий в версии 0.1 нет: после «Старт» игроки просто ходят по станции.
+Версия 0.2: роли (Сотрудник, Саботажник), убийства, тела, репорт и кнопка «СБОР», собрание (обсуждение с чатом и голосование),
+призраки, победа. Заданий, саботажа и остальных ролей пока нет.
 Аккаунт @Diogramchik (id 1000028) это бот-анонсёр, как @Games у Dio Game.
 """
 import math
@@ -12,8 +13,8 @@ import threading
 import time
 
 BOT_ID = 1000028
-INVITE_TEXT = ("🚀 Diogram Space Station\n\nСтанция, экипаж и один предатель среди своих. Собери друзей в комнате "
-               "(код из 5 букв) или найди открытую комнату в списке. Версия 0.1: лобби и ходьба по станции.")
+INVITE_TEXT = ("🚀 Diogram Space Station\n\nСтанция, экипаж и предатели среди своих. Собери друзей в комнате "
+               "(код из 5 букв) или найди открытую комнату в списке. Найди саботажников и проголосуй, пока они не убрали всех.")
 
 W, H = 1880, 1180
 PLAYER_R = 14
@@ -29,6 +30,18 @@ CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"   # без O и I: их путают 
 CODE_LEN = 5
 TONES = 6                # оттенков кожи (бесплатно у всех)
 TIES = 12                # цветов галстука; в комнате у каждого свой
+KILL_DIST = 46.0         # около 1,5 шага
+KILL_CD = 25.0           # перезарядка убийства
+START_PAUSE = 10.0       # после старта и после собрания убивать нельзя
+REPORT_DIST = 64.0
+BUTTON_DIST = 100.0
+BUTTON_POS = (940.0, 600.0)
+MEETINGS = 1             # вызовов кнопки на игрока за матч
+DISCUSS = 45.0           # обсуждение (чат)
+VOTE = 30.0              # голосование
+RESULT = 7.0             # показ итога голосования
+CHAT_MAX = 100
+CHAT_KEEP = 60
 STAFF_TEST_ROLES = ("owner", "developer")   # владелец и разработчик могут запустить тестовую игру без набора игроков
 
 # ---------------- карта «Офисная станция» ----------------
@@ -67,6 +80,7 @@ MAP = {
     "w": W, "h": H, "r": PLAYER_R, "speed": SPEED, "vis": VIS_R, "spawn": list(SPAWN),
     "rooms": ROOMS, "corridors": [list(c) for c in CORRIDORS],
     "solids": [list(s) for s in SOLIDS],
+    "button": list(BUTTON_POS), "kill_dist": KILL_DIST, "report_dist": REPORT_DIST, "button_dist": BUTTON_DIST,
 }
 
 
@@ -102,21 +116,31 @@ def step(x, y, dx, dy, dt):
 
 # ---------------- лобби ----------------
 class Player:
-    __slots__ = ("uid", "name", "tone", "tie", "x", "y", "face", "mv", "last", "last_move", "dx", "dy")
+    __slots__ = ("uid", "name", "tone", "tie", "x", "y", "face", "mv", "last", "last_move", "role", "alive", "ejected",
+                 "kill_at", "meetings", "voted")
 
     def __init__(self, uid, name, tie):
         self.uid = uid; self.name = name; self.tone = 0; self.tie = tie
         self.x, self.y = SPAWN; self.face = 1; self.mv = False
-        self.last = time.time(); self.last_move = self.last; self.dx = 0.0; self.dy = 0.0
+        self.last = time.time(); self.last_move = self.last
+        self.role = None; self.alive = True; self.ejected = False; self.kill_at = 0.0; self.meetings = MEETINGS; self.voted = None
 
 
 class Lobby:
     def __init__(self, code, host, public):
         self.code = code; self.host = host; self.public = public
-        self.state = "lobby"      # lobby | playing
+        self.state = "lobby"      # lobby | playing | meeting | ended
         self.players = {}         # uid -> Player, порядок вставки = порядок входа
         self.created = time.time()
-        self.test = False         # тестовый запуск владельцем: можно начать без набора игроков
+        self.test = False         # владелец запустил тестовую игру (без набора игроков)
+        self.free = False         # меньше 4 игроков: победа не проверяется, можно спокойно проверять механику
+        self.started = 0.0
+        self.bodies = []          # [{id, uid, x, y, tone, tie}]
+        self.body_seq = 0
+        self.meeting = None
+        self.chat = []
+        self.chat_seq = 0
+        self.winner = None
 
     def free_tie(self):
         used = {p.tie for p in self.players.values()}
@@ -137,8 +161,9 @@ def _drop(uid):
     lb.players.pop(uid, None)
     if not lb.players:
         _LOBBIES.pop(code, None)
-    elif lb.host == uid:
-        lb.host = next(iter(lb.players))      # права получает самый давний игрок
+        return
+    if lb.host == uid: lb.host = next(iter(lb.players))      # права получает самый давний игрок
+    if lb.state in ("playing", "meeting"): _check_win(lb)
 
 
 def _reap(now):
@@ -217,23 +242,158 @@ def leave(uid):
     with _LOCK: _drop(uid)
 
 
-def _roster(lb):
-    return [{"id": p.uid, "name": p.name, "tone": p.tone, "tie": p.tie, "host": p.uid == lb.host} for p in lb.players.values()]
+# ---------------- игровая логика ----------------
+def traitor_count(n):
+    if n < 2: return 0
+    if n < 6: return 1
+    if n < 9: return 2
+    return 3
 
 
-def _view(lb, uid, with_pos):
+def _ring(lb):
+    """Игроки встают кольцом вокруг кнопки (старт и конец собрания)."""
+    alive = [p for p in lb.players.values()]
+    n = max(len(alive), 1)
+    for i, p in enumerate(alive):
+        a = 2 * math.pi * i / n
+        x, y = SPAWN[0] + math.cos(a) * 125, SPAWN[1] + math.sin(a) * 105
+        tries = 0
+        while not free(x, y) and tries < 30:
+            x, y = SPAWN[0] + secrets.randbelow(260) - 130, SPAWN[1] + 130 + secrets.randbelow(60); tries += 1
+        p.x, p.y = x, y; p.mv = False
+
+
+def _counts(lb):
+    tr = sum(1 for p in lb.players.values() if p.alive and p.role == "traitor")
+    cr = sum(1 for p in lb.players.values() if p.alive and p.role == "crew")
+    return tr, cr
+
+
+def _check_win(lb):
+    if lb.free or lb.state not in ("playing", "meeting"): return
+    tr, cr = _counts(lb)
+    if tr == 0: lb.winner = "crew"
+    elif tr >= cr: lb.winner = "traitors"
+    else: return
+    lb.state = "ended"; lb.meeting = None
+
+
+def _start_meeting(lb, now, caller, reason, dead=None):
+    lb.state = "meeting"; lb.bodies = []; lb.chat = []
+    for p in lb.players.values(): p.voted = None; p.mv = False
+    lb.meeting = {"stage": "discuss", "stage_t": now, "reason": reason, "caller": caller.uid, "caller_name": caller.name,
+                  "dead": dead, "ejected": None, "tally": {}}
+
+
+def _resolve(lb, now):
+    m = lb.meeting
+    votes = {}
+    skips = 0
+    for p in lb.players.values():
+        if not p.alive: continue
+        v = p.voted
+        if v is None or v == 0 or v not in lb.players or not lb.players[v].alive: skips += 1
+        else: votes[v] = votes.get(v, 0) + 1
+    m["tally"] = dict(votes); m["skips"] = skips
+    top = max(votes.values()) if votes else 0
+    leaders = [u for u, c in votes.items() if c == top]
+    if top > 0 and len(leaders) == 1 and top > skips:
+        victim = lb.players[leaders[0]]
+        victim.alive = False; victim.ejected = True
+        m["ejected"] = victim.uid
+    m["stage"] = "result"; m["stage_t"] = now
+
+
+def _end_meeting(lb, now):
+    lb.meeting = None; lb.state = "playing"; lb.started = now
+    _ring(lb)
+    for p in lb.players.values(): p.kill_at = now + KILL_CD; p.last_move = now
+    _check_win(lb)
+
+
+def _advance(lb, now):
+    if lb.state != "meeting" or not lb.meeting: return
+    m = lb.meeting
+    if m["stage"] == "discuss" and now - m["stage_t"] >= DISCUSS:
+        m["stage"] = "vote"; m["stage_t"] = now
+    if m["stage"] == "vote":
+        alive = [p for p in lb.players.values() if p.alive]
+        if now - m["stage_t"] >= VOTE or all(p.voted is not None for p in alive): _resolve(lb, now)
+    if m["stage"] == "result" and now - m["stage_t"] >= RESULT: _end_meeting(lb, now)
+
+
+def _roster(lb, viewer=None):
+    ended = lb.state == "ended"
+    out = []
+    for p in lb.players.values():
+        d = {"id": p.uid, "name": p.name, "tone": p.tone, "tie": p.tie, "host": p.uid == lb.host, "alive": p.alive, "ej": p.ejected}
+        if ended or (viewer and viewer.role == "traitor" and p.role == "traitor"): d["role"] = p.role
+        out.append(d)
+    return out
+
+
+def _dist2(ax, ay, bx, by): return (ax - bx) ** 2 + (ay - by) ** 2
+
+
+def _near_body(lb, p):
+    best = None
+    for b in lb.bodies:
+        d = _dist2(p.x, p.y, b["x"], b["y"])
+        if d <= REPORT_DIST ** 2 and (best is None or d < best[0]): best = (d, b)
+    return best[1] if best else None
+
+
+def _kill_target(lb, p):
+    best = None
+    for o in lb.players.values():
+        if o.uid == p.uid or not o.alive or o.role == "traitor": continue
+        d = _dist2(p.x, p.y, o.x, o.y)
+        if d <= KILL_DIST ** 2 and (best is None or d < best[0]): best = (d, o)
+    return best[1] if best else None
+
+
+def _view(lb, uid, now):
     me = lb.players[uid]
     st = {"in_lobby": True, "code": lb.code, "state": lb.state, "public": lb.public, "host": lb.host == uid,
-          "me": uid, "min": 1 if lb.test else MIN_PLAYERS, "max": MAX_PLAYERS, "players": _roster(lb)}
-    if with_pos:
-        st["x"], st["y"] = round(me.x, 1), round(me.y, 1)
-        others = []
-        for p in lb.players.values():
-            if p.uid == uid: continue
-            if (p.x - me.x) ** 2 + (p.y - me.y) ** 2 <= VIS_R * VIS_R:
-                others.append({"id": p.uid, "x": round(p.x, 1), "y": round(p.y, 1), "f": p.face, "mv": p.mv})
-        st["others"] = others
+          "me": uid, "min": 1 if lb.test else MIN_PLAYERS, "max": MAX_PLAYERS, "players": _roster(lb, me)}
+    if lb.state == "lobby": return st
+    st["role"] = me.role; st["alive"] = me.alive
+    if lb.state == "ended":
+        st["winner"] = lb.winner; st["free"] = lb.free
+        return st
+    if lb.state == "meeting":
+        m = lb.meeting
+        left = {"discuss": DISCUSS, "vote": VOTE, "result": RESULT}[m["stage"]] - (now - m["stage_t"])
+        st["meeting"] = {"stage": m["stage"], "left": max(0, round(left, 1)), "reason": m["reason"], "caller": m["caller_name"],
+                         "dead": m["dead"], "voted": [p.uid for p in lb.players.values() if p.voted is not None],
+                         "my_vote": me.voted}
+        if m["stage"] == "result":
+            st["meeting"]["ejected"] = m["ejected"]; st["meeting"]["tally"] = m["tally"]; st["meeting"]["skips"] = m.get("skips", 0)
+        st["chat"] = lb.chat[-CHAT_KEEP:]
+        return st
+    # playing
+    st["x"], st["y"] = round(me.x, 1), round(me.y, 1)
+    ghost = not me.alive
+    others = []
+    for p in lb.players.values():
+        if p.uid == uid: continue
+        if not ghost and not p.alive: continue                 # живые не видят призраков
+        if ghost or _dist2(p.x, p.y, me.x, me.y) <= VIS_R * VIS_R:
+            others.append({"id": p.uid, "x": round(p.x, 1), "y": round(p.y, 1), "f": p.face, "mv": p.mv, "g": not p.alive})
+    st["others"] = others
+    st["bodies"] = [dict(b) for b in lb.bodies if ghost or _dist2(b["x"], b["y"], me.x, me.y) <= VIS_R * VIS_R]
+    if me.alive:
+        st["near_body"] = _near_body(lb, me) is not None
+        st["near_button"] = me.meetings > 0 and _dist2(me.x, me.y, BUTTON_POS[0], BUTTON_POS[1]) <= BUTTON_DIST ** 2
+        if me.role == "traitor":
+            st["kill_cd"] = round(max(0.0, me.kill_at - now, lb.started + START_PAUSE - now), 1)
+            st["can_kill"] = _kill_target(lb, me) is not None
     return st
+
+
+def _full_view(uid):
+    lb = _lobby_of(uid)
+    return _view(lb, uid, time.time()) if lb and uid in lb.players else None
 
 
 def state(uid):
@@ -243,7 +403,8 @@ def state(uid):
         lb = _lobby_of(uid)
         if not lb or uid not in lb.players: return None
         lb.players[uid].last = now
-        return _view(lb, uid, lb.state == "playing")
+        _advance(lb, now)
+        return _view(lb, uid, now)
 
 
 def set_look(uid, tone, tie):
@@ -259,7 +420,7 @@ def set_look(uid, tone, tie):
             if any(o.tie == tie and o.uid != uid for o in lb.players.values()): return None, "Этот цвет уже занят"
             p.tie = tie
         p.last = time.time()
-        return _view(lb, uid, False), None
+        return _view(lb, uid, p.last), None
 
 
 def set_public(uid, public):
@@ -268,7 +429,7 @@ def set_public(uid, public):
         if not lb: return None, "Ты не в комнате"
         if lb.host != uid: return None, "Это может только хост"
         lb.public = bool(public)
-        return _view(lb, uid, False), None
+        return _view(lb, uid, time.time()), None
 
 
 def start(uid, role):
@@ -279,25 +440,103 @@ def start(uid, role):
         if lb.state != "lobby": return None, "Игра уже идёт"
         lb.test = role in STAFF_TEST_ROLES
         need = 1 if lb.test else MIN_PLAYERS
-        if len(lb.players) < need: return None, "Нужно минимум %d игрока(ов)" % need
-        n = len(lb.players); now = time.time()
-        for i, p in enumerate(lb.players.values()):       # игроки встают кольцом вокруг кнопки
-            a = 2 * math.pi * i / max(n, 1)
-            p.x, p.y = SPAWN[0] + math.cos(a) * 120, SPAWN[1] + math.sin(a) * 100
-            while not free(p.x, p.y): p.x, p.y = SPAWN[0] + secrets.randbelow(200) - 100, SPAWN[1] + 130
-            p.mv = False; p.last_move = now; p.dx = p.dy = 0.0
-        lb.state = "playing"
-        return _view(lb, uid, True), None
+        n = len(lb.players)
+        if n < need: return None, "Нужно минимум %d игрока(ов)" % need
+        now = time.time()
+        lb.free = n < MIN_PLAYERS          # тестовая игра: победа не проверяется
+        ids = list(lb.players)
+        for i in range(len(ids) - 1, 0, -1):                   # перемешиваем честно (secrets)
+            j = secrets.randbelow(i + 1); ids[i], ids[j] = ids[j], ids[i]
+        tn = traitor_count(n)
+        for k, u in enumerate(ids):
+            p = lb.players[u]
+            p.role = "traitor" if k < tn else "crew"
+            p.alive = True; p.ejected = False; p.voted = None; p.meetings = MEETINGS; p.kill_at = now + KILL_CD; p.last_move = now
+        lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.started = now; lb.state = "playing"
+        _ring(lb)
+        return _view(lb, uid, now), None
 
 
 def stop(uid):
-    """Хост возвращает комнату в лобби."""
+    """Хост возвращает комнату в лобби (в любой момент игры или после итогов)."""
     with _LOCK:
         lb = _lobby_of(uid)
         if not lb: return None, "Ты не в комнате"
         if lb.host != uid: return None, "Это может только хост"
-        lb.state = "lobby"
-        return _view(lb, uid, False), None
+        lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None
+        for p in lb.players.values(): p.role = None; p.alive = True; p.ejected = False; p.voted = None
+        return _view(lb, uid, time.time()), None
+
+
+def use(uid, act):
+    """Действия в игре: kill (убить ближайшего), report (сообщить о теле), button (кнопка СБОР)."""
+    with _LOCK:
+        now = time.time()
+        lb = _lobby_of(uid)
+        if not lb or uid not in lb.players: return None, "Ты не в комнате"
+        _advance(lb, now)
+        p = lb.players[uid]; p.last = now
+        if lb.state != "playing": return _view(lb, uid, now), None
+        if not p.alive: return None, "Призраки ничего не могут"
+        if act == "kill":
+            if p.role != "traitor": return None, "Ты не саботажник"
+            if now < lb.started + START_PAUSE or now < p.kill_at: return None, "Ещё не готово"
+            t = _kill_target(lb, p)
+            if not t: return None, "Рядом никого нет"
+            t.alive = False
+            lb.body_seq += 1
+            lb.bodies.append({"id": lb.body_seq, "uid": t.uid, "x": round(t.x, 1), "y": round(t.y, 1), "tone": t.tone, "tie": t.tie})
+            if free(t.x, t.y): p.x, p.y = t.x, t.y
+            p.kill_at = now + KILL_CD
+            _check_win(lb)
+        elif act == "report":
+            b = _near_body(lb, p)
+            if not b: return None, "Рядом нет тела"
+            dead = lb.players.get(b["uid"])
+            _start_meeting(lb, now, p, "body", dead.name if dead else "")
+        elif act == "button":
+            if p.meetings <= 0: return None, "Ты уже вызывал собрание"
+            if _dist2(p.x, p.y, BUTTON_POS[0], BUTTON_POS[1]) > BUTTON_DIST ** 2: return None, "Подойди к кнопке"
+            p.meetings -= 1
+            _start_meeting(lb, now, p, "button")
+        else:
+            return None, "Неизвестное действие"
+        return _view(lb, uid, now), None
+
+
+def vote(uid, target):
+    with _LOCK:
+        now = time.time()
+        lb = _lobby_of(uid)
+        if not lb or uid not in lb.players: return None, "Ты не в комнате"
+        _advance(lb, now)
+        p = lb.players[uid]; p.last = now
+        if lb.state != "meeting" or lb.meeting["stage"] != "vote": return None, "Сейчас не время голосовать"
+        if not p.alive: return None, "Призраки не голосуют"
+        if p.voted is not None: return None, "Ты уже проголосовал"
+        if target:
+            t = lb.players.get(target)
+            if not t or not t.alive or target == uid: return None, "За этого игрока голосовать нельзя"
+        p.voted = target or 0
+        _advance(lb, now)
+        return _view(lb, uid, now), None
+
+
+def chat(uid, text):
+    text = " ".join(str(text or "").replace("\u2063", "").split())[:CHAT_MAX]
+    if not text: return None, "Пустое сообщение"
+    with _LOCK:
+        now = time.time()
+        lb = _lobby_of(uid)
+        if not lb or uid not in lb.players: return None, "Ты не в комнате"
+        _advance(lb, now)
+        p = lb.players[uid]; p.last = now
+        if lb.state != "meeting" or lb.meeting["stage"] == "result": return None, "Чат работает только на собрании"
+        if not p.alive: return None, "Призраки молчат"
+        lb.chat_seq += 1
+        lb.chat.append({"id": lb.chat_seq, "u": uid, "name": p.name, "text": text})
+        del lb.chat[:-CHAT_KEEP * 2]
+        return _view(lb, uid, now), None
 
 
 def tick(uid, dx, dy):
@@ -307,11 +546,17 @@ def tick(uid, dx, dy):
         lb = _lobby_of(uid)
         if not lb or uid not in lb.players: return None
         p = lb.players[uid]
+        _advance(lb, now)
         if lb.state == "playing":
-            dt = now - p.last_move
-            p.x, p.y = step(p.x, p.y, dx, dy, dt)
-            ln = math.hypot(dx, dy)
-            p.mv = ln > 0.05
+            dt = min(max(now - p.last_move, 0.0), MAX_DT)
+            if p.alive:
+                p.x, p.y = step(p.x, p.y, dx, dy, dt)
+            else:                                                  # призраки проходят сквозь стены и мебель
+                ln = math.hypot(dx, dy)
+                if ln > 1e-6:
+                    if ln > 1: dx, dy = dx / ln, dy / ln
+                    p.x = min(max(p.x + dx * SPEED * dt, 0), W); p.y = min(max(p.y + dy * SPEED * dt, 0), H)
+            p.mv = math.hypot(dx, dy) > 0.05
             if abs(dx) > 0.05: p.face = 1 if dx > 0 else -1
         p.last_move = now; p.last = now
-        return _view(lb, uid, lb.state == "playing")
+        return _view(lb, uid, now)
