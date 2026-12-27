@@ -2188,6 +2188,26 @@ def api_space_leave():
     space.leave(user["id"])
     return jsonify({"ok": True})
 
+@app.route("/api/space/use", methods=["POST"])
+def api_space_use():
+    act = str_field(json_body(), "act")[:10]
+    return _sp_act(lambda u: space.use(u["id"], act), 120)
+
+@app.route("/api/space/vote", methods=["POST"])
+def api_space_vote():
+    d = json_body()
+    return _sp_act(lambda u: space.vote(u["id"], to_int(d.get("target")) or 0), 60)
+
+@app.route("/api/space/chat", methods=["POST"])
+def api_space_chat():
+    user, err = _sp_user()
+    if err: return err
+    uid = user["id"]
+    if not check_rate_limit(f"spchat_burst_{uid}", 3, 4) or not check_rate_limit(f"spchat_min_{uid}", 25, 60):
+        return jsonify({"error": "Слишком часто, подожди секунду"}), 429
+    st, e = space.chat(uid, str_field(json_body(), "text")[:300])
+    return (jsonify({"error": e}), 400) if e else jsonify(st)
+
 @app.route("/api/space/tick", methods=["POST"])
 def api_space_tick():
     user, err = _sp_user()
