@@ -2193,6 +2193,12 @@ def api_space_use():
     act = str_field(json_body(), "act")[:10]
     return _sp_act(lambda u: space.use(u["id"], act), 120)
 
+@app.route("/api/space/task", methods=["POST"])
+def api_space_task():
+    d = json_body()
+    action = d.get("action") if isinstance(d.get("action"), str) else ""
+    return _sp_act(lambda u: space.task(u["id"], d.get("kind") if isinstance(d.get("kind"), str) else "", action, d.get("answer")), 120)
+
 @app.route("/api/space/vote", methods=["POST"])
 def api_space_vote():
     d = json_body()
