@@ -4,7 +4,8 @@
 процессом gunicorn. Сервер авторитетен: клиент шлёт только направление движения (dx, dy), позиции считает сервер
 по тем же правилам коллизий, что описаны в карте (MAP отдаётся клиенту, чтобы он предсказывал свой ход).
 Версия 0.2: роли (Сотрудник, Саботажник), убийства, тела, репорт и кнопка «СБОР», собрание (обсуждение с чатом и голосование),
-призраки, победа. Заданий, саботажа и остальных ролей пока нет.
+призраки, победа. Версия 0.3: 12 заданий (по 5 на игрока), общая шкала заданий экипажа (победа при 100%).
+Саботажа и остальных ролей пока нет.
 Аккаунт @Diogramchik (id 1000028) это бот-анонсёр, как @Games у Dio Game.
 """
 import math
@@ -42,6 +43,9 @@ VOTE = 30.0              # голосование
 RESULT = 7.0             # показ итога голосования
 CHAT_MAX = 100
 CHAT_KEEP = 60
+TASKS_PER = 5            # заданий на игрока
+TASK_DIST = 78.0         # рядом со станцией задания
+TASK_SLACK = 1.6         # при сдаче допуск на расстояние шире (на случай небольшого дрейфа)
 STAFF_TEST_ROLES = ("owner", "developer")   # владелец и разработчик могут запустить тестовую игру без набора игроков
 
 # ---------------- карта «Офисная станция» ----------------
@@ -74,12 +78,28 @@ SOLIDS = [
     (1500, 920, 120, 120, "core"),
 ]
 SPAWN = (940, 600)
+# станции заданий: вид -> (x, y, комната, минимальное время решения в секундах)
+STATIONS = {
+    "wiring":     (420, 900, "engineering", 3.0),
+    "access":     (430, 520, "security", 2.0),
+    "reactor":    (1400, 1050, "reactor", 4.0),
+    "lab":        (1700, 200, "medbay", 3.0),
+    "nav":        (480, 200, "director", 2.0),
+    "data":       (1100, 900, "server", 7.0),
+    "filters":    (740, 300, "cafeteria", 3.0),
+    "cargo":      (1560, 690, "archive", 3.0),
+    "antenna":    (1700, 900, "reactor", 3.0),
+    "engine":     (400, 1060, "engineering", 2.0),
+    "monitoring": (200, 660, "security", 2.0),
+    "pressure":   (750, 680, "central", 3.0),
+}
 _WALK = [(r["x"], r["y"], r["w"], r["h"]) for r in ROOMS] + list(CORRIDORS)
 
 MAP = {
     "w": W, "h": H, "r": PLAYER_R, "speed": SPEED, "vis": VIS_R, "spawn": list(SPAWN),
     "rooms": ROOMS, "corridors": [list(c) for c in CORRIDORS],
     "solids": [list(s) for s in SOLIDS],
+    "stations": [{"kind": k, "x": v[0], "y": v[1], "room": v[2]} for k, v in STATIONS.items()], "task_dist": TASK_DIST,
     "button": list(BUTTON_POS), "kill_dist": KILL_DIST, "report_dist": REPORT_DIST, "button_dist": BUTTON_DIST,
 }
 
@@ -117,13 +137,15 @@ def step(x, y, dx, dy, dt):
 # ---------------- лобби ----------------
 class Player:
     __slots__ = ("uid", "name", "tone", "tie", "x", "y", "face", "mv", "last", "last_move", "role", "alive", "ejected",
-                 "kill_at", "meetings", "voted")
+                 "kill_at", "meetings", "voted", "tasks", "cur")
 
     def __init__(self, uid, name, tie):
         self.uid = uid; self.name = name; self.tone = 0; self.tie = tie
         self.x, self.y = SPAWN; self.face = 1; self.mv = False
         self.last = time.time(); self.last_move = self.last
         self.role = None; self.alive = True; self.ejected = False; self.kill_at = 0.0; self.meetings = MEETINGS; self.voted = None
+        self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
+        self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
 
 
 class Lobby:
@@ -269,10 +291,137 @@ def _counts(lb):
     return tr, cr
 
 
+def _progress(lb):
+    """Шкала заданий экипажа: считаются задания всех сотрудников (в том числе призраков), у саботажников они ненастоящие."""
+    dn = tt = 0
+    for p in lb.players.values():
+        if p.role != "crew": continue
+        tt += len(p.tasks); dn += sum(1 for t in p.tasks if t["done"])
+    return dn, tt
+
+
+def _pick(n):
+    return secrets.randbelow(n)
+
+
+def _shuffled(items):
+    a = list(items)
+    for i in range(len(a) - 1, 0, -1):
+        j = _pick(i + 1); a[i], a[j] = a[j], a[i]
+    return a
+
+
+_MON_PAIRS = (("6", "9"), ("O", "0"), ("E", "Е"), ("М", "N"), ("Б", "Ь"), ("W", "M"), ("Z", "2"), ("S", "5"))
+
+
+def _gen(kind):
+    """Новая загадка: (public для клиента, secret для проверки)."""
+    if kind == "wiring":
+        right = _shuffled(range(4)); return {"right": right}, right
+    if kind == "access":
+        code = "".join(str(_pick(10)) for _ in range(4)); return {"code": code}, code
+    if kind == "reactor":
+        seq = [_pick(9) for _ in range(5)]; return {"seq": seq}, seq
+    if kind == "lab":
+        t = [_pick(10) for _ in range(3)]; return {"target": t}, t
+    if kind == "nav":
+        a = 15 * (1 + _pick(23)); return {"target": a}, a
+    if kind == "data":
+        return {"need": 7.0}, None
+    if kind == "filters":
+        dirt = sorted(_shuffled(range(12))[:5]); return {"dirt": dirt}, dirt
+    if kind == "cargo":
+        c = [_pick(3) for _ in range(6)]; return {"crates": c}, c
+    if kind == "antenna":
+        t = [_pick(11), _pick(11)]; return {"target": t}, t
+    if kind == "engine":
+        pat = [_pick(2) == 1 for _ in range(5)]
+        if not any(pat): pat[_pick(5)] = True
+        return {"pattern": pat}, pat
+    if kind == "monitoring":
+        a, b = _MON_PAIRS[_pick(len(_MON_PAIRS))]
+        if _pick(2): a, b = b, a
+        odd = _pick(16); grid = [b if i == odd else a for i in range(16)]
+        return {"grid": grid}, odd
+    if kind == "pressure":
+        t = [_pick(4) for _ in range(4)]
+        if not any(t): t[_pick(4)] = 1 + _pick(3)
+        return {"target": t}, t
+    return {}, None
+
+
+def _same_list(ans, sec, n=None):
+    return isinstance(ans, list) and len(ans) == len(sec) and all(
+        type(a) in (int, bool) and a == b for a, b in zip(ans, sec))
+
+
+def _check(kind, sec, ans):
+    if kind == "wiring":
+        return isinstance(ans, list) and len(ans) == 4 and all(type(a) is int and 0 <= a < 4 for a in ans) \
+            and sorted(ans) == [0, 1, 2, 3] and all(sec[ans[i]] == i for i in range(4))
+    if kind == "access": return isinstance(ans, str) and ans == sec
+    if kind == "nav": return type(ans) is int and ans == sec
+    if kind == "data": return True
+    if kind == "monitoring": return type(ans) is int and ans == sec
+    if kind == "filters": return isinstance(ans, list) and sorted(set(a for a in ans if type(a) is int)) == sec
+    if kind in ("reactor", "lab", "cargo", "antenna", "pressure"): return _same_list(ans, sec)
+    if kind == "engine":
+        return isinstance(ans, list) and len(ans) == 5 and all(type(a) is bool and a == b for a, b in zip(ans, sec))
+    return False
+
+
+def _assign_tasks(lb):
+    kinds = list(STATIONS)
+    for p in lb.players.values():
+        p.tasks = [{"kind": k, "done": False} for k in _shuffled(kinds)[:TASKS_PER]]
+        p.cur = None
+
+
+def task(uid, kind, action, answer=None):
+    """Задание: start (открыть, получить загадку), submit (сдать ответ), cancel (закрыть окно).
+    Ответ: (вид для игрока + puzzle/ok, ошибка)."""
+    with _LOCK:
+        now = time.time()
+        lb = _lobby_of(uid)
+        if not lb or uid not in lb.players: return None, "Ты не в комнате"
+        _advance(lb, now)
+        p = lb.players[uid]; p.last = now
+        if lb.state != "playing": return _view(lb, uid, now), None
+        if action == "cancel":
+            p.cur = None
+            return _view(lb, uid, now), None
+        t = next((x for x in p.tasks if x["kind"] == kind), None)
+        if not t or kind not in STATIONS: return None, "Такого задания у тебя нет"
+        if t["done"]: return None, "Задание уже выполнено"
+        sx, sy, _room, min_sec = STATIONS[kind]
+        d2 = _dist2(p.x, p.y, sx, sy)
+        if action == "start":
+            if d2 > TASK_DIST ** 2: return None, "Подойди к станции задания"
+            pub, sec = _gen(kind)
+            p.cur = {"kind": kind, "secret": sec, "t0": now}
+            v = _view(lb, uid, now); v["puzzle"] = pub; v["task"] = kind
+            return v, None
+        if action == "submit":
+            c = p.cur
+            if not c or c["kind"] != kind: return None, "Сначала открой задание"
+            if d2 > (TASK_DIST * TASK_SLACK) ** 2: return None, "Ты ушёл от станции"
+            if kind == "data": min_sec = 7.0
+            if now - c["t0"] < min_sec: return None, "Слишком быстро"
+            if not _check(kind, c["secret"], answer):
+                p.cur = None
+                return None, "Неверно, попробуй ещё раз"
+            p.cur = None; t["done"] = True
+            _check_win(lb)
+            v = _view(lb, uid, now); v["task_ok"] = kind
+            return v, None
+        return None, "Неизвестное действие"
+
+
 def _check_win(lb):
     if lb.free or lb.state not in ("playing", "meeting"): return
     tr, cr = _counts(lb)
-    if tr == 0: lb.winner = "crew"
+    dn, tt = _progress(lb)
+    if tr == 0 or (tt > 0 and dn >= tt): lb.winner = "crew"
     elif tr >= cr: lb.winner = "traitors"
     else: return
     lb.state = "ended"; lb.meeting = None
@@ -280,6 +429,7 @@ def _check_win(lb):
 
 def _start_meeting(lb, now, caller, reason, dead=None):
     lb.state = "meeting"; lb.bodies = []; lb.chat = []
+    for q in lb.players.values(): q.cur = None
     for p in lb.players.values(): p.voted = None; p.mv = False
     lb.meeting = {"stage": "discuss", "stage_t": now, "reason": reason, "caller": caller.uid, "caller_name": caller.name,
                   "dead": dead, "ejected": None, "tally": {}}
@@ -360,6 +510,7 @@ def _view(lb, uid, now):
     st["role"] = me.role; st["alive"] = me.alive
     if lb.state == "ended":
         st["winner"] = lb.winner; st["free"] = lb.free
+        dn, tt = _progress(lb); st["progress"] = {"done": dn, "total": tt}; st["by_tasks"] = tt > 0 and dn >= tt
         return st
     if lb.state == "meeting":
         m = lb.meeting
@@ -370,8 +521,12 @@ def _view(lb, uid, now):
         if m["stage"] == "result":
             st["meeting"]["ejected"] = m["ejected"]; st["meeting"]["tally"] = m["tally"]; st["meeting"]["skips"] = m.get("skips", 0)
         st["chat"] = lb.chat[-CHAT_KEEP:]
+        dn, tt = _progress(lb); st["progress"] = {"done": dn, "total": tt}
         return st
     # playing
+    dn, tt = _progress(lb)
+    st["progress"] = {"done": dn, "total": tt}
+    st["tasks"] = [dict(t) for t in me.tasks]
     st["x"], st["y"] = round(me.x, 1), round(me.y, 1)
     ghost = not me.alive
     others = []
@@ -453,6 +608,7 @@ def start(uid, role):
             p.role = "traitor" if k < tn else "crew"
             p.alive = True; p.ejected = False; p.voted = None; p.meetings = MEETINGS; p.kill_at = now + KILL_CD; p.last_move = now
         lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.started = now; lb.state = "playing"
+        _assign_tasks(lb)
         _ring(lb)
         return _view(lb, uid, now), None
 
@@ -464,7 +620,7 @@ def stop(uid):
         if not lb: return None, "Ты не в комнате"
         if lb.host != uid: return None, "Это может только хост"
         lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None
-        for p in lb.players.values(): p.role = None; p.alive = True; p.ejected = False; p.voted = None
+        for p in lb.players.values(): p.role = None; p.alive = True; p.ejected = False; p.voted = None; p.tasks = []; p.cur = None
         return _view(lb, uid, time.time()), None
 
 
