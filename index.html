@@ -1199,7 +1199,7 @@
       <div class="doc-section"><h3>9. Контакты</h3><div class="doc-contact">📱 Telegram: <a href="https://t.me/Dipxex" target="_blank">@Dipxex</a><br>📧 Email: <a href="mailto:diogramer@mail.ru">diogramer@mail.ru</a></div></div>
       <div class="doc-section"><h3>10. Возраст</h3><p>Diogram с 12 лет. Младше — нужно согласие родителей.</p></div>
       <div class="doc-section"><h3>11. Проверка «ты человек» (капча)</h3><p>При подозрительной активности (много неудачных входов, всплеск регистраций с одного адреса, спам-отправки) мы просим нарисовать круг. Мы сохраняем сам рисунок: точки линии, время и тип устройства (сенсорный экран или мышь). <b>Мы не связываем рисунок с аккаунтом, email или IP-адресом.</b> Рисунки могут храниться бессрочно и передаваться третьим лицам, в том числе для обучения нейросетей. Камера и микрофон не используются. Если не согласен, не проходи проверку; удалить рисунок по запросу мы не сможем, так как не знаем, чей он.</p></div>
-      <div class="doc-section"><h3>12. Чат в играх</h3><p>Сообщения из чата лобби в игре «Прятки» видят игроки лобби. Для модерации мы сохраняем их на 30 дней вместе с твоим именем, ID, ролью в раунде и временем, затем удаляем. Доступ к ним есть только у владельца. Личные чаты это не затрагивает.</p></div>
+      <div class="doc-section"><h3>12. Чат в играх</h3><p>Сообщения из чата лобби в игре «Прятки» видят игроки лобби. Для модерации мы сохраняем их на 30 дней вместе с твоим именем, ID, ролью в раунде и временем, затем удаляем. Доступ к ним есть только у владельца. Личные чаты это не затрагивает. То же для чата на собраниях в игре Diogram Space Station: сообщения (текст, имя, ID, роль, время, платное или бесплатное) хранятся 30 дней, затем удаляются, доступ только у владельца. В Space Station 10 сообщений в сутки бесплатны, каждое следующее стоит 0,01 Di; для учёта мы храним счётчик сообщений за день.</p></div>
       <div class="doc-section"><h3>13. Реклама</h3><p>На сайте Diogram рекламные блоки A-ADS отключены и не загружаются. Рекламные интеграции в Telegram-ботах и других отдельных сервисах регулируются отдельно.</p></div>
       <div class="doc-section"><h3>13. Изменения</h3><p>Можем обновлять политику. О серьёзных изменениях сообщим в мессенджере.</p></div>
     </div>
@@ -4805,10 +4805,12 @@ function spMeetShow(st) {
     m.row = spEl("div", null, "display:flex;gap:6px;padding:0 10px 10px;");
     m.inp = document.createElement("input"); m.inp.type = "text"; m.inp.maxLength = 100; m.inp.placeholder = "Сообщение (до 100 символов)"; m.inp.style.cssText = "flex:1;min-width:0;";
     m.send = spEl("button", "➤"); m.send.className = "btn"; m.send.style.cssText = "width:56px;padding:10px;";
-    const go = async () => { const t = m.inp.value.trim(); if (!t) return; m.inp.value = ""; try { spApply(await api("/api/space/chat", { method: "POST", body: JSON.stringify({ text: t }) })); } catch (e) { if (e.message !== "banned") spToast(e.message, 1800); } };
+    const go = async () => { const t = m.inp.value.trim(); if (!t) return; m.inp.value = ""; try { const r = await api("/api/space/chat", { method: "POST", body: JSON.stringify({ text: t }) }); if (r && r.fee) spChatFee(r.fee); spApply(r); } catch (e) { if (e.message !== "banned") { spToast(e.message, 2200); m.inp.value = t; } } };
     m.send.onclick = go; m.inp.addEventListener("keydown", ev => { if (ev.key === "Enter") go(); });
     m.row.appendChild(m.inp); m.row.appendChild(m.send);
-    for (const e of [m.head, m.sub, m.grid, m.skip, m.chat, m.row]) root.appendChild(e);
+    m.fee = spEl("div", "", "font-size:11px;color:#8fa0b3;text-align:center;padding:0 10px 8px;");
+    for (const e of [m.head, m.sub, m.grid, m.skip, m.chat, m.row, m.fee]) root.appendChild(e);
+    api("/api/space/chat_info").then(f => { if (SP.m === m) spChatFee(f); }).catch(() => {});
     m.iv = setInterval(() => { if (SP.m) spMeetSub(SP.st); }, 300);
   }
   const m = SP.m, mt = st.meeting, me = st.players.find(p => p.id === st.me) || {};
@@ -4840,6 +4842,10 @@ function spMeetShow(st) {
     m.lastChat = msg.id; const line = spEl("div", null, "margin:2px 0;word-break:break-word;");
     line.appendChild(spEl("b", msg.name + ": ", "color:#7fc4ff;")); line.appendChild(document.createTextNode(msg.text)); m.chat.appendChild(line); m.chat.scrollTop = m.chat.scrollHeight;
   }
+}
+function spChatFee(f) {
+  const m = SP.m; if (!m || !f || !m.fee) return;
+  m.fee.textContent = f.staff ? "Для тебя чат бесплатный." : f.free_left > 0 ? "Бесплатных сообщений сегодня: " + f.free_left + " из " + f.free + ". Дальше " + String(f.price).replace(".", ",") + " Di за сообщение." : "Бесплатные кончились: каждое сообщение " + String(f.price).replace(".", ",") + " Di.";
 }
 function spMeetSub(st) {
   const m = SP.m; if (!m || !st || !st.meeting) return; const mt = st.meeting;
@@ -5580,6 +5586,22 @@ async function loadAdminGame() {
       chatRow.appendChild(b);
     }
     chatCard.appendChild(chatRow); box.appendChild(chatCard);
+    const spCard = document.createElement("div"); spCard.className = "report-card";
+    spCard.innerHTML = '<div class="report-reason">🚀 Чат Space Station (журнал)</div><div class="report-body">Сообщения собраний хранятся 30 дней. Выгрузка в txt.</div>';
+    const spRow = document.createElement("div"); spRow.style.marginTop = "8px";
+    for (const [days, label] of [[1, "За сутки"], [7, "За 7 дней"], [30, "За 30 дней"]]) {
+      const b = document.createElement("button"); b.className = "admin-btn"; b.style.marginRight = "6px"; b.textContent = "⬇ " + label;
+      b.onclick = async () => {
+        try {
+          const r = await api("/api/admin/space/chat?days=" + days);
+          const blob = new Blob([r.text], { type: "text/plain;charset=utf-8" }), a = document.createElement("a");
+          a.href = URL.createObjectURL(blob); a.download = "space-chat-" + new Date().toISOString().slice(0, 10) + "-" + days + "d.txt"; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000); showToast("Сообщений: " + parseInt(r.count, 10));
+        } catch (e) { alert(e.message); }
+      };
+      spRow.appendChild(b);
+    }
+    spCard.appendChild(spRow); box.appendChild(spCard);
     const freeAcc = d.accounts.filter(a => !a.given_to).length, freeCase = d.usernames.filter(u => !u.given_to && u.pool === "case").length;
     const sum = document.createElement("div"); sum.className = "report-card";
     sum.innerHTML = '<div class="report-reason">Склад призов</div><div class="report-body">Секреток свободно: <b>' + freeAcc + '</b> из ' + d.accounts.length + '<br>Юзернеймов для кейса свободно: <b>' + freeCase + '</b>. Выпадают строго по порядку списка.</div>';
