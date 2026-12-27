@@ -510,7 +510,7 @@ def _view(lb, uid, now):
     st["role"] = me.role; st["alive"] = me.alive
     if lb.state == "ended":
         st["winner"] = lb.winner; st["free"] = lb.free
-        dn, tt = _progress(lb); st["progress"] = {"done": dn, "total": tt}
+        dn, tt = _progress(lb); st["progress"] = {"done": dn, "total": tt}; st["by_tasks"] = tt > 0 and dn >= tt
         return st
     if lb.state == "meeting":
         m = lb.meeting

@@ -1056,6 +1056,11 @@
         <button class="sp-act" id="sp-use" style="display:none;"></button>
         <button class="sp-act kill" id="sp-kill" style="display:none;">🔪 УБИТЬ</button>
       </div>
+      <div id="sp-prog" style="display:none;position:absolute;left:50%;transform:translateX(-50%);top:46px;width:min(60vw,300px);z-index:6;pointer-events:none;">
+        <div style="height:14px;background:rgba(14,22,33,.78);border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.25);"><div id="sp-prog-fill" style="height:100%;width:0;background:linear-gradient(90deg,#2bb7d6,#5ecb7a);transition:width .4s;"></div></div>
+        <div id="sp-prog-txt" style="font-size:11px;font-weight:700;text-align:center;margin-top:2px;text-shadow:0 1px 2px #000;"></div></div>
+      <div id="sp-tasks" style="display:none;position:absolute;left:10px;top:92px;z-index:6;pointer-events:none;background:rgba(14,22,33,.72);border-radius:10px;padding:6px 9px;font-size:11.5px;line-height:1.45;max-width:min(60vw,260px);"></div>
+      <div id="sp-task" style="display:none;position:absolute;inset:0;z-index:7;background:rgba(5,8,16,.78);align-items:center;justify-content:center;"></div>
       <div id="sp-toast" style="display:none;position:absolute;left:12px;right:12px;top:58px;z-index:7;background:rgba(14,22,33,.92);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.35;text-align:center;pointer-events:none;"></div>
       <div id="sp-meet" style="display:none;position:absolute;inset:0;z-index:8;background:rgba(8,12,24,.985);flex-direction:column;"></div>
       <div id="sp-end" style="display:none;position:absolute;inset:0;z-index:8;background:rgba(8,12,24,.985);flex-direction:column;align-items:center;justify-content:center;padding:16px;overflow-y:auto;"></div>
@@ -3787,7 +3792,7 @@ function tgGame() {
     } else b.appendChild(goldEl("div", "✅ Telegram привязан. Сегодня получено " + d.today + " из " + d.cap + " голды.", "margin-top:12px;font-weight:600;"));
     b.appendChild(goldEl("div", "Задания", "margin-top:14px;font-weight:600;"));
     if (!d.tasks.length) b.appendChild(goldEl("div", "Пока заданий нет", "font-size:13px;color:#7e8b99;"));
-    for (const t of d.tasks) b.appendChild(goldEl("div", (t.done ? "✅ " : "▫️ ") + t.title + " · +" + t.gold + " голды · " + (t.kind === "daily" ? "раз в сутки" : "один раз"), "font-size:13px;margin-top:4px;" + (t.done ? "opacity:.6;" : "")));
+    for (const t of d.tasks) b.appendChild(goldEl("div", (t.done ? "✅ " : "⬜ ") + t.title + " · +" + t.gold + " голды · " + (t.kind === "daily" ? "раз в сутки" : "один раз"), "font-size:13px;margin-top:4px;" + (t.done ? "opacity:.6;" : "")));
   }).catch(e => { b.innerHTML = ""; b.appendChild(goldEl("div", "Ошибка: " + e.message, "color:#ff6b6b;")); });
 }
 async function loadAdminDiog() {
@@ -4209,6 +4214,72 @@ async function spRooms(box, msg) {
 }
 // ---- лобби ----
 function spSmallChar(canvas, p, mv) { const c = canvas.getContext("2d"); c.clearRect(0, 0, canvas.width, canvas.height); spChar(c, canvas.width / 2, canvas.height - 8, { tone: p.tone, tie: p.tie, f: 1, sc: 1.1, mv: !!mv, ph: 0 }); }
+// ---- карта лобби (0.3): ангар станции, персонажи комнаты бродят по нему ----
+const SPL = { W: 720, H: 300, x0: 60, x1: 660, y0: 158, y1: 282 };
+function spLobbyBg() {
+  const S = grLite() ? 1 : 1.5, cv = document.createElement("canvas"); cv.width = SPL.W * S; cv.height = SPL.H * S; const c = cv.getContext("2d"); c.scale(S, S);
+  const W = SPL.W, H = SPL.H;
+  let g = c.createLinearGradient(0, 0, 0, 135); g.addColorStop(0, "#2a3556"); g.addColorStop(1, "#46557c"); c.fillStyle = g; c.fillRect(0, 0, W, 135);
+  c.strokeStyle = "rgba(10,16,34,.28)"; c.lineWidth = 2; for (let x = 0; x <= W; x += 60) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 135); c.stroke(); }
+  c.fillStyle = "rgba(255,255,255,.14)"; c.fillRect(0, 0, W, 3); c.fillStyle = "rgba(10,16,34,.5)"; c.fillRect(0, 127, W, 8);
+  // большое окно в космос
+  c.fillStyle = "#8d9bb8"; spRR(c, 214, 12, 292, 98, 14); c.fill(); c.fillStyle = "#050a1a"; spRR(c, 222, 20, 276, 82, 9); c.fill();
+  c.save(); spRR(c, 222, 20, 276, 82, 9); c.clip();
+  for (let i = 0; i < 70; i++) { c.fillStyle = "#fff"; c.globalAlpha = 0.3 + (i % 5) * 0.14; c.fillRect(222 + (i * 97) % 276, 20 + (i * 53) % 82, 1.6, 1.6); } c.globalAlpha = 1;
+  const pg = c.createRadialGradient(430, 74, 6, 446, 86, 70); pg.addColorStop(0, "#7fd0ff"); pg.addColorStop(.6, "#2f6fd6"); pg.addColorStop(1, "#142a63"); c.fillStyle = pg; c.beginPath(); c.arc(448, 92, 58, 0, 6.3); c.fill();
+  c.fillStyle = "rgba(120,220,140,.55)"; c.beginPath(); c.ellipse(430, 80, 20, 9, .5, 0, 6.3); c.fill(); c.beginPath(); c.ellipse(462, 100, 16, 7, -.3, 0, 6.3); c.fill();
+  c.fillStyle = "#e8eef8"; c.beginPath(); c.moveTo(268, 58); c.lineTo(310, 52); c.lineTo(322, 58); c.lineTo(310, 64); c.closePath(); c.fill(); c.fillStyle = "#5ee0ff"; c.fillRect(304, 55, 8, 5);
+  c.restore();
+  c.strokeStyle = "#c9d4ea"; c.lineWidth = 2; c.beginPath(); c.moveTo(360, 20); c.lineTo(360, 102); c.moveTo(222, 61); c.lineTo(498, 61); c.stroke();
+  // вывеска
+  c.fillStyle = "rgba(10,16,34,.75)"; spRR(c, 262, 112, 196, 18, 9); c.fill(); c.fillStyle = "#cfe6ff"; c.font = "800 11px system-ui,sans-serif"; c.textAlign = "center"; c.fillText("DIOGRAM SPACE STATION", 360, 125);
+  // мониторы по бокам
+  for (const x of [28, 560]) { c.fillStyle = "#0b1226"; spRR(c, x, 22, 132, 84, 8); c.fill(); c.fillStyle = "#16335c"; c.fillRect(x + 6, 28, 120, 72);
+    c.strokeStyle = "#5ee0ff"; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 12, 88); for (let k = 0; k < 6; k++) c.lineTo(x + 12 + k * 20, 60 + ((k * 37 + x) % 26)); c.stroke();
+    c.fillStyle = "#bfe6ff"; for (let k = 0; k < 3; k++) c.fillRect(x + 12, 34 + k * 5, 40 + k * 14, 2.5); }
+  // пол
+  g = c.createLinearGradient(0, 135, 0, H); g.addColorStop(0, "#cfd8e6"); g.addColorStop(1, "#aebbd0"); c.fillStyle = g; c.fillRect(0, 135, W, H - 135);
+  for (let y = 135, r = 0; y < H; y += 34, r++) for (let x = (r % 2) * 20; x < W; x += 40) { c.fillStyle = ((x / 40 + r) | 0) % 2 ? "rgba(255,255,255,.18)" : "rgba(60,80,120,.07)"; c.fillRect(x, y, 40, 34); }
+  c.strokeStyle = "rgba(60,80,120,.18)"; c.lineWidth = 1.5; for (let y = 135; y < H; y += 34) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+  // посадочная площадка
+  for (const [rx, ry, col, lw] of [[170, 52, "#3b82f6", 6], [132, 40, "#e5322d", 4], [92, 28, "#ffffff", 4]]) { c.strokeStyle = col; c.globalAlpha = 0.55; c.lineWidth = lw; c.beginPath(); c.ellipse(360, 222, rx, ry, 0, 0, 6.3); c.stroke(); } c.globalAlpha = 1;
+  const lg = c.createRadialGradient(360, 222, 10, 360, 222, 190); lg.addColorStop(0, "rgba(255,248,210,.40)"); lg.addColorStop(1, "rgba(255,248,210,0)"); c.fillStyle = lg; c.fillRect(0, 135, W, H - 135);
+  c.fillStyle = "#f0c33c"; c.save(); c.beginPath(); c.rect(0, H - 14, W, 14); c.clip(); for (let x = -20; x < W + 20; x += 30) { c.beginPath(); c.moveTo(x, H); c.lineTo(x + 14, H); c.lineTo(x + 34, H - 14); c.lineTo(x + 20, H - 14); c.closePath(); c.fill(); } c.restore();
+  // диван слева
+  c.fillStyle = "rgba(25,35,70,.25)"; c.beginPath(); c.ellipse(96, 196, 64, 12, 0, 0, 6.3); c.fill();
+  c.fillStyle = "#b24d57"; spRR(c, 36, 146, 120, 44, 12); c.fill(); c.fillStyle = "#cf6a74"; spRR(c, 42, 168, 108, 24, 10); c.fill(); c.fillStyle = "#8f3b45"; spRR(c, 30, 160, 16, 34, 7); c.fill(); spRR(c, 146, 160, 16, 34, 7); c.fill();
+  // растение
+  c.fillStyle = "#6b4a36"; spRR(c, 172, 166, 24, 22, 5); c.fill(); for (const [dx, dy, rr] of [[184, 152, 13], [174, 158, 10], [194, 158, 10]]) { c.fillStyle = "#3fae6a"; c.beginPath(); c.arc(dx, dy, rr, 0, 6.3); c.fill(); }
+  // стол справа с кружками и ящики
+  c.fillStyle = "rgba(25,35,70,.25)"; c.beginPath(); c.ellipse(618, 214, 62, 11, 0, 0, 6.3); c.fill();
+  c.fillStyle = "#b98552"; spRR(c, 566, 170, 104, 38, 8); c.fill(); c.fillStyle = "#8a5a32"; c.fillRect(574, 206, 8, 12); c.fillRect(654, 206, 8, 12);
+  for (const x of [590, 628]) { c.fillStyle = "#fff"; spRR(c, x, 158, 14, 14, 3); c.fill(); c.fillStyle = "#e0875a"; c.fillRect(x + 2, 160, 10, 4); }
+  c.fillStyle = "#d09a4a"; spRR(c, 626, 140, 34, 26, 3); c.fill(); c.strokeStyle = "rgba(60,40,10,.5)"; c.lineWidth = 2; c.strokeRect(626, 140, 34, 26);
+  return cv;
+}
+function spSceneUpdate(players, dt, lite) {
+  const pos = SP.lobbyPos || (SP.lobbyPos = new Map()), ids = new Set(players.map(p => p.id));
+  for (const id of [...pos.keys()]) if (!ids.has(id)) pos.delete(id);
+  players.forEach((p, i) => {
+    let e = pos.get(p.id);
+    if (!e) { const k = i % 5; e = { x: SPL.x0 + 90 + k * 110 + Math.random() * 20, y: SPL.y0 + 20 + (i % 2) * 60, tx: 0, ty: 0, wait: Math.random() * 2, f: 1, mv: false, ph: Math.random() * 6 }; e.tx = e.x; e.ty = e.y; pos.set(p.id, e); }
+    if (lite) return;
+    if (e.wait > 0) { e.wait -= dt; e.mv = false; if (e.wait <= 0) { e.tx = SPL.x0 + Math.random() * (SPL.x1 - SPL.x0); e.ty = SPL.y0 + Math.random() * (SPL.y1 - SPL.y0); } return; }
+    const dx = e.tx - e.x, dy = e.ty - e.y, d = Math.hypot(dx, dy);
+    if (d < 3) { e.wait = 0.6 + Math.random() * 2.6; e.mv = false; return; }
+    const v = Math.min(d, 62 * dt); e.x += dx / d * v; e.y += dy / d * v; e.mv = true; e.ph += dt * 11; if (Math.abs(dx) > 1) e.f = dx > 0 ? 1 : -1;
+  });
+}
+function spSceneDraw(cv, players, me) {
+  if (!SP.lobbyBg) SP.lobbyBg = spLobbyBg();
+  const c = cv.getContext("2d"), k = cv.width / SPL.W; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(SP.lobbyBg, 0, 0, cv.width, cv.height); c.setTransform(k, 0, 0, k, 0, 0);
+  const pos = SP.lobbyPos, list = players.map(p => ({ p, e: pos.get(p.id) })).filter(o => o.e).sort((a, b) => a.e.y - b.e.y);
+  for (const { p, e } of list) {
+    spChar(c, e.x, e.y, { tone: p.tone, tie: p.tie, f: e.f, mv: e.mv, ph: e.ph, sc: 0.95 });
+    c.font = "700 11px system-ui,sans-serif"; c.textAlign = "center"; c.lineWidth = 3; c.strokeStyle = "rgba(10,16,34,.85)"; c.fillStyle = p.id === me ? "#9fd4ff" : "#fff";
+    const nm = (p.host ? "👑 " : "") + p.name; c.strokeText(nm, e.x, e.y + 14); c.fillText(nm, e.x, e.y + 14);
+  }
+}
 function spLobby(st) {
   SP.view = "lobby";
   const sig = JSON.stringify([st.code, st.public, st.host, st.min, st.players.map(p => [p.id, p.name, p.tone, p.tie, p.host])]);
@@ -4217,6 +4288,7 @@ function spLobby(st) {
   const box = document.getElementById("space-body"); box.innerHTML = "";
   const me = st.players.find(p => p.id === st.me) || st.players[0];
   const c = spEl("div"); c.className = "game-card";
+  const scene = document.createElement("canvas"); scene.width = grLite() ? 720 : 1080; scene.height = Math.round(scene.width * 300 / 720); scene.style.cssText = "width:100%;height:auto;border-radius:12px;display:block;margin-bottom:10px;"; c.appendChild(scene);
   const top = spEl("div", null, "display:flex;justify-content:space-between;align-items:center;gap:8px;");
   const code = spEl("div", st.code, "font-size:34px;font-weight:800;letter-spacing:8px;cursor:pointer;"); code.title = "Нажми, чтобы скопировать";
   code.onclick = () => { try { copyText(st.code); } catch (e) {} };
@@ -4263,8 +4335,9 @@ function spLobby(st) {
   const pc = pv.getContext("2d"); let ph = 0, last = 0;
   const loop = (ts) => { if (SP.view !== "lobby" || !spActive() || !pv.isConnected) { SP.prevRaf = 0; return; }
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; ph += dt * 9; pc.clearRect(0, 0, 110, 130);
+    spSceneUpdate(st.players, dt, false); spSceneDraw(scene, st.players, st.me);
     spChar(pc, 55, 118, { tone: me.tone, tie: me.tie, f: Math.sin(ph / 6) > 0 ? 1 : -1, sc: 2.1, mv: true, ph }); SP.prevRaf = requestAnimationFrame(loop); };
-  if (!grLite()) SP.prevRaf = requestAnimationFrame(loop); else spChar(pc, 55, 118, { tone: me.tone, tie: me.tie, f: 1, sc: 2.1 });
+  if (!grLite()) SP.prevRaf = requestAnimationFrame(loop); else { spChar(pc, 55, 118, { tone: me.tone, tie: me.tie, f: 1, sc: 2.1 }); spSceneUpdate(st.players, 0, true); spSceneDraw(scene, st.players, st.me); }
   spPollLoop();
 }
 async function spLook(body) { try { spApply(await api("/api/space/look", { method: "POST", body: JSON.stringify(body) })); } catch (e) { if (e.message !== "banned") alert(e.message); } }
@@ -4272,13 +4345,75 @@ async function spLook(body) { try { spApply(await api("/api/space/look", { metho
 // ---- игра: карта, управление, роли, собрание ----
 const SP_ROLE = { crew: ["Сотрудник", "👔", "Найди саботажников и проголосуй за них на собрании. Не доверяй тем, кто был рядом с телом."], traitor: ["Саботажник", "🔪", "Убирай экипаж незаметно: УБИТЬ работает рядом с жертвой, потом перезарядка. Не дай себя вычислить."] };
 function spRR(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+// ---- красивая карта (0.3): корпус станции, задние стены с декором, свет и текстура пола ----
+const SP_WALL = { director: ["#6b4a36", "#4a3123"], cafeteria: ["#5d7aa8", "#41567c"], medbay: ["#5fa9a8", "#3f7e80"], security: ["#4b5f86", "#33425f"], central: ["#4f5f93", "#37436c"],
+  archive: ["#7d6244", "#5a452f"], engineering: ["#6b7076", "#4a4f56"], server: ["#3f5778", "#2b3c58"], reactor: ["#4b6a8c", "#314a68"] };
+function spHull(c, M) {
+  const g = c.createLinearGradient(0, 0, M.w, M.h); g.addColorStop(0, "#2e3b5a"); g.addColorStop(1, "#1d2740"); c.fillStyle = g; c.fillRect(0, 0, M.w, M.h);
+  c.strokeStyle = "rgba(130,165,215,.16)"; c.lineWidth = 2;
+  for (let x = 0; x <= M.w; x += 100) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, M.h); c.stroke(); }
+  for (let y = 0; y <= M.h; y += 100) { c.beginPath(); c.moveTo(0, y); c.lineTo(M.w, y); c.stroke(); }
+  c.fillStyle = "rgba(190,210,245,.22)";
+  for (let x = 0; x <= M.w; x += 100) for (let y = 0; y <= M.h; y += 100) { for (const [a, b] of [[8, 8], [92, 8], [8, 92], [92, 92]]) { c.beginPath(); c.arc(x + a, y + b, 2, 0, 6.3); c.fill(); } }
+  for (let i = 0; i < 70; i++) { const x = Math.random() * M.w, y = Math.random() * M.h; c.fillStyle = ["#ffcf5a", "#5ee0ff", "#ff6b6b"][i % 3]; c.globalAlpha = 0.5; c.beginPath(); c.arc(x, y, 2.4, 0, 6.3); c.fill(); }
+  c.globalAlpha = 1;
+}
+function spTexture() {
+  const t = document.createElement("canvas"); t.width = t.height = 128; const c = t.getContext("2d");
+  for (let i = 0; i < 520; i++) { c.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,.10)" : "rgba(30,40,70,.09)"; c.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+  return t;
+}
+function spWallFace(c, r, M, scr) {
+  const [a, b] = SP_WALL[r.id] || ["#5a6b88", "#3b4760"], H = 46, y0 = r.y - H, cx = r.x + r.w / 2;
+  const segs = r.y > 80 ? [[r.x, cx - 50], [cx + 50, r.x + r.w]] : [[r.x, r.x + r.w]];
+  for (const [x0, x1] of segs) {
+    const g = c.createLinearGradient(0, y0, 0, r.y); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(x0, y0, x1 - x0, H);
+    c.fillStyle = "rgba(255,255,255,.16)"; c.fillRect(x0, y0, x1 - x0, 3);
+    c.fillStyle = "rgba(10,16,34,.5)"; c.fillRect(x0, r.y - 7, x1 - x0, 7);           // плинтус
+    c.strokeStyle = "rgba(0,0,0,.22)"; c.lineWidth = 1.5; for (let x = Math.ceil(x0 / 60) * 60; x < x1; x += 60) { c.beginPath(); c.moveTo(x, y0 + 3); c.lineTo(x, r.y - 7); c.stroke(); }
+  }
+  const put = (fn) => { c.save(); c.beginPath(); for (const [x0, x1] of segs) c.rect(x0, y0, x1 - x0, H); c.clip(); fn(); c.restore(); };
+  put(() => {
+    const X = r.x;
+    if (r.id === "director") { for (let i = 0; i < 3; i++) { c.fillStyle = "#e3c27a"; c.fillRect(X + 40 + i * 140, y0 + 8, 54, 30); c.fillStyle = ["#3d6f8e", "#8e5a3d", "#4d7a4f"][i]; c.fillRect(X + 44 + i * 140, y0 + 12, 46, 22); }
+      c.fillStyle = "#f7f0dc"; c.beginPath(); c.arc(X + 400, y0 + 22, 14, 0, 6.3); c.fill(); c.strokeStyle = "#333"; c.lineWidth = 2; c.beginPath(); c.moveTo(X + 400, y0 + 22); c.lineTo(X + 400, y0 + 13); c.moveTo(X + 400, y0 + 22); c.lineTo(X + 407, y0 + 24); c.stroke(); }
+    else if (r.id === "cafeteria") { c.fillStyle = "#1e2a40"; c.fillRect(X + 40, y0 + 8, 150, 30); c.fillStyle = "#ffd45a"; for (let i = 0; i < 4; i++) c.fillRect(X + 50, y0 + 13 + i * 6, 40 + (i * 23) % 70, 3);
+      for (let i = 0; i < 2; i++) { c.fillStyle = "#0b1226"; spRR(c, X + 260 + i * 110, y0 + 7, 80, 32, 5); c.fill(); c.fillStyle = "#cfe3ff"; for (let k = 0; k < 6; k++) c.fillRect(X + 266 + i * 110 + (k * 37) % 70, y0 + 12 + (k * 11) % 24, 2, 2); } }
+    else if (r.id === "medbay") { c.fillStyle = "#f1fbfb"; c.fillRect(X + 60, y0 + 8, 34, 30); c.fillStyle = "#e0453f"; c.fillRect(X + 72, y0 + 13, 10, 20); c.fillRect(X + 67, y0 + 18, 20, 10);
+      for (let i = 0; i < 3; i++) { c.fillStyle = "#e6f4f5"; c.fillRect(X + 160 + i * 52, y0 + 9, 44, 28); c.strokeStyle = "#8fc1c4"; c.lineWidth = 2; c.strokeRect(X + 160 + i * 52, y0 + 9, 44, 28); c.fillStyle = "#7bd7a0"; c.fillRect(X + 170 + i * 52, y0 + 17, 24, 3); } }
+    else if (r.id === "security") { for (let i = 0; i < 6; i++) { const x = X + 30 + i * 70; c.fillStyle = "#0b1226"; spRR(c, x, y0 + 7, 60, 32, 4); c.fill(); scr.push([x + 3, y0 + 10, 54, 26]); } }
+    else if (r.id === "central") { c.fillStyle = "#0b1226"; spRR(c, X + 150, y0 + 5, 180, 34, 6); c.fill(); scr.push([X + 154, y0 + 8, 172, 28]); c.fillStyle = "#e8eef8"; c.font = "800 12px system-ui,sans-serif"; c.textAlign = "center"; c.fillText("DIOGRAM STATION", X + 240, y0 + 26); }
+    else if (r.id === "archive") { const cols = ["#d9534f", "#5bc0de", "#f0ad4e", "#5cb85c", "#9b59b6", "#f1c40f", "#e0875a"]; for (let i = 0; i < 28; i++) { c.fillStyle = cols[(i * 5) % 7]; c.fillRect(X + 22 + i * 16, y0 + 10 + (i % 3), 11, 26 - (i % 3)); } }
+    else if (r.id === "engineering") { c.strokeStyle = "#9fa6b0"; c.lineWidth = 8; c.beginPath(); c.moveTo(X, y0 + 14); c.lineTo(X + r.w, y0 + 14); c.stroke(); c.strokeStyle = "#cd7a3c"; c.lineWidth = 5; c.beginPath(); c.moveTo(X, y0 + 28); c.lineTo(X + r.w, y0 + 28); c.stroke();
+      for (let i = 0; i < 4; i++) { c.fillStyle = "#f1f1ee"; c.beginPath(); c.arc(X + 70 + i * 110, y0 + 22, 11, 0, 6.3); c.fill(); c.strokeStyle = "#333"; c.lineWidth = 2; c.beginPath(); c.moveTo(X + 70 + i * 110, y0 + 22); c.lineTo(X + 76 + i * 110, y0 + 15); c.stroke(); } }
+    else if (r.id === "server") { for (let i = 0; i < 12; i++) { c.fillStyle = "#12203a"; c.fillRect(X + 18 + i * 38, y0 + 8, 30, 30); for (let k = 0; k < 3; k++) { c.fillStyle = ["#3be07a", "#2bb7d6", "#ff8a3b"][(i + k) % 3]; c.fillRect(X + 24 + i * 38, y0 + 14 + k * 8, 8, 4); } } }
+    else if (r.id === "reactor") { for (let i = 0; i < 4; i++) { c.fillStyle = "#f0c33c"; c.beginPath(); c.moveTo(X + 60 + i * 110, y0 + 38); c.lineTo(X + 80 + i * 110, y0 + 8); c.lineTo(X + 100 + i * 110, y0 + 38); c.closePath(); c.fill(); c.fillStyle = "#222"; c.font = "800 15px system-ui,sans-serif"; c.textAlign = "center"; c.fillText("!", X + 80 + i * 110, y0 + 34); }
+      c.strokeStyle = "#35d0ff"; c.globalAlpha = 0.6; c.lineWidth = 3; c.beginPath(); c.moveTo(X, y0 + 40); c.lineTo(X + r.w, y0 + 40); c.stroke(); c.globalAlpha = 1; }
+  });
+}
+function spFloorFx(c, r, tex) {
+  c.save(); c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip();
+  const g = c.createRadialGradient(r.x + r.w / 2, r.y + r.h / 2, 10, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.62); g.addColorStop(0, "rgba(255,250,225,.30)"); g.addColorStop(1, "rgba(255,250,225,0)"); c.fillStyle = g; c.fillRect(r.x, r.y, r.w, r.h);
+  const gl = c.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h); gl.addColorStop(0, "rgba(255,255,255,.14)"); gl.addColorStop(.45, "rgba(255,255,255,0)"); gl.addColorStop(1, "rgba(20,30,60,.10)"); c.fillStyle = gl; c.fillRect(r.x, r.y, r.w, r.h);
+  if (tex) { c.globalAlpha = 0.9; c.fillStyle = tex; c.fillRect(r.x, r.y, r.w, r.h); c.globalAlpha = 1; }
+  c.restore();
+}
+function spCorridorFx(c, r) {
+  const vert = r[3] > r[2], len = vert ? r[3] : r[2], n = Math.max(1, Math.round(len / 110));
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = vert ? r[0] + r[2] / 2 : r[0] + len * t, y = vert ? r[1] + len * t : r[1] + r[3] / 2;
+    const g = c.createRadialGradient(x, y, 2, x, y, 62); g.addColorStop(0, "rgba(255,246,205,.55)"); g.addColorStop(1, "rgba(255,246,205,0)"); c.fillStyle = g; c.fillRect(x - 62, y - 62, 124, 124); }
+  c.fillStyle = "rgba(60,80,120,.35)"; if (vert) { c.fillRect(r[0], r[1], 6, r[3]); c.fillRect(r[0] + r[2] - 6, r[1], 6, r[3]); } else { c.fillRect(r[0], r[1], r[2], 6); c.fillRect(r[0], r[1] + r[3] - 6, r[2], 6); }
+  c.fillStyle = "#f0c33c"; const k = 26; if (vert) { for (let y = r[1] + 8; y < r[1] + r[3] - 8; y += k) { c.fillRect(r[0] + 2, y, 4, 12); c.fillRect(r[0] + r[2] - 6, y, 4, 12); } } else { for (let x = r[0] + 8; x < r[0] + r[2] - 8; x += k) { c.fillRect(x, r[1] + 2, 12, 4); c.fillRect(x, r[1] + r[3] - 6, 12, 4); } }
+}
 // Карта рисуется один раз в большой холст (светлые полы с узорами, ковры, свет, окна, мебель), дальше кадры берут из него кусок.
 function spBuildBg() {
-  const M = SP.map, S = grLite() ? 1 : 1.25, cv = document.createElement("canvas");
+  const M = SP.map, lite0 = grLite(), S = lite0 ? 1 : 1.25, cv = document.createElement("canvas");
   cv.width = Math.ceil(M.w * S); cv.height = Math.ceil(M.h * S);
   const c = cv.getContext("2d"); c.scale(S, S);
-  c.fillStyle = "#3b4760"; for (const r of SP.rects) c.fillRect(r[0] - 13, r[1] - 13, r[2] + 26, r[3] + 26);
-  c.fillStyle = "#5b6a88"; for (const r of SP.rects) c.fillRect(r[0] - 13, r[1] - 13, r[2] + 26, 4);
+  spHull(c, M); const scr = [], tex = lite0 ? null : c.createPattern(spTexture(), "repeat");
+  c.fillStyle = "#26324d"; for (const r of SP.rects) c.fillRect(r[0] - 14, r[1] - 14, r[2] + 28, r[3] + 28);
+  c.fillStyle = "#5d6d90"; for (const r of SP.rects) c.fillRect(r[0] - 14, r[1] - 14, r[2] + 28, 4);
+  c.fillStyle = "#8ea2c8"; for (const r of SP.rects) c.fillRect(r[0] - 14, r[1] - 14, r[2] + 28, 1.5);
   for (const r of M.corridors) {   // проходы: светлый пол с разметкой
     c.fillStyle = "#e6ebf2"; c.fillRect(r[0], r[1], r[2], r[3]);
     c.strokeStyle = "#c3cddc"; c.lineWidth = 2; c.setLineDash([14, 12]); c.beginPath();
@@ -4305,12 +4440,15 @@ function spBuildBg() {
     reactor(r) { c.fillStyle = "#b9c5da"; c.fillRect(r.x, r.y, r.w, r.h); const cx = r.x + 240, cy = r.y + 140; for (let k = 0; k < 5; k++) { c.strokeStyle = "#2bb7d6"; c.globalAlpha = 0.5 - k * 0.07; c.lineWidth = 4; c.beginPath(); c.arc(cx, cy, 78 + k * 26, 0, 6.3); c.stroke(); } c.globalAlpha = 1; },
   };
   for (const r of M.rooms) {
-    (FL[r.id] || (() => { c.fillStyle = "#c8d0dc"; c.fillRect(r.x, r.y, r.w, r.h); }))(r);
+    (FL[r.id] || (() => { c.fillStyle = "#c8d0dc"; c.fillRect(r.x, r.y, r.w, r.h); }))(r); spFloorFx(c, r, tex);
     for (const [x0, y0, x1, y1] of [[r.x, r.y, r.x, r.y + 34], [r.x, r.y + r.h, r.x, r.y + r.h - 34], [r.x, r.y, r.x + 34, r.y], [r.x + r.w, r.y, r.x + r.w - 34, r.y]]) {   // мягкие тени у стен
       const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, "rgba(25,35,70,.28)"); g.addColorStop(1, "rgba(25,35,70,0)");
       c.fillStyle = g; if (x0 === x1) c.fillRect(r.x, Math.min(y0, y1), r.w, 34); else c.fillRect(Math.min(x0, x1), r.y, 34, r.h);
     }
   }
+  for (const r of M.corridors) spCorridorFx(c, r);
+  for (const r of M.rooms) spWallFace(c, r, M, scr);
+  SP.screens = scr;
   c.strokeStyle = "#49d6ff"; c.lineWidth = 3.5; c.globalAlpha = 0.85;   // светящиеся рамки дверей
   for (const r of M.corridors) { c.beginPath(); if (r[3] > r[2]) { c.moveTo(r[0], r[1]); c.lineTo(r[0] + r[2], r[1]); c.moveTo(r[0], r[1] + r[3]); c.lineTo(r[0] + r[2], r[1] + r[3]); } else { c.moveTo(r[0], r[1]); c.lineTo(r[0], r[1] + r[3]); c.moveTo(r[0] + r[2], r[1]); c.lineTo(r[0] + r[2], r[1] + r[3]); } c.stroke(); }
   c.globalAlpha = 1;
@@ -4342,6 +4480,9 @@ function spSolidStatic(c, s) {
   else box("#8a93a3", "#5b6475");
 }
 function spAnimate(ctx, ts, lite) {
+  if (!lite && SP.screens) for (const [x, y, w, h] of SP.screens) {   // живые экраны на стенах
+    const k = Math.floor(ts / 700 + x * 0.013) % 4; ctx.fillStyle = ["#1f4f8c", "#1b6e63", "#5a3d8c", "#8c5a1f"][k]; ctx.globalAlpha = 0.9; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#bfe6ff"; ctx.globalAlpha = 0.75; for (let i = 0; i < 3; i++) ctx.fillRect(x + 4, y + 4 + i * (h / 3.2), (w - 8) * (0.35 + 0.55 * ((Math.sin(ts / 600 + i * 2 + x) + 1) / 2)), 2.5); ctx.globalAlpha = 1; }
   for (const s of SP.map.solids) {
     const [x, y, w, h, kind] = s;
     if (kind === "rack") { const on = Math.floor(ts / 380); for (let i = 0; i < 6; i++) { ctx.fillStyle = (lite || (on + i) % 3) ? "#3be07a" : "#ff8a3b"; ctx.fillRect(x + 9, y + 15 + i * 24, 8, 8); } }
@@ -4391,14 +4532,15 @@ function spUpdateButtons(st) {
   const showKill = play && st.alive && st.role === "traitor";
   kill.style.display = showKill ? "" : "none";
   if (showKill) { const cd = st.kill_cd || 0; kill.textContent = cd > 0 ? "⏳ " + Math.ceil(cd) : "🔪 УБИТЬ"; kill.classList.toggle("ready", cd <= 0 && !!st.can_kill); }
-  const showUse = play && st.alive && (st.near_body || st.near_button);
-  use.style.display = showUse ? "" : "none"; if (showUse) use.textContent = st.near_body ? "📢 РЕПОРТ" : "🔴 СБОР";
+  const nt = SP.g && SP.g.nt, act = st.alive && (st.near_body || st.near_button), showUse = play && (act || !!nt);
+  use.style.display = showUse ? "" : "none"; if (showUse) use.textContent = act ? (st.near_body ? "📢 РЕПОРТ" : "🔴 СБОР") : "✋ ЗАДАНИЕ";
   document.getElementById("sp-ghost").style.display = play && !st.alive ? "" : "none";
 }
 async function spUse(act) {
-  const st = SP.st; if (!st || st.state !== "playing" || !st.alive) return;
-  if (act === "auto") act = st.near_body ? "report" : st.near_button ? "button" : "";
-  if (!act) return;
+  const st = SP.st; if (!st || st.state !== "playing" || SP.taskOpen) return;
+  if (act === "auto") act = st.alive && st.near_body ? "report" : st.alive && st.near_button ? "button" : "";
+  if (act === "kill" && !st.alive) return;
+  if (!act) { const k = spTaskNear(); if (k) spTaskOpen(k); return; }
   try { spApply(await api("/api/space/use", { method: "POST", body: JSON.stringify({ act }) })); } catch (e) { if (e.message !== "banned") spToast(e.message, 1800); }
 }
 function spPlayState(st) {
@@ -4406,7 +4548,8 @@ function spPlayState(st) {
   G.roster = new Map(st.players.map(p => [p.id, p]));
   document.getElementById("sp-count").textContent = "👥 " + st.players.filter(p => p.alive).length + "/" + st.players.length;
   document.getElementById("sp-stop").style.display = st.host ? "" : "none";
-  spUpdateButtons(st);
+  spUpdateButtons(st); spTaskList(st); spProgress(st);
+  if (st.state !== "playing" && SP.taskOpen && SP.taskClose) SP.taskClose();
   if (st.state === "meeting") { spMeetShow(st); return; }
   document.getElementById("sp-meet").style.display = "none"; if (SP.m && SP.m.iv) { clearInterval(SP.m.iv); } SP.m = null;
   if (st.state === "ended") { spEndShow(st); return; }
@@ -4436,7 +4579,7 @@ function spFrame(ts) {
   const dt = Math.min(0.05, (ts - G.last) / 1000 || 0.016); G.last = ts;
   let dx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), dy = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0);
   if (G.joy) { dx = G.joy.vx; dy = G.joy.vy; }
-  if (G.state !== "playing") { dx = 0; dy = 0; }
+  if (G.state !== "playing" || SP.taskOpen) { dx = 0; dy = 0; }
   G.dx = dx; G.dy = dy;
   const moving = Math.hypot(dx, dy) > 0.05; G.mv = moving;
   if (moving) {
@@ -4447,6 +4590,7 @@ function spFrame(ts) {
   }
   const k = 1 - Math.exp(-dt * 10);
   for (const e of G.others.values()) { const ox = e.x, oy = e.y; e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; if (e.mv || Math.abs(e.x - ox) + Math.abs(e.y - oy) > 0.3) e.ph += dt * 13; }
+  if (ts - (G.ntT || 0) > 150) { G.ntT = ts; const nt = spTaskNear(); if (nt !== G.nt) { G.nt = nt; if (SP.st) spUpdateButtons(SP.st); } }
   spDraw(G, ts); SP.raf = requestAnimationFrame(spFrame);
 }
 function spDraw(G, ts) {
@@ -4459,6 +4603,13 @@ function spDraw(G, ts) {
   const x0 = Math.max(0, camx - vw), y0 = Math.max(0, camy - vh), x1 = Math.min(M.w, camx + vw), y1 = Math.min(M.h, camy + vh), S = SP.bgS;
   if (x1 > x0 && y1 > y0) ctx.drawImage(SP.bg, x0 * S, y0 * S, (x1 - x0) * S, (y1 - y0) * S, x0, y0, x1 - x0, y1 - y0);
   spAnimate(ctx, ts, lite);
+  if (SP.st && SP.st.tasks && SP.st.state === "playing") for (const s of M.stations) {   // метки заданий
+    const t = SP.st.tasks.find(q => q.kind === s.kind); if (!t) continue;
+    const pulse = t.done ? 0 : (lite ? 0 : Math.sin(ts / 260) * 3);
+    ctx.save(); ctx.globalAlpha = t.done ? 0.35 : 0.95; ctx.strokeStyle = t.done ? "#7fd99a" : "#ffd34a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.x, s.y, 26 + pulse, 0, 6.3); ctx.stroke();
+    ctx.fillStyle = "rgba(20,28,46,.85)"; ctx.beginPath(); ctx.arc(s.x, s.y, 19, 0, 6.3); ctx.fill(); ctx.font = "20px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+    ctx.fillText(t.done ? "✔" : SP_TASKS[s.kind][1], s.x, s.y + 1); ctx.restore();
+  }
   const list = [];
   for (const b of G.bodies) list.push({ y: b.y - 1, body: b });
   list.push({ y: G.y, me: true }); for (const [id, e] of G.others) list.push({ y: e.y, id, e });
@@ -4480,6 +4631,160 @@ function spDraw(G, ts) {
     const j = G.joy, d = G.dpr; ctx.globalAlpha = 0.28; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(j.ox * d, j.oy * d, 52 * d, 0, 6.3); ctx.fill();
     ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.arc((j.ox + j.vx * 40) * d, (j.oy + j.vy * 40) * d, 22 * d, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1;
   }
+}
+// ---- задания (0.3) ----
+const SP_TASKS = {
+  wiring: ["Электропроводка", "🔌", "Соедини провода одного цвета"], access: ["Система доступа", "🔐", "Введи код с карты"],
+  reactor: ["Реактор", "⚛️", "Запомни порядок вспышек и повтори"], lab: ["Лаборатория", "🧪", "Выставь уровни по образцу"],
+  nav: ["Навигация", "🧭", "Задай курс по метке"], data: ["Передача данных", "📡", "Загрузи данные на станцию"],
+  filters: ["Фильтры", "🌀", "Почисти грязные фильтры"], cargo: ["Грузовой отсек", "📦", "Разложи ящики по цветным ячейкам"],
+  antenna: ["Антенна", "📶", "Наведи антенну на цель"], engine: ["Двигатель", "⚙️", "Включи тумблеры как на схеме"],
+  monitoring: ["Мониторинг", "🖥️", "Найди лишний символ"], pressure: ["Давление", "🌡️", "Выставь клапаны по схеме"],
+};
+const SP_TCOL = ["#e5322d", "#2f7bff", "#ffd34a", "#3bd16f"];
+const SP_RNAME = { director: "Кабинет директора", cafeteria: "Кафетерий", medbay: "Медблок", security: "Охрана", central: "Центральный офис", archive: "Архив", engineering: "Инженерная", server: "Серверная", reactor: "Реактор" };
+function spTaskBtn(txt, bg) { const b = spEl("button", txt, "border:0;border-radius:10px;padding:10px 14px;font-weight:800;font-size:15px;color:#fff;cursor:pointer;background:" + (bg || "#3b82f6") + ";"); return b; }
+function spSlider(min, max, step, val, on) { const s = document.createElement("input"); s.type = "range"; s.min = min; s.max = max; s.step = step; s.value = val; s.style.cssText = "width:100%;"; s.oninput = () => on(+s.value); return s; }
+const SP_GAMES = {
+  wiring(box, pu, done) {
+    const sel = { l: null }, link = [null, null, null, null];
+    const wrap = spEl("div", null, "display:flex;justify-content:space-between;gap:60px;padding:10px 30px;position:relative;");
+    const L = spEl("div", null, "display:flex;flex-direction:column;gap:14px;"), R = spEl("div", null, "display:flex;flex-direction:column;gap:14px;");
+    const cv = document.createElement("canvas"); cv.width = 300; cv.height = 230; cv.style.cssText = "position:absolute;left:50%;top:0;transform:translateX(-50%);width:300px;height:230px;pointer-events:none;";
+    const lb = [], rb = [];
+    const redraw = () => { const c = cv.getContext("2d"); c.clearRect(0, 0, 300, 230);
+      link.forEach((j, i) => { if (j == null) return; c.strokeStyle = SP_TCOL[i]; c.lineWidth = 7; c.lineCap = "round"; c.beginPath(); c.moveTo(34, 30 + i * 58); c.bezierCurveTo(130, 30 + i * 58, 170, 30 + j * 58, 266, 30 + j * 58); c.stroke(); });
+      lb.forEach((b, i) => b.style.outline = sel.l === i ? "3px solid #fff" : "none"); };
+    for (let i = 0; i < 4; i++) { const b = spEl("button", "", "width:44px;height:44px;border-radius:50%;border:3px solid #1c2433;cursor:pointer;background:" + SP_TCOL[i] + ";"); b.onclick = () => { sel.l = i; link[i] = null; redraw(); }; lb.push(b); L.appendChild(b); }
+    for (let j = 0; j < 4; j++) { const b = spEl("button", "", "width:44px;height:44px;border-radius:50%;border:3px solid #1c2433;cursor:pointer;background:" + SP_TCOL[pu.right[j]] + ";");
+      b.onclick = () => { if (sel.l == null) return; for (let k = 0; k < 4; k++) if (link[k] === j) link[k] = null; link[sel.l] = j; sel.l = null; redraw(); if (link.every(v => v != null)) done(link.slice()); }; rb.push(b); R.appendChild(b); }
+    wrap.appendChild(cv); wrap.appendChild(L); wrap.appendChild(R); box.appendChild(wrap); redraw();
+  },
+  access(box, pu, done) {
+    const card = spEl("div", "КОД: " + pu.code, "margin:8px auto;background:#e8eef5;color:#1c2433;font-weight:800;letter-spacing:6px;padding:10px 16px;border-radius:10px;width:fit-content;font-size:22px;");
+    const disp = spEl("div", "", "margin:6px auto;background:#0b1226;border-radius:8px;width:170px;height:38px;line-height:38px;text-align:center;font-size:24px;letter-spacing:8px;color:#5ecb7a;");
+    let cur = ""; const grid = spEl("div", null, "display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:8px;");
+    const upd = () => { disp.textContent = cur.padEnd(4, "•"); if (cur.length === 4) done(cur); };
+    for (const k of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", ""]) { if (k === "") { grid.appendChild(spEl("span")); continue; }
+      const b = spTaskBtn(k, "#2a3445"); b.style.fontSize = "20px"; b.onclick = () => { if (k === "⌫") cur = cur.slice(0, -1); else if (cur.length < 4) cur += k; upd(); }; grid.appendChild(b); }
+    box.appendChild(card); box.appendChild(disp); box.appendChild(grid); upd();
+  },
+  reactor(box, pu, done) {
+    const info = spEl("div", "Смотри…", "text-align:center;margin:6px 0;font-size:14px;color:#9fb0c0;");
+    const grid = spEl("div", null, "display:grid;grid-template-columns:repeat(3,70px);gap:8px;justify-content:center;"); const cells = [];
+    let phase = "show", got = [], alive = true; box._stop = () => { alive = false; };
+    for (let i = 0; i < 9; i++) { const b = spEl("button", "", "height:70px;border-radius:12px;border:3px solid #1c2433;background:#233045;cursor:pointer;"); b.onclick = () => {
+        if (phase !== "in") return; flash(i, 160); got.push(i);
+        if (pu.seq[got.length - 1] !== i) { phase = "show"; got = []; info.textContent = "Ошибка, смотри ещё раз…"; setTimeout(play, 900); return; }
+        if (got.length === pu.seq.length) { phase = "done"; done(got.slice()); } }; cells.push(b); grid.appendChild(b); }
+    const flash = (i, ms) => { cells[i].style.background = "#5ee0ff"; setTimeout(() => { cells[i].style.background = "#233045"; }, ms); };
+    const play = async () => { phase = "show"; info.textContent = "Смотри…"; await new Promise(r => setTimeout(r, 500));
+      for (const i of pu.seq) { if (!alive) return; flash(i, 380); await new Promise(r => setTimeout(r, 620)); } if (!alive) return; phase = "in"; info.textContent = "Теперь ты"; };
+    box.appendChild(info); box.appendChild(grid); play();
+  },
+  lab(box, pu, done) {
+    const val = [0, 0, 0], cols = ["#e5322d", "#2f7bff", "#3bd16f"];
+    box.appendChild(spEl("div", "Образец: " + pu.target.join(" · "), "text-align:center;font-weight:800;font-size:18px;margin:6px;"));
+    const row = spEl("div", null, "display:flex;justify-content:center;gap:26px;margin:8px 0;");
+    const tubes = pu.target.map((t, i) => { const w = spEl("div", null, "width:54px;text-align:center;"); const tb = spEl("div", null, "position:relative;height:130px;width:40px;margin:0 auto;border:3px solid #cfe0f0;border-radius:0 0 18px 18px;overflow:hidden;background:#0b1226;");
+      const fill = spEl("div", null, "position:absolute;left:0;right:0;bottom:0;height:0;background:" + cols[i] + ";"); tb.appendChild(fill);
+      const mark = spEl("div", null, "position:absolute;left:0;right:0;height:3px;background:#fff;bottom:" + (t * 10 + 5) + "%;"); tb.appendChild(mark); w.appendChild(tb);
+      const lab = spEl("div", "0", "font-size:16px;font-weight:800;margin-top:4px;"); w.appendChild(lab);
+      const s = spSlider(0, 9, 1, 0, v => { val[i] = v; fill.style.height = (v * 10 + 5) + "%"; if (!v) fill.style.height = "0"; lab.textContent = v; }); s.style.width = "70px"; w.appendChild(s); row.appendChild(w); return w; });
+    const ok = spTaskBtn("✅ Готово"); ok.style.display = "block"; ok.style.margin = "8px auto"; ok.onclick = () => done(val.slice()); box.appendChild(row); box.appendChild(ok);
+  },
+  nav(box, pu, done) {
+    const cv = document.createElement("canvas"); cv.width = 220; cv.height = 220; cv.style.cssText = "display:block;margin:6px auto;width:220px;height:220px;"; const c = cv.getContext("2d"); let a = 0;
+    const draw = () => { c.clearRect(0, 0, 220, 220); c.fillStyle = "#0b1226"; c.beginPath(); c.arc(110, 110, 100, 0, 6.3); c.fill(); c.strokeStyle = "#5b6a88"; c.lineWidth = 4; c.stroke();
+      for (let k = 0; k < 24; k++) { const r = k * Math.PI / 12; c.strokeStyle = "#5b6a88"; c.lineWidth = k % 6 ? 1.5 : 3; c.beginPath(); c.moveTo(110 + Math.sin(r) * 88, 110 - Math.cos(r) * 88); c.lineTo(110 + Math.sin(r) * 98, 110 - Math.cos(r) * 98); c.stroke(); }
+      const tr = pu.target * Math.PI / 180; c.fillStyle = "#e5322d"; c.beginPath(); c.arc(110 + Math.sin(tr) * 78, 110 - Math.cos(tr) * 78, 8, 0, 6.3); c.fill();
+      const ar = a * Math.PI / 180; c.strokeStyle = "#5ee0ff"; c.lineWidth = 5; c.lineCap = "round"; c.beginPath(); c.moveTo(110, 110); c.lineTo(110 + Math.sin(ar) * 70, 110 - Math.cos(ar) * 70); c.stroke(); c.fillStyle = "#fff"; c.beginPath(); c.arc(110, 110, 6, 0, 6.3); c.fill(); };
+    const s = spSlider(0, 345, 15, 0, v => { a = v; draw(); });
+    const ok = spTaskBtn("🧭 Задать курс"); ok.style.cssText += "display:block;margin:10px auto;"; ok.onclick = () => done(a); draw(); box.appendChild(cv); box.appendChild(s); box.appendChild(ok);
+  },
+  data(box, pu, done) {
+    const bar = spEl("div", null, "height:20px;background:#0b1226;border-radius:10px;overflow:hidden;margin:16px 10px 8px;"); const fill = spEl("div", null, "height:100%;width:0;background:linear-gradient(90deg,#2bb7d6,#5ecb7a);"); bar.appendChild(fill);
+    const lab = spEl("div", "Готов к передаче", "text-align:center;font-size:14px;color:#9fb0c0;margin-bottom:10px;"); const go = spTaskBtn("📡 Начать передачу"); go.style.cssText += "display:block;margin:0 auto;";
+    let alive = true; box._stop = () => { alive = false; };
+    go.onclick = () => { go.disabled = true; const t0 = performance.now(); const need = pu.need * 1000 + 600; const tk = () => { if (!alive) return; const p = Math.min(1, (performance.now() - t0) / need); fill.style.width = (p * 100) + "%"; lab.textContent = "Передача… " + Math.round(p * 100) + "%"; if (p < 1) requestAnimationFrame(tk); else done({}); }; tk(); };
+    box.appendChild(bar); box.appendChild(lab); box.appendChild(go);
+  },
+  filters(box, pu, done) {
+    const dirt = new Set(pu.dirt); const grid = spEl("div", null, "display:grid;grid-template-columns:repeat(4,64px);gap:8px;justify-content:center;margin:8px 0;");
+    const cells = []; for (let i = 0; i < 12; i++) { const d = dirt.has(i); const b = spEl("button", d ? "🍂" : "", "height:64px;border-radius:12px;border:3px solid #1c2433;font-size:26px;cursor:pointer;background:" + (d ? "#6b4a2b" : "#b8d8ea") + ";");
+      b.onclick = () => { if (!dirt.has(i)) return; dirt.delete(i); b.textContent = "✨"; b.style.background = "#b8d8ea"; if (!dirt.size) done(pu.dirt.slice()); }; cells.push(b); grid.appendChild(b); } box.appendChild(grid);
+  },
+  cargo(box, pu, done) {
+    const bin = new Array(6).fill(null); const row = spEl("div", null, "display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 6px;");
+    const col3 = ["#e5322d", "#2f7bff", "#3bd16f"];
+    pu.crates.forEach((c, i) => { const cell = spEl("div", null, "display:flex;align-items:center;gap:8px;background:#17212b;border-radius:10px;padding:6px;");
+      cell.appendChild(spEl("div", "📦", "width:38px;height:38px;border-radius:8px;text-align:center;line-height:38px;font-size:22px;background:" + col3[c] + ";"));
+      const bs = spEl("div", null, "display:flex;gap:5px;"); const bt = [0, 1, 2].map(k => { const b = spEl("button", "", "width:30px;height:30px;border-radius:8px;border:3px solid transparent;cursor:pointer;background:" + col3[k] + ";");
+        b.onclick = () => { bin[i] = k; bt.forEach((x, j) => x.style.borderColor = j === k ? "#fff" : "transparent"); if (bin.every(v => v != null)) done(bin.slice()); }; bs.appendChild(b); return b; });
+      cell.appendChild(bs); row.appendChild(cell); }); box.appendChild(row);
+  },
+  antenna(box, pu, done) {
+    const v = [5, 5], cv = document.createElement("canvas"); cv.width = 220; cv.height = 220; cv.style.cssText = "display:block;margin:4px auto;width:220px;height:220px;"; const c = cv.getContext("2d");
+    const draw = () => { c.clearRect(0, 0, 220, 220); c.fillStyle = "#0b1226"; c.fillRect(0, 0, 220, 220); c.strokeStyle = "#233045"; c.lineWidth = 1; for (let k = 0; k <= 10; k++) { c.beginPath(); c.moveTo(10 + k * 20, 10); c.lineTo(10 + k * 20, 210); c.moveTo(10, 10 + k * 20); c.lineTo(210, 10 + k * 20); c.stroke(); }
+      c.strokeStyle = "#e5322d"; c.lineWidth = 3; c.beginPath(); c.arc(10 + pu.target[0] * 20, 10 + pu.target[1] * 20, 11, 0, 6.3); c.stroke(); c.fillStyle = "#5ee0ff"; c.beginPath(); c.arc(10 + v[0] * 20, 10 + v[1] * 20, 7, 0, 6.3); c.fill(); };
+    box.appendChild(cv); box.appendChild(spSlider(0, 10, 1, 5, x => { v[0] = x; draw(); })); box.appendChild(spSlider(0, 10, 1, 5, x => { v[1] = x; draw(); }));
+    const ok = spTaskBtn("📶 Зафиксировать"); ok.style.cssText += "display:block;margin:10px auto;"; ok.onclick = () => done(v.slice()); box.appendChild(ok); draw();
+  },
+  engine(box, pu, done) {
+    const on = [false, false, false, false, false]; const lamps = spEl("div", null, "display:flex;justify-content:center;gap:14px;margin:10px 0;"); const sw = spEl("div", null, "display:flex;justify-content:center;gap:14px;margin:10px 0;");
+    pu.pattern.forEach(p => lamps.appendChild(spEl("div", "", "width:46px;height:46px;border-radius:50%;background:" + (p ? "#ffd34a" : "#2a3445") + ";box-shadow:" + (p ? "0 0 14px #ffd34a" : "none") + ";")));
+    on.forEach((_, i) => { const b = spEl("button", "OFF", "width:46px;height:80px;border-radius:10px;border:3px solid #1c2433;font-weight:800;font-size:12px;color:#fff;cursor:pointer;background:#3a4558;"); b.onclick = () => { on[i] = !on[i]; b.textContent = on[i] ? "ON" : "OFF"; b.style.background = on[i] ? "#2fa866" : "#3a4558"; }; sw.appendChild(b); });
+    const ok = spTaskBtn("⚙️ Применить"); ok.style.cssText += "display:block;margin:8px auto;"; ok.onclick = () => done(on.slice()); box.appendChild(lamps); box.appendChild(sw); box.appendChild(ok);
+  },
+  monitoring(box, pu, done) {
+    const grid = spEl("div", null, "display:grid;grid-template-columns:repeat(4,58px);gap:6px;justify-content:center;margin:10px 0;");
+    pu.grid.forEach((s, i) => { const b = spEl("button", s, "height:58px;border-radius:10px;border:2px solid #2a3445;background:#0b1226;color:#5ee0ff;font-size:26px;font-weight:800;cursor:pointer;"); b.onclick = () => done(i); grid.appendChild(b); }); box.appendChild(grid);
+  },
+  pressure(box, pu, done) {
+    const v = [0, 0, 0, 0], row = spEl("div", null, "display:flex;justify-content:center;gap:14px;margin:12px 0;");
+    pu.target.forEach((t, i) => { const w = spEl("div", null, "text-align:center;"); w.appendChild(spEl("div", "цель " + t, "font-size:12px;color:#ffd45a;font-weight:700;margin-bottom:4px;"));
+      const b = spEl("button", "0", "width:58px;height:58px;border-radius:50%;border:4px solid #8d99ad;background:#233045;color:#fff;font-size:22px;font-weight:800;cursor:pointer;"); b.onclick = () => { v[i] = (v[i] + 1) % 4; b.textContent = v[i]; b.style.transform = "rotate(" + v[i] * 90 + "deg)"; b.style.borderColor = v[i] === t ? "#5ecb7a" : "#8d99ad"; };
+      w.appendChild(b); row.appendChild(w); });
+    const ok = spTaskBtn("🌡️ Применить"); ok.style.cssText += "display:block;margin:8px auto;"; ok.onclick = () => done(v.slice()); box.appendChild(row); box.appendChild(ok);
+  },
+};
+function spTaskNear() {
+  const G = SP.g, st = SP.st; if (!G || !st || st.state !== "playing" || !st.tasks || SP.taskOpen) return null;
+  for (const s of SP.map.stations) { const t = st.tasks.find(x => x.kind === s.kind && !x.done); if (t && Math.hypot(G.x - s.x, G.y - s.y) <= SP.map.task_dist * 0.92) return s.kind; } return null;
+}
+async function spTaskOpen(kind) {
+  if (SP.taskOpen || !SP_GAMES[kind]) return; SP.taskOpen = kind;
+  const root = document.getElementById("sp-task"); root.style.display = "flex"; root.innerHTML = ""; const G = SP.g; if (G) { G.keys = {}; G.joy = null; G.dx = 0; G.dy = 0; }
+  const card = spEl("div", null, "background:#17212b;border-radius:16px;padding:12px 14px;width:min(94vw,380px);max-height:92%;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.6);");
+  const top = spEl("div", null, "display:flex;justify-content:space-between;align-items:center;gap:8px;"); const nm = SP_TASKS[kind];
+  top.appendChild(spEl("div", nm[1] + " " + nm[0], "font-size:17px;font-weight:800;")); const x = spEl("button", "✕", "border:0;background:#2a3445;color:#fff;border-radius:8px;width:34px;height:34px;font-size:16px;cursor:pointer;"); top.appendChild(x);
+  card.appendChild(top); card.appendChild(spEl("div", nm[2], "font-size:13px;color:#9fb0c0;margin:2px 0 4px;")); const msg = spEl("div", "", "min-height:18px;font-size:13px;color:#ff9a9a;text-align:center;"); const box = spEl("div"); card.appendChild(box); card.appendChild(msg); root.appendChild(card);
+  const close = async (cancel) => { SP.taskOpen = null; if (box._stop) box._stop(); root.style.display = "none"; root.innerHTML = ""; if (cancel) { try { await api("/api/space/task", { method: "POST", body: JSON.stringify({ kind, action: "cancel" }) }); } catch (e) {} } };
+  x.onclick = () => close(true); SP.taskClose = () => close(false);
+  let pu; try { const v = await api("/api/space/task", { method: "POST", body: JSON.stringify({ kind, action: "start" }) }); pu = v.puzzle; if (!pu) { close(false); return; } }
+  catch (e) { close(false); if (e.message !== "banned") spToast(e.message, 1800); return; }
+  if (SP.taskOpen !== kind) return;
+  let busy = false;
+  const submit = async (ans, tries) => {
+    if (busy && !tries) return; busy = true;
+    try { const v = await api("/api/space/task", { method: "POST", body: JSON.stringify({ kind, action: "submit", answer: ans }) });
+      await close(false); spApply(v); spToast("✅ Задание выполнено: " + nm[0], 1800); }
+    catch (e) { if (e.message === "banned") return;
+      if (e.message === "Слишком быстро" && (tries || 0) < 4) { msg.textContent = "Проверяем…"; setTimeout(() => submit(ans, (tries || 0) + 1), 1300); return; }
+      await close(false); spToast(e.message + (e.message.startsWith("Неверно") ? "" : ""), 2200); if (e.message.startsWith("Неверно")) setTimeout(() => { if (SP.st && SP.st.state === "playing") spTaskOpen(kind); }, 500); }
+  };
+  SP_GAMES[kind](box, pu, ans => submit(ans, 0));
+}
+function spTaskList(st) {
+  const el = document.getElementById("sp-tasks"); if (!st.tasks) { el.style.display = "none"; return; }
+  const sig = JSON.stringify(st.tasks) + (st.role || ""); if (el.dataset.sig === sig) return; el.dataset.sig = sig; el.innerHTML = ""; el.style.display = "";
+  el.appendChild(spEl("div", "Задания" + (st.role === "traitor" ? " (для вида)" : ""), "font-weight:800;margin-bottom:3px;"));
+  for (const t of st.tasks) { const n = SP_TASKS[t.kind], s = SP.map.stations.find(q => q.kind === t.kind);
+    el.appendChild(spEl("div", (t.done ? "✅ " : "▫️ ") + n[0] + " — " + (SP_RNAME[s.room] || ""), "white-space:nowrap;" + (t.done ? "opacity:.5;text-decoration:line-through;" : ""))); }
+}
+function spProgress(st) {
+  const bar = document.getElementById("sp-prog"), p = st.progress; if (!p || !p.total) { bar.style.display = "none"; return; }
+  bar.style.display = ""; document.getElementById("sp-prog-fill").style.width = Math.round(p.done / p.total * 100) + "%"; document.getElementById("sp-prog-txt").textContent = "Задания экипажа " + Math.round(p.done / p.total * 100) + "%";
 }
 // ---- собрание ----
 function spMiniChar(p, dead) {
@@ -4548,7 +4853,7 @@ function spEndShow(st) {
   const sig = JSON.stringify([st.winner, st.host, st.players.map(p => [p.id, p.role, p.alive])]); if (root.dataset.sig === sig) return; root.dataset.sig = sig; root.innerHTML = "";
   const crew = st.winner === "crew";
   root.appendChild(spEl("div", crew ? "🎉 Экипаж победил!" : "🔪 Победили саботажники!", "font-size:24px;font-weight:800;text-align:center;margin-bottom:4px;color:" + (crew ? "#5ecb7a" : "#ff7b7b") + ";"));
-  root.appendChild(spEl("div", st.free ? "Тестовая игра: победа не проверялась." : (crew ? "Все саботажники найдены." : "Саботажников теперь не меньше, чем экипажа."), "font-size:13px;color:#9fb0c0;text-align:center;margin-bottom:10px;"));
+  root.appendChild(spEl("div", st.free ? "Тестовая игра: победа не проверялась." : (crew ? (st.by_tasks ? "Экипаж выполнил все задания." : "Все саботажники найдены.") : "Саботажников теперь не меньше, чем экипажа."), "font-size:13px;color:#9fb0c0;text-align:center;margin-bottom:10px;"));
   const grid = spEl("div", null, "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;width:100%;max-width:420px;");
   for (const p of st.players) {
     const card = spEl("div", null, "display:flex;gap:8px;align-items:center;background:#17212b;border-radius:10px;padding:5px 8px;");
