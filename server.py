@@ -2176,7 +2176,8 @@ def api_space_visibility():
 
 @app.route("/api/space/start", methods=["POST"])
 def api_space_start():
-    return _sp_act(lambda u: space.start(u["id"], u.get("role") or "user"))
+    sub = str_field(json_body(), "sub")[:20]      # только для тестовой игры владельца / разработчика
+    return _sp_act(lambda u: space.start(u["id"], u.get("role") or "user", sub or None))
 
 @app.route("/api/space/stop", methods=["POST"])
 def api_space_stop():

@@ -55,6 +55,15 @@ LIGHTS_VIS = 120.0       # обзор сотрудников при выключ
 FIX_DIST = 70.0          # рядом с панелью починки
 VENT_DIST = 56.0         # рядом с люком
 POP_SEC = 1.3            # столько секунд люк «выдаёт» вышедшего или вошедшего
+SHIELD_DIST = 64.0        # Медик: щит ставится на игрока в этом радиусе
+SHOOT_DIST = 90.0         # Охранник: выстрел по ближайшему в этом радиусе
+ENG_FIX_DIST = 210.0      # Инженер чинит панели издалека
+ENG_HOLD = 3.0            # и панель реактора у него держится быстрее
+SPY_VIS = 520.0           # у Шпиона обзор шире
+SPY_LIGHTS_VIS = 170.0
+CREW_SUBS = ("medic", "engineer", "survivor", "spy")      # особые мирные
+NEUTRAL_SUBS = ("jester", "guard")                        # нейтральные
+SUB_NAMES = {"medic": "Медик", "engineer": "Инженер", "survivor": "Выживший", "spy": "Шпион", "jester": "Шут", "guard": "Охранник"}
 STAFF_TEST_ROLES = ("owner", "developer")   # владелец и разработчик могут запустить тестовую игру без набора игроков
 
 # ---------------- карта «Офисная станция» ----------------
@@ -175,7 +184,7 @@ def step(x, y, dx, dy, dt, doors=()):
 # ---------------- лобби ----------------
 class Player:
     __slots__ = ("uid", "name", "tone", "tie", "x", "y", "face", "mv", "last", "last_move", "role", "alive", "ejected",
-                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop")
+                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop", "sub", "used", "shield")
 
     def __init__(self, uid, name, tie):
         self.uid = uid; self.name = name; self.tone = 0; self.tie = tie
@@ -184,7 +193,7 @@ class Player:
         self.role = None; self.alive = True; self.ejected = False; self.kill_at = 0.0; self.meetings = MEETINGS; self.voted = None
         self.vent = None; self.pop = 0.0         # люк: id люка, где сидит саботажник; pop: до какого времени его выдаёт вспышка
         self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
-        self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
+        self.sub = None; self.used = False; self.shield = False   # особая роль, способность потрачена, щит (Медик / Выживший)
 
 
 def _new_sab():
@@ -206,7 +215,7 @@ class Lobby:
         self.chat = []
         self.chat_seq = 0
         self.winner = None
-        self.reason = None
+        self.reason = None; self.jester = None
         self.sab = _new_sab()
 
     def free_tie(self):
@@ -331,7 +340,7 @@ def _ring(lb):
 
 
 def _counts(lb):
-    tr = sum(1 for p in lb.players.values() if p.alive and p.role == "traitor")
+    tr = sum(1 for p in lb.players.values() if p.alive and p.role == "traitor")   # нейтральные не считаются ни там, ни там
     cr = sum(1 for p in lb.players.values() if p.alive and p.role == "crew")
     return tr, cr
 
@@ -436,7 +445,7 @@ def task(uid, kind, action, answer=None):
             p.cur = None
             return _view(lb, uid, now), None
         if action == "start" and p.vent: return None, "Сначала выйди из люка"
-        if action == "start" and lb.sab["act"] and lb.sab["act"]["kind"] == "comms" and p.role == "crew": return None, "Связь потеряна: задания недоступны"
+        if action == "start" and lb.sab["act"] and lb.sab["act"]["kind"] == "comms" and p.role != "traitor": return None, "Связь потеряна: задания недоступны"
         t = next((x for x in p.tasks if x["kind"] == kind), None)
         if not t or kind not in STATIONS: return None, "Такого задания у тебя нет"
         if t["done"]: return None, "Задание уже выполнено"
@@ -499,11 +508,15 @@ def _resolve(lb, now):
         victim = lb.players[leaders[0]]
         victim.alive = False; victim.ejected = True
         m["ejected"] = victim.uid
+        if victim.sub == "jester": lb.jester = victim.uid
     m["stage"] = "result"; m["stage_t"] = now
 
 
 def _end_meeting(lb, now):
     lb.meeting = None; lb.state = "playing"; lb.started = now
+    if lb.jester and not lb.free:                              # Шута изгнали голосованием: он побеждает
+        lb.winner = "jester"; lb.state = "ended"
+        return
     _ring(lb)
     for p in lb.players.values(): p.kill_at = now + KILL_CD; p.last_move = now
     _check_win(lb)
@@ -558,7 +571,8 @@ def _roster(lb, viewer=None):
     out = []
     for p in lb.players.values():
         d = {"id": p.uid, "name": p.name, "tone": p.tone, "tie": p.tie, "host": p.uid == lb.host, "alive": p.alive, "ej": p.ejected}
-        if ended or (viewer and viewer.role == "traitor" and p.role == "traitor"): d["role"] = p.role
+        if ended or (viewer and viewer.role == "traitor" and p.role == "traitor"):
+            d["role"] = p.role; d["sub"] = p.sub
         out.append(d)
     return out
 
@@ -572,6 +586,22 @@ def _near_body(lb, p):
         d = _dist2(p.x, p.y, b["x"], b["y"])
         if d <= REPORT_DIST ** 2 and (best is None or d < best[0]): best = (d, b)
     return best[1] if best else None
+
+
+def _nearest(lb, p, dist, skip_traitors=False):
+    """Ближайший живой игрок (не в люке) в радиусе dist."""
+    best = None
+    for o in lb.players.values():
+        if o.uid == p.uid or not o.alive or o.vent: continue
+        if skip_traitors and o.role == "traitor": continue
+        d = _dist2(p.x, p.y, o.x, o.y)
+        if d <= dist ** 2 and (best is None or d < best[0]): best = (d, o)
+    return best[1] if best else None
+
+
+def _make_body(lb, t):
+    lb.body_seq += 1
+    lb.bodies.append({"id": lb.body_seq, "uid": t.uid, "x": round(t.x, 1), "y": round(t.y, 1), "tone": t.tone, "tie": t.tie})
 
 
 def _kill_target(lb, p):
@@ -588,7 +618,7 @@ def _view(lb, uid, now):
     st = {"in_lobby": True, "code": lb.code, "state": lb.state, "public": lb.public, "host": lb.host == uid,
           "me": uid, "min": 1 if lb.test else MIN_PLAYERS, "max": MAX_PLAYERS, "players": _roster(lb, me)}
     if lb.state == "lobby": return st
-    st["role"] = me.role; st["alive"] = me.alive
+    st["role"] = me.role; st["sub"] = me.sub; st["alive"] = me.alive
     if lb.state == "ended":
         st["winner"] = lb.winner; st["free"] = lb.free; st["reason"] = lb.reason
         dn, tt = _progress(lb); st["progress"] = {"done": dn, "total": tt}; st["by_tasks"] = tt > 0 and dn >= tt
@@ -607,14 +637,15 @@ def _view(lb, uid, now):
     # playing
     sb = lb.sab; a = sb["act"]
     comms = bool(a and a["kind"] == "comms")
-    hide_tasks = comms and me.role == "crew"                   # без связи у сотрудников пропадают список и шкала заданий
+    hide_tasks = comms and me.role != "traitor"                   # без связи у сотрудников пропадают список и шкала заданий
     dn, tt = _progress(lb)
     st["progress"] = None if hide_tasks else {"done": dn, "total": tt}
     st["tasks"] = [] if hide_tasks else [dict(t) for t in me.tasks]
     st["comms"] = comms
     st["x"], st["y"] = round(me.x, 1), round(me.y, 1)
     ghost = not me.alive
-    vis = LIGHTS_VIS if (a and a["kind"] == "lights" and me.alive and me.role == "crew") else VIS_R
+    dark = bool(a and a["kind"] == "lights" and me.alive and me.role != "traitor")
+    vis = (SPY_LIGHTS_VIS if me.sub == "spy" else LIGHTS_VIS) if dark else (SPY_VIS if me.sub == "spy" and me.alive else VIS_R)
     st["vis"] = vis
     others = []
     for p in lb.players.values():
@@ -644,6 +675,9 @@ def _view(lb, uid, now):
         if me.role == "traitor":
             st["sab_cd"] = round(max(0.0, sb["cd"] - now, lb.started + SAB_FIRST - now), 1)
             st["near_vent"] = (not me.vent) and _near_vent(me) is not None
+        if me.sub in ("medic", "guard"):
+            st["ab"] = {"used": me.used, "near": _nearest(lb, me, SHIELD_DIST if me.sub == "medic" else SHOOT_DIST) is not None}
+        if me.sub in ("survivor", "medic"): st["shield"] = me.shield
         st["near_body"] = _near_body(lb, me) is not None
         st["near_button"] = me.meetings > 0 and not (a and a["kind"] == "reactor") and _dist2(me.x, me.y, BUTTON_POS[0], BUTTON_POS[1]) <= BUTTON_DIST ** 2
         if me.role == "traitor":
@@ -693,7 +727,7 @@ def set_public(uid, public):
         return _view(lb, uid, time.time()), None
 
 
-def start(uid, role):
+def start(uid, role, force_sub=None):
     with _LOCK:
         lb = _lobby_of(uid)
         if not lb: return None, "Ты не в комнате"
@@ -709,10 +743,23 @@ def start(uid, role):
         for i in range(len(ids) - 1, 0, -1):                   # перемешиваем честно (secrets)
             j = secrets.randbelow(i + 1); ids[i], ids[j] = ids[j], ids[i]
         tn = traitor_count(n)
+        nn = 2 if n >= 10 else (1 if n >= 7 else 0)            # нейтральные
+        cs = min(len(CREW_SUBS), max(0, (n - tn - nn) // 2)) if n >= 4 else 0   # особые мирные
+        if lb.free and force_sub in SUB_NAMES: cs = nn = 0
+        subs_n = _shuffled(NEUTRAL_SUBS)[:nn]
+        subs_c = _shuffled(CREW_SUBS)[:cs]
         for k, u in enumerate(ids):
             p = lb.players[u]
-            p.role = "traitor" if k < tn else "crew"
+            p.role = "traitor" if k < tn else "crew"; p.sub = None
+            if p.role == "crew":
+                if subs_n: p.sub = subs_n.pop(); p.role = "neutral"
+                elif subs_c: p.sub = subs_c.pop()
+            p.used = False; p.shield = p.sub == "survivor"
             p.alive = True; p.ejected = False; p.voted = None; p.meetings = MEETINGS; p.kill_at = now + KILL_CD; p.last_move = now
+        if lb.free and force_sub in SUB_NAMES:                 # тестовая игра: роль для проверки (только владелец и разработчик)
+            hp = lb.players[uid]; hp.sub = force_sub; hp.shield = force_sub == "survivor"
+            if force_sub in NEUTRAL_SUBS: hp.role = "neutral"
+        lb.jester = None
         lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.reason = None; lb.started = now; lb.state = "playing"
         lb.sab = _new_sab(); lb.sab["cd"] = now + SAB_FIRST; _vent_clear(lb)
         _assign_tasks(lb)
@@ -726,14 +773,15 @@ def stop(uid):
         lb = _lobby_of(uid)
         if not lb: return None, "Ты не в комнате"
         if lb.host != uid: return None, "Это может только хост"
-        lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None; lb.reason = None; lb.sab = _new_sab(); _vent_clear(lb)
-        for p in lb.players.values(): p.role = None; p.alive = True; p.ejected = False; p.voted = None; p.tasks = []; p.cur = None
+        lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None; lb.reason = None; lb.jester = None; lb.sab = _new_sab(); _vent_clear(lb)
+        for p in lb.players.values(): p.role = None; p.sub = None; p.used = False; p.shield = False; p.alive = True; p.ejected = False; p.voted = None; p.tasks = []; p.cur = None
         return _view(lb, uid, time.time()), None
 
 
 def _near_panel(p, key):
     x, y, _r = PANELS[key]
-    return _dist2(p.x, p.y, x, y) <= FIX_DIST ** 2
+    reach = ENG_FIX_DIST if p.sub == "engineer" else FIX_DIST
+    return _dist2(p.x, p.y, x, y) <= reach ** 2
 
 
 def _near_vent(p):
@@ -773,11 +821,30 @@ def use(uid, act, arg=None):
             if now < lb.started + START_PAUSE or now < p.kill_at: return None, "Ещё не готово"
             t = _kill_target(lb, p)
             if not t: return None, "Рядом никого нет"
+            if t.shield:
+                t.shield = False; p.kill_at = now + KILL_CD
+                return None, "Цель под защитой: удар не прошёл"
             t.alive = False
-            lb.body_seq += 1
-            lb.bodies.append({"id": lb.body_seq, "uid": t.uid, "x": round(t.x, 1), "y": round(t.y, 1), "tone": t.tone, "tie": t.tie})
+            _make_body(lb, t)
             if free(t.x, t.y, _closed_doors(lb, now)): p.x, p.y = t.x, t.y
             p.kill_at = now + KILL_CD
+            _check_win(lb)
+        elif act == "shield":
+            if p.sub != "medic": return None, "Ты не Медик"
+            if p.used: return None, "Щит уже использован"
+            t = _nearest(lb, p, SHIELD_DIST)
+            if not t: return None, "Рядом никого нет"
+            if t.shield: return None, "Он уже под защитой"
+            t.shield = True; p.used = True
+        elif act == "shoot":
+            if p.sub != "guard": return None, "Ты не Охранник"
+            if p.used: return None, "Выстрел уже потрачен"
+            t = _nearest(lb, p, SHOOT_DIST)
+            if not t: return None, "Рядом никого нет"
+            p.used = True
+            victim = t if t.role == "traitor" else p       # попал в предателя: он погибает; иначе погибает сам Охранник
+            victim.alive = False
+            _make_body(lb, victim)
             _check_win(lb)
         elif act == "report":
             b = _near_body(lb, p)
@@ -812,7 +879,7 @@ def use(uid, act, arg=None):
             a = sb["act"]; key = _fixable(lb, p)
             if not a or not key: return None, "Здесь нечего чинить"
             if a["kind"] == "reactor":
-                a["fix"][key] = now + REACTOR_HOLD
+                a["fix"][key] = now + (ENG_HOLD if p.sub == "engineer" else REACTOR_HOLD)
                 if all(a["fix"][k] > now for k in ("reactor_a", "reactor_b")): sb["act"] = None; sb["cd"] = now + SAB_CD
             else:
                 sb["act"] = None; sb["cd"] = now + SAB_CD
