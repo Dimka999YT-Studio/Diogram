@@ -4634,7 +4634,7 @@ function spPlayState(st) {
   document.getElementById("sp-end").style.display = "none";
   const d = Math.hypot(st.x - G.x, st.y - G.y);
   // ответ сервера старше нашего положения на задержку сети: если он лежит на нашем недавнем пути, это не ошибка, тянуть назад не надо
-  const h = G.hist || (G.hist = []), nowT = performance.now(); h.push([nowT, G.x, G.y]); while (h.length && nowT - h[0][0] > 2500) h.shift();
+  const h = G.hist || (G.hist = []), nowT = performance.now(); h.push([nowT, G.x, G.y]); while (h.length && nowT - h[0][0] > 5000) h.shift();
   let onPath = false; for (const q of h) if (Math.hypot(q[1] - st.x, q[2] - st.y) <= 40) { onPath = true; break; }
   if (!onPath) { if (d > 120) { G.x = st.x; G.y = st.y; G.hist = []; } else if (d > 20) { G.x += (st.x - G.x) * 0.25; G.y += (st.y - G.y) * 0.25; } }
   const seen = new Set();
@@ -5589,7 +5589,7 @@ function grDraw(ts) {
   }
   const ex = GR.srv.x - GR.me.x, ey = GR.srv.y - GR.me.y, ed = Math.hypot(ex, ey);
   // ответ сервера приходит с задержкой сети и отстаёт от предсказания: если он лежит на нашем недавнем пути, не тянем персонажа назад
-  const gh = GR.hist || (GR.hist = []), gnow = performance.now(); gh.push([gnow, GR.me.x, GR.me.y]); while (gh.length && gnow - gh[0][0] > 2500) gh.shift();
+  const gh = GR.hist || (GR.hist = []), gnow = performance.now(); gh.push([gnow, GR.me.x, GR.me.y]); while (gh.length && gnow - gh[0][0] > 5000) gh.shift();
   let gOn = false; if (playing && !me.caught) for (const q of gh) if (Math.hypot(q[1] - GR.srv.x, q[2] - GR.srv.y) <= 35) { gOn = true; break; }
   if ((ed > 70 && !gOn) || me.caught || !playing) { GR.me.x = GR.srv.x; GR.me.y = GR.srv.y; GR.hist = []; } else if (ed > 1 && !gOn) { const k = Math.min(1, dt * 4); GR.me.x += ex * k; GR.me.y += ey * k; }
   const scale = Math.min(W, H) * 0.5 / M.vis_r;
