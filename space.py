@@ -5,7 +5,7 @@
 по тем же правилам коллизий, что описаны в карте (MAP отдаётся клиенту, чтобы он предсказывал свой ход).
 Версия 0.2: роли (Сотрудник, Саботажник), убийства, тела, репорт и кнопка «СБОР», собрание (обсуждение с чатом и голосование),
 призраки, победа. Версия 0.3: 12 заданий (по 5 на игрока), общая шкала заданий экипажа (победа при 100%).
-Саботажа и остальных ролей пока нет.
+Версия 0.5: саботаж (двери, реактор, свет, связь) и вентиляция. Остальных ролей пока нет.
 Аккаунт @Diogramchik (id 1000028) это бот-анонсёр, как @Games у Dio Game.
 """
 import math
@@ -46,6 +46,15 @@ CHAT_KEEP = 60
 TASKS_PER = 5            # заданий на игрока
 TASK_DIST = 78.0         # рядом со станцией задания
 TASK_SLACK = 1.6         # при сдаче допуск на расстояние шире (на случай небольшого дрейфа)
+SAB_CD = 25.0            # пауза между саботажами (после предыдущего или после починки)
+SAB_FIRST = 20.0         # первый саботаж не раньше, чем через столько секунд после старта
+DOOR_SEC = 10.0          # двери закрыты столько секунд
+REACTOR_SEC = 40.0       # до взрыва реактора (победа саботажников)
+REACTOR_HOLD = 8.0       # панель реактора держится столько секунд после нажатия; нужны обе одновременно
+LIGHTS_VIS = 120.0       # обзор сотрудников при выключенном свете
+FIX_DIST = 70.0          # рядом с панелью починки
+VENT_DIST = 56.0         # рядом с люком
+POP_SEC = 1.3            # столько секунд люк «выдаёт» вышедшего или вошедшего
 STAFF_TEST_ROLES = ("owner", "developer")   # владелец и разработчик могут запустить тестовую игру без набора игроков
 
 # ---------------- карта «Офисная станция» ----------------
@@ -93,6 +102,30 @@ STATIONS = {
     "monitoring": (200, 660, "security", 2.0),
     "pressure":   (750, 680, "central", 3.0),
 }
+# панели починки саботажа: ключ -> (x, y, комната)
+PANELS = {
+    "lights":    (520, 960, "engineering"),
+    "comms":     (1100, 1060, "server"),
+    "reactor_a": (1360, 900, "reactor"),
+    "reactor_b": (1760, 1040, "reactor"),
+}
+# люки (вентиляция): id -> (x, y, комната, сеть); внутри сети можно перемещаться из любого люка в любой
+VENTS = {
+    "v1": (520, 300, "director", 0), "v2": (1140, 300, "cafeteria", 0), "v3": (1760, 300, "medbay", 0),
+    "v4": (520, 690, "security", 1), "v8": (1140, 500, "central", 1), "v5": (1770, 700, "archive", 1),
+    "v6": (120, 1060, "engineering", 2), "v9": (720, 1070, "server", 2), "v7": (1780, 1070, "reactor", 2),
+}
+# двери: комната -> прямоугольники-перемычки в начале проходов (закрываются саботажем «Двери»)
+DOORS = {r["id"]: [] for r in ROOMS}
+_DT = 14
+for _cx, _cy, _cw, _ch in CORRIDORS:
+    for _r in ROOMS:
+        if _cw == 100 and _cx == _r["x"] + RW // 2 - 50:                      # вертикальный проход
+            if _r["y"] + RH == _cy: DOORS[_r["id"]].append((_cx, _cy, _cw, _DT))
+            if _r["y"] == _cy + _ch: DOORS[_r["id"]].append((_cx, _cy + _ch - _DT, _cw, _DT))
+        if _ch == 100 and _cy == _r["y"] + RH // 2 - 50:                      # горизонтальный проход
+            if _r["x"] + RW == _cx: DOORS[_r["id"]].append((_cx, _cy, _DT, _ch))
+            if _r["x"] == _cx + _cw: DOORS[_r["id"]].append((_cx + _cw - _DT, _cy, _DT, _ch))
 _WALK = [(r["x"], r["y"], r["w"], r["h"]) for r in ROOMS] + list(CORRIDORS)
 
 MAP = {
@@ -100,6 +133,8 @@ MAP = {
     "rooms": ROOMS, "corridors": [list(c) for c in CORRIDORS],
     "solids": [list(s) for s in SOLIDS],
     "stations": [{"kind": k, "x": v[0], "y": v[1], "room": v[2]} for k, v in STATIONS.items()], "task_dist": TASK_DIST,
+    "panels": {k: [v[0], v[1], v[2]] for k, v in PANELS.items()}, "vents": [{"id": k, "x": v[0], "y": v[1], "room": v[2], "net": v[3]} for k, v in VENTS.items()],
+    "doors": {k: [list(x) for x in v] for k, v in DOORS.items()}, "fix_dist": FIX_DIST, "vent_dist": VENT_DIST, "lights_vis": LIGHTS_VIS,
     "button": list(BUTTON_POS), "kill_dist": KILL_DIST, "report_dist": REPORT_DIST, "button_dist": BUTTON_DIST,
 }
 
@@ -110,7 +145,7 @@ def _in_walk(x, y):
     return False
 
 
-def free(x, y):
+def free(x, y, doors=()):
     """Можно ли стоять кружком PLAYER_R в точке (x, y): центр и четыре края внутри комнат/проходов, мебель не задета."""
     r = PLAYER_R
     for px, py in ((x, y), (x - r, y), (x + r, y), (x, y - r), (x, y + r)):
@@ -118,34 +153,42 @@ def free(x, y):
     for sx, sy, sw, sh, _k in SOLIDS:
         nx = min(max(x, sx), sx + sw); ny = min(max(y, sy), sy + sh)
         if (x - nx) ** 2 + (y - ny) ** 2 < r * r: return False
+    for sx, sy, sw, sh in doors:
+        nx = min(max(x, sx), sx + sw); ny = min(max(y, sy), sy + sh)
+        if (x - nx) ** 2 + (y - ny) ** 2 < r * r: return False
     return True
 
 
-def step(x, y, dx, dy, dt):
+def step(x, y, dx, dy, dt, doors=()):
     """Сдвиг на dt секунд в направлении (dx, dy); по осям отдельно, чтобы скользить вдоль стен."""
     ln = math.hypot(dx, dy)
     if ln < 1e-6: return x, y
     if ln > 1.0: dx, dy = dx / ln, dy / ln
     dt = min(max(dt, 0.0), MAX_DT)
     nx, ny = x + dx * SPEED * dt, y + dy * SPEED * dt
-    if free(nx, ny): return nx, ny
-    if free(nx, y): return nx, y
-    if free(x, ny): return x, ny
+    if free(nx, ny, doors): return nx, ny
+    if free(nx, y, doors): return nx, y
+    if free(x, ny, doors): return x, ny
     return x, y
 
 
 # ---------------- лобби ----------------
 class Player:
     __slots__ = ("uid", "name", "tone", "tie", "x", "y", "face", "mv", "last", "last_move", "role", "alive", "ejected",
-                 "kill_at", "meetings", "voted", "tasks", "cur")
+                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop")
 
     def __init__(self, uid, name, tie):
         self.uid = uid; self.name = name; self.tone = 0; self.tie = tie
         self.x, self.y = SPAWN; self.face = 1; self.mv = False
         self.last = time.time(); self.last_move = self.last
         self.role = None; self.alive = True; self.ejected = False; self.kill_at = 0.0; self.meetings = MEETINGS; self.voted = None
+        self.vent = None; self.pop = 0.0         # люк: id люка, где сидит саботажник; pop: до какого времени его выдаёт вспышка
         self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
         self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
+
+
+def _new_sab():
+    return {"cd": 0.0, "doors": {}, "act": None}      # act: {kind, t0, until|None, fix:{a,b}} для reactor/lights/comms
 
 
 class Lobby:
@@ -163,6 +206,8 @@ class Lobby:
         self.chat = []
         self.chat_seq = 0
         self.winner = None
+        self.reason = None
+        self.sab = _new_sab()
 
     def free_tie(self):
         used = {p.tie for p in self.players.values()}
@@ -390,6 +435,8 @@ def task(uid, kind, action, answer=None):
         if action == "cancel":
             p.cur = None
             return _view(lb, uid, now), None
+        if action == "start" and p.vent: return None, "Сначала выйди из люка"
+        if action == "start" and lb.sab["act"] and lb.sab["act"]["kind"] == "comms" and p.role == "crew": return None, "Связь потеряна: задания недоступны"
         t = next((x for x in p.tasks if x["kind"] == kind), None)
         if not t or kind not in STATIONS: return None, "Такого задания у тебя нет"
         if t["done"]: return None, "Задание уже выполнено"
@@ -430,6 +477,7 @@ def _check_win(lb):
 def _start_meeting(lb, now, caller, reason, dead=None):
     lb.state = "meeting"; lb.bodies = []; lb.chat = []
     for q in lb.players.values(): q.cur = None
+    _sab_clear(lb); lb.sab["cd"] = now + SAB_CD; _vent_clear(lb)
     for p in lb.players.values(): p.voted = None; p.mv = False
     lb.meeting = {"stage": "discuss", "stage_t": now, "reason": reason, "caller": caller.uid, "caller_name": caller.name,
                   "dead": dead, "ejected": None, "tally": {}}
@@ -461,7 +509,40 @@ def _end_meeting(lb, now):
     _check_win(lb)
 
 
+def _closed_doors(lb, now):
+    """Прямоугольники закрытых сейчас дверей (для коллизий и клиента)."""
+    out = []
+    for room, until in lb.sab["doors"].items():
+        if until > now: out.extend(DOORS.get(room, ()))
+    return out
+
+
+def _sab_clear(lb):
+    lb.sab["doors"] = {}; lb.sab["act"] = None
+
+
+def _vent_clear(lb):
+    for q in lb.players.values(): q.vent = None; q.pop = 0.0
+
+
+def _critical(lb):
+    return lb.sab["act"]
+
+
+def _advance_play(lb, now):
+    """Таймеры саботажа во время игры: двери, взрыв реактора."""
+    sb = lb.sab
+    for room in [r for r, u in sb["doors"].items() if u <= now]: del sb["doors"][room]
+    a = sb["act"]
+    if a and a["kind"] == "reactor" and now >= a["until"]:
+        if lb.free:                                   # тестовая игра: победа не проверяется, реактор просто остывает
+            sb["act"] = None; sb["cd"] = now + SAB_CD
+        else:
+            lb.state = "ended"; lb.winner = "traitors"; lb.reason = "reactor"; sb["act"] = None; _vent_clear(lb)
+
+
 def _advance(lb, now):
+    if lb.state == "playing": _advance_play(lb, now); return
     if lb.state != "meeting" or not lb.meeting: return
     m = lb.meeting
     if m["stage"] == "discuss" and now - m["stage_t"] >= DISCUSS:
@@ -496,7 +577,7 @@ def _near_body(lb, p):
 def _kill_target(lb, p):
     best = None
     for o in lb.players.values():
-        if o.uid == p.uid or not o.alive or o.role == "traitor": continue
+        if o.uid == p.uid or not o.alive or o.role == "traitor" or o.vent: continue
         d = _dist2(p.x, p.y, o.x, o.y)
         if d <= KILL_DIST ** 2 and (best is None or d < best[0]): best = (d, o)
     return best[1] if best else None
@@ -509,7 +590,7 @@ def _view(lb, uid, now):
     if lb.state == "lobby": return st
     st["role"] = me.role; st["alive"] = me.alive
     if lb.state == "ended":
-        st["winner"] = lb.winner; st["free"] = lb.free
+        st["winner"] = lb.winner; st["free"] = lb.free; st["reason"] = lb.reason
         dn, tt = _progress(lb); st["progress"] = {"done": dn, "total": tt}; st["by_tasks"] = tt > 0 and dn >= tt
         return st
     if lb.state == "meeting":
@@ -524,22 +605,47 @@ def _view(lb, uid, now):
         dn, tt = _progress(lb); st["progress"] = {"done": dn, "total": tt}
         return st
     # playing
+    sb = lb.sab; a = sb["act"]
+    comms = bool(a and a["kind"] == "comms")
+    hide_tasks = comms and me.role == "crew"                   # без связи у сотрудников пропадают список и шкала заданий
     dn, tt = _progress(lb)
-    st["progress"] = {"done": dn, "total": tt}
-    st["tasks"] = [dict(t) for t in me.tasks]
+    st["progress"] = None if hide_tasks else {"done": dn, "total": tt}
+    st["tasks"] = [] if hide_tasks else [dict(t) for t in me.tasks]
+    st["comms"] = comms
     st["x"], st["y"] = round(me.x, 1), round(me.y, 1)
     ghost = not me.alive
+    vis = LIGHTS_VIS if (a and a["kind"] == "lights" and me.alive and me.role == "crew") else VIS_R
+    st["vis"] = vis
     others = []
     for p in lb.players.values():
         if p.uid == uid: continue
         if not ghost and not p.alive: continue                 # живые не видят призраков
-        if ghost or _dist2(p.x, p.y, me.x, me.y) <= VIS_R * VIS_R:
-            others.append({"id": p.uid, "x": round(p.x, 1), "y": round(p.y, 1), "f": p.face, "mv": p.mv, "g": not p.alive})
+        popping = p.pop > now
+        if p.vent and not popping and not (me.role == "traitor" and me.alive) and not ghost: continue   # сидящий в люке невидим
+        if ghost or _dist2(p.x, p.y, me.x, me.y) <= vis * vis:
+            d = {"id": p.uid, "x": round(p.x, 1), "y": round(p.y, 1), "f": p.face, "mv": p.mv, "g": not p.alive}
+            if popping: d["pop"] = True
+            if p.vent: d["vent"] = True
+            others.append(d)
     st["others"] = others
-    st["bodies"] = [dict(b) for b in lb.bodies if ghost or _dist2(b["x"], b["y"], me.x, me.y) <= VIS_R * VIS_R]
+    st["bodies"] = [dict(b) for b in lb.bodies if ghost or _dist2(b["x"], b["y"], me.x, me.y) <= vis * vis]
+    st["doors"] = [list(r) for r in _closed_doors(lb, now)]
+    st["door_rooms"] = [r for r, u in sb["doors"].items() if u > now]
+    if a:
+        st["sab"] = {"kind": a["kind"], "left": round(max(0.0, a["until"] - now), 1) if a["until"] else None,
+                     "fix": {k: v > now for k, v in a["fix"].items()}}
+    else:
+        st["sab"] = None
     if me.alive:
+        st["near_fix"] = _fixable(lb, me) is not None
+        if me.vent:
+            net = VENTS[me.vent][3]
+            st["vent"] = {"id": me.vent, "links": [k for k, v in VENTS.items() if v[3] == net and k != me.vent]}
+        if me.role == "traitor":
+            st["sab_cd"] = round(max(0.0, sb["cd"] - now, lb.started + SAB_FIRST - now), 1)
+            st["near_vent"] = (not me.vent) and _near_vent(me) is not None
         st["near_body"] = _near_body(lb, me) is not None
-        st["near_button"] = me.meetings > 0 and _dist2(me.x, me.y, BUTTON_POS[0], BUTTON_POS[1]) <= BUTTON_DIST ** 2
+        st["near_button"] = me.meetings > 0 and not (a and a["kind"] == "reactor") and _dist2(me.x, me.y, BUTTON_POS[0], BUTTON_POS[1]) <= BUTTON_DIST ** 2
         if me.role == "traitor":
             st["kill_cd"] = round(max(0.0, me.kill_at - now, lb.started + START_PAUSE - now), 1)
             st["can_kill"] = _kill_target(lb, me) is not None
@@ -607,7 +713,8 @@ def start(uid, role):
             p = lb.players[u]
             p.role = "traitor" if k < tn else "crew"
             p.alive = True; p.ejected = False; p.voted = None; p.meetings = MEETINGS; p.kill_at = now + KILL_CD; p.last_move = now
-        lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.started = now; lb.state = "playing"
+        lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.reason = None; lb.started = now; lb.state = "playing"
+        lb.sab = _new_sab(); lb.sab["cd"] = now + SAB_FIRST; _vent_clear(lb)
         _assign_tasks(lb)
         _ring(lb)
         return _view(lb, uid, now), None
@@ -619,13 +726,38 @@ def stop(uid):
         lb = _lobby_of(uid)
         if not lb: return None, "Ты не в комнате"
         if lb.host != uid: return None, "Это может только хост"
-        lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None
+        lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None; lb.reason = None; lb.sab = _new_sab(); _vent_clear(lb)
         for p in lb.players.values(): p.role = None; p.alive = True; p.ejected = False; p.voted = None; p.tasks = []; p.cur = None
         return _view(lb, uid, time.time()), None
 
 
-def use(uid, act):
-    """Действия в игре: kill (убить ближайшего), report (сообщить о теле), button (кнопка СБОР)."""
+def _near_panel(p, key):
+    x, y, _r = PANELS[key]
+    return _dist2(p.x, p.y, x, y) <= FIX_DIST ** 2
+
+
+def _near_vent(p):
+    best = None
+    for vid, (x, y, _room, _net) in VENTS.items():
+        d = _dist2(p.x, p.y, x, y)
+        if d <= VENT_DIST ** 2 and (best is None or d < best[0]): best = (d, vid)
+    return best[1] if best else None
+
+
+def _fixable(lb, p):
+    """Какую панель сейчас можно чинить рядом с игроком (ключ панели) или None."""
+    a = lb.sab["act"]
+    if not a: return None
+    if a["kind"] == "lights": return "lights" if _near_panel(p, "lights") else None
+    if a["kind"] == "comms": return "comms" if _near_panel(p, "comms") else None
+    if a["kind"] == "reactor":
+        for k in ("reactor_a", "reactor_b"):
+            if _near_panel(p, k): return k
+    return None
+
+
+def use(uid, act, arg=None):
+    """Действия в игре: kill, report, button, sab (саботаж), fix (починка), vent / vent_to / vent_out (люки)."""
     with _LOCK:
         now = time.time()
         lb = _lobby_of(uid)
@@ -634,6 +766,8 @@ def use(uid, act):
         p = lb.players[uid]; p.last = now
         if lb.state != "playing": return _view(lb, uid, now), None
         if not p.alive: return None, "Призраки ничего не могут"
+        sb = lb.sab
+        if p.vent and act not in ("vent_to", "vent_out"): return None, "Сначала выйди из люка"
         if act == "kill":
             if p.role != "traitor": return None, "Ты не саботажник"
             if now < lb.started + START_PAUSE or now < p.kill_at: return None, "Ещё не готово"
@@ -642,7 +776,7 @@ def use(uid, act):
             t.alive = False
             lb.body_seq += 1
             lb.bodies.append({"id": lb.body_seq, "uid": t.uid, "x": round(t.x, 1), "y": round(t.y, 1), "tone": t.tone, "tie": t.tie})
-            if free(t.x, t.y): p.x, p.y = t.x, t.y
+            if free(t.x, t.y, _closed_doors(lb, now)): p.x, p.y = t.x, t.y
             p.kill_at = now + KILL_CD
             _check_win(lb)
         elif act == "report":
@@ -652,9 +786,49 @@ def use(uid, act):
             _start_meeting(lb, now, p, "body", dead.name if dead else "")
         elif act == "button":
             if p.meetings <= 0: return None, "Ты уже вызывал собрание"
+            if sb["act"] and sb["act"]["kind"] == "reactor": return None, "Реактор нестабилен: кнопка не работает"
             if _dist2(p.x, p.y, BUTTON_POS[0], BUTTON_POS[1]) > BUTTON_DIST ** 2: return None, "Подойди к кнопке"
             p.meetings -= 1
             _start_meeting(lb, now, p, "button")
+        elif act == "sab":
+            if p.role != "traitor": return None, "Ты не саботажник"
+            if now < lb.started + SAB_FIRST or now < sb["cd"]: return None, "Саботаж ещё не готов"
+            if sb["act"]: return None, "Сначала должны починить прошлую поломку"
+            arg = str(arg or "")
+            if arg.startswith("doors:"):
+                room = arg[6:]
+                if room not in DOORS or not DOORS[room]: return None, "Нет такой комнаты"
+                if room in sb["doors"]: return None, "Двери там уже закрыты"
+                sb["doors"][room] = now + DOOR_SEC; sb["cd"] = now + SAB_CD
+            elif arg == "reactor":
+                sb["act"] = {"kind": "reactor", "t0": now, "until": now + REACTOR_SEC, "fix": {"reactor_a": 0.0, "reactor_b": 0.0}}
+            elif arg in ("lights", "comms"):
+                sb["act"] = {"kind": arg, "t0": now, "until": None, "fix": {}}
+                if arg == "comms":
+                    for q in lb.players.values(): q.cur = None
+            else:
+                return None, "Неизвестный саботаж"
+        elif act == "fix":
+            a = sb["act"]; key = _fixable(lb, p)
+            if not a or not key: return None, "Здесь нечего чинить"
+            if a["kind"] == "reactor":
+                a["fix"][key] = now + REACTOR_HOLD
+                if all(a["fix"][k] > now for k in ("reactor_a", "reactor_b")): sb["act"] = None; sb["cd"] = now + SAB_CD
+            else:
+                sb["act"] = None; sb["cd"] = now + SAB_CD
+        elif act == "vent":
+            if p.role != "traitor": return None, "Люки только для саботажников"
+            vid = _near_vent(p)
+            if not vid: return None, "Рядом нет люка"
+            p.vent = vid; p.x, p.y = VENTS[vid][0], VENTS[vid][1]; p.pop = now + POP_SEC; p.mv = False
+        elif act == "vent_to":
+            if not p.vent: return None, "Ты не в люке"
+            tid = str(arg or "")
+            if tid not in VENTS or tid == p.vent or VENTS[tid][3] != VENTS[p.vent][3]: return None, "Туда нельзя"
+            p.vent = tid; p.x, p.y = VENTS[tid][0], VENTS[tid][1]
+        elif act == "vent_out":
+            if not p.vent: return None, "Ты не в люке"
+            p.vent = None; p.pop = now + POP_SEC
         else:
             return None, "Неизвестное действие"
         return _view(lb, uid, now), None
@@ -721,8 +895,10 @@ def tick(uid, dx, dy):
         _advance(lb, now)
         if lb.state == "playing":
             dt = min(max(now - p.last_move, 0.0), MAX_DT)
-            if p.alive:
-                p.x, p.y = step(p.x, p.y, dx, dy, dt)
+            if p.vent:
+                dx = dy = 0.0                                      # в люке стоят на месте
+            elif p.alive:
+                p.x, p.y = step(p.x, p.y, dx, dy, dt, _closed_doors(lb, now))
             else:                                                  # призраки проходят сквозь стены и мебель
                 ln = math.hypot(dx, dy)
                 if ln > 1e-6:
