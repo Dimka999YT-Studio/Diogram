@@ -738,14 +738,14 @@ def start(uid, role, force_sub=None):
         n = len(lb.players)
         if n < need: return None, "Нужно минимум %d игрока(ов)" % need
         now = time.time()
-        lb.free = n < MIN_PLAYERS          # тестовая игра: победа не проверяется
+        lb.free = n < 3 or (lb.test and force_sub in SUB_NAMES)   # тестовая игра (1-2 человека или выбранная роль): победа не проверяется; с 3 играющими правила настоящие
         ids = list(lb.players)
         for i in range(len(ids) - 1, 0, -1):                   # перемешиваем честно (secrets)
             j = secrets.randbelow(i + 1); ids[i], ids[j] = ids[j], ids[i]
         tn = traitor_count(n)
         nn = 2 if n >= 10 else (1 if n >= 7 else 0)            # нейтральные
         cs = min(len(CREW_SUBS), max(0, (n - tn - nn) // 2)) if n >= 4 else 0   # особые мирные
-        if lb.free and force_sub in SUB_NAMES: cs = nn = 0
+        if lb.test and force_sub in SUB_NAMES: cs = nn = 0
         subs_n = _shuffled(NEUTRAL_SUBS)[:nn]
         subs_c = _shuffled(CREW_SUBS)[:cs]
         for k, u in enumerate(ids):
@@ -756,9 +756,13 @@ def start(uid, role, force_sub=None):
                 elif subs_c: p.sub = subs_c.pop()
             p.used = False; p.shield = p.sub == "survivor"
             p.alive = True; p.ejected = False; p.voted = None; p.meetings = MEETINGS; p.kill_at = now + KILL_CD; p.last_move = now
-        if lb.free and force_sub in SUB_NAMES:                 # тестовая игра: роль для проверки (только владелец и разработчик)
-            hp = lb.players[uid]; hp.sub = force_sub; hp.shield = force_sub == "survivor"
-            if force_sub in NEUTRAL_SUBS: hp.role = "neutral"
+        if lb.test and force_sub in SUB_NAMES:                 # проверка роли (только владелец и разработчик): роль получает хост
+            hp = lb.players[uid]
+            if hp.role == "traitor":                           # роль предателя уходит другому, чтобы предатели не пропали
+                other = next((q for q in lb.players.values() if q.uid != uid), None)
+                if other: other.role = "traitor"; other.sub = None; other.shield = False
+            hp.sub = force_sub; hp.shield = force_sub == "survivor"
+            hp.role = "neutral" if force_sub in NEUTRAL_SUBS else "crew"
         lb.jester = None
         lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.reason = None; lb.started = now; lb.state = "playing"
         lb.sab = _new_sab(); lb.sab["cd"] = now + SAB_FIRST; _vent_clear(lb)

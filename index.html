@@ -4633,7 +4633,10 @@ function spPlayState(st) {
   if (st.state === "ended") { spEndShow(st); return; }
   document.getElementById("sp-end").style.display = "none";
   const d = Math.hypot(st.x - G.x, st.y - G.y);
-  if (d > 120) { G.x = st.x; G.y = st.y; } else if (d > 20) { G.x += (st.x - G.x) * 0.25; G.y += (st.y - G.y) * 0.25; }
+  // ответ сервера старше нашего положения на задержку сети: если он лежит на нашем недавнем пути, это не ошибка, тянуть назад не надо
+  const h = G.hist || (G.hist = []), nowT = performance.now(); h.push([nowT, G.x, G.y]); while (h.length && nowT - h[0][0] > 2500) h.shift();
+  let onPath = false; for (const q of h) if (Math.hypot(q[1] - st.x, q[2] - st.y) <= 40) { onPath = true; break; }
+  if (!onPath) { if (d > 120) { G.x = st.x; G.y = st.y; G.hist = []; } else if (d > 20) { G.x += (st.x - G.x) * 0.25; G.y += (st.y - G.y) * 0.25; } }
   const seen = new Set();
   for (const o of st.others || []) {
     seen.add(o.id); let e = G.others.get(o.id);
@@ -4665,6 +4668,7 @@ function spFrame(ts) {
     if (G.alive) [G.x, G.y] = spStep(G.x, G.y, dx, dy, dt);
     else { const l = Math.max(1, Math.hypot(dx, dy)); G.x = Math.min(Math.max(G.x + dx / l * SP.map.speed * dt, 0), SP.map.w); G.y = Math.min(Math.max(G.y + dy / l * SP.map.speed * dt, 0), SP.map.h); }
     G.ph += dt * 13; if (Math.abs(dx) > 0.05) G.f = dx > 0 ? 1 : -1; if (Math.abs(G.x - ox) + Math.abs(G.y - oy) < 0.01) G.mv = false;
+    const hh = G.hist || (G.hist = []); hh.push([ts, G.x, G.y]); if (hh.length > 400) hh.splice(0, hh.length - 400);
   }
   const k = 1 - Math.exp(-dt * 10);
   for (const e of G.others.values()) { const ox = e.x, oy = e.y; e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; if (e.mv || Math.abs(e.x - ox) + Math.abs(e.y - oy) > 0.3) e.ph += dt * 13; }
@@ -5309,7 +5313,8 @@ function grInput() {
 }
 function grApply(st) {
   GR.st = st; GR.lastResp = performance.now(); GR.srv = { x: st.me.x, y: st.me.y };
-  if (!GR.me || Math.hypot(GR.me.x - st.me.x, GR.me.y - st.me.y) > 80 || st.me.caught) GR.me = { x: st.me.x, y: st.me.y };
+  let onPath = false; if (GR.me && !st.me.caught) for (const q of GR.hist || []) if (Math.hypot(q[1] - st.me.x, q[2] - st.me.y) <= 35) { onPath = true; break; }
+  if (!GR.me || (Math.hypot(GR.me.x - st.me.x, GR.me.y - st.me.y) > 80 && !onPath) || st.me.caught) { GR.me = { x: st.me.x, y: st.me.y }; GR.hist = []; }
   const seen = new Set();
   for (const o of st.others) {
     seen.add(o.id); if (o.x === undefined) continue;
@@ -5583,7 +5588,10 @@ function grDraw(ts) {
     let nx = GR.me.x + v.x * sp * dt, ny = GR.me.y + v.y * sp * dt; const p = grPush(nx, ny, st); GR.me.x = p.x; GR.me.y = p.y;
   }
   const ex = GR.srv.x - GR.me.x, ey = GR.srv.y - GR.me.y, ed = Math.hypot(ex, ey);
-  if (ed > 70 || me.caught || !playing) { GR.me.x = GR.srv.x; GR.me.y = GR.srv.y; } else if (ed > 1) { const k = Math.min(1, dt * 4); GR.me.x += ex * k; GR.me.y += ey * k; }
+  // ответ сервера приходит с задержкой сети и отстаёт от предсказания: если он лежит на нашем недавнем пути, не тянем персонажа назад
+  const gh = GR.hist || (GR.hist = []), gnow = performance.now(); gh.push([gnow, GR.me.x, GR.me.y]); while (gh.length && gnow - gh[0][0] > 2500) gh.shift();
+  let gOn = false; if (playing && !me.caught) for (const q of gh) if (Math.hypot(q[1] - GR.srv.x, q[2] - GR.srv.y) <= 35) { gOn = true; break; }
+  if ((ed > 70 && !gOn) || me.caught || !playing) { GR.me.x = GR.srv.x; GR.me.y = GR.srv.y; GR.hist = []; } else if (ed > 1 && !gOn) { const k = Math.min(1, dt * 4); GR.me.x += ex * k; GR.me.y += ey * k; }
   const scale = Math.min(W, H) * 0.5 / M.vis_r;
   GR.cam.x += (GR.me.x - GR.cam.x) * Math.min(1, dt * 10); GR.cam.y += (GR.me.y - GR.cam.y) * Math.min(1, dt * 10);
   ctx.setTransform(scale, 0, 0, scale, W / 2 - GR.cam.x * scale, H / 2 - GR.cam.y * scale);
