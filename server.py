@@ -2191,8 +2191,10 @@ def api_space_leave():
 
 @app.route("/api/space/use", methods=["POST"])
 def api_space_use():
-    act = str_field(json_body(), "act")[:10]
-    return _sp_act(lambda u: space.use(u["id"], act), 120)
+    d = json_body()
+    act = str_field(d, "act")[:10]
+    arg = str_field(d, "arg")[:20] if isinstance(d.get("arg"), str) else None
+    return _sp_act(lambda u: space.use(u["id"], act, arg), 120)
 
 @app.route("/api/space/task", methods=["POST"])
 def api_space_task():

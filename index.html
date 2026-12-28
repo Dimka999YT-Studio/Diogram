@@ -153,6 +153,9 @@
   .sp-act { border: 0; border-radius: 16px; min-width: 96px; padding: 16px 18px; font-size: 16px; font-weight: 800; color: #fff; background: #3b82f6; box-shadow: 0 4px 14px rgba(0,0,0,.45); cursor: pointer; }
   .sp-act.kill { background: #5b2430; color: #ffb3b3; }
   .sp-act.kill.ready { background: #d6303a; color: #fff; }
+  .sp-act.sab { background: #5a3f12; color: #ffd98a; }
+  .sp-act.sab.ready { background: #d98a1c; color: #fff; }
+  @keyframes spBlink { 0%,100% { opacity: 1 } 50% { opacity: .55 } }
   .gp-btn { pointer-events: auto; border: 0; border-radius: 10px; padding: 6px 10px; background: rgba(14,22,33,0.8); color: #fff; font-weight: 700; cursor: pointer; }
   .gp-chat { position: absolute; left: 10px; right: 10px; bottom: 150px; max-width: 360px; pointer-events: none; font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000; line-height: 1.35; }
   .gp-chat div { background: rgba(14,22,33,0.6); border-radius: 8px; padding: 3px 8px; margin-top: 3px; width: fit-content; max-width: 100%; word-break: break-word; transition: opacity .6s; }
@@ -1055,11 +1058,15 @@
       <div id="sp-btns" style="position:absolute;right:12px;bottom:22px;display:flex;flex-direction:column;gap:10px;z-index:6;align-items:flex-end;">
         <button class="sp-act" id="sp-use" style="display:none;"></button>
         <button class="sp-act kill" id="sp-kill" style="display:none;">🔪 УБИТЬ</button>
+        <button class="sp-act sab" id="sp-sab" style="display:none;">⚠ САБОТАЖ</button>
+        <button class="sp-act sab" id="sp-vent" style="display:none;">🕳 ЛЮК</button>
       </div>
+      <div id="sp-alert" style="display:none;position:absolute;left:50%;transform:translateX(-50%);top:80px;z-index:6;pointer-events:none;padding:7px 14px;border-radius:12px;font-weight:800;font-size:13px;text-align:center;max-width:90vw;"></div>
+      <div id="sp-menu" style="display:none;position:absolute;inset:0;z-index:7;background:rgba(5,8,16,.72);align-items:center;justify-content:center;"></div>
       <div id="sp-prog" style="display:none;position:absolute;left:50%;transform:translateX(-50%);top:46px;width:min(60vw,300px);z-index:6;pointer-events:none;">
         <div style="height:14px;background:rgba(14,22,33,.78);border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.25);"><div id="sp-prog-fill" style="height:100%;width:0;background:linear-gradient(90deg,#2bb7d6,#5ecb7a);transition:width .4s;"></div></div>
         <div id="sp-prog-txt" style="font-size:11px;font-weight:700;text-align:center;margin-top:2px;text-shadow:0 1px 2px #000;"></div></div>
-      <div id="sp-tasks" style="display:none;position:absolute;left:10px;top:92px;z-index:6;pointer-events:none;background:rgba(14,22,33,.72);border-radius:10px;padding:6px 9px;font-size:11.5px;line-height:1.45;max-width:min(60vw,260px);"></div>
+      <div id="sp-tasks" style="display:none;position:absolute;left:10px;top:136px;z-index:6;pointer-events:none;background:rgba(14,22,33,.72);border-radius:10px;padding:6px 9px;font-size:11.5px;line-height:1.45;max-width:min(60vw,260px);"></div>
       <div id="sp-task" style="display:none;position:absolute;inset:0;z-index:7;background:rgba(5,8,16,.78);align-items:center;justify-content:center;"></div>
       <div id="sp-toast" style="display:none;position:absolute;left:12px;right:12px;top:58px;z-index:7;background:rgba(14,22,33,.92);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.35;text-align:center;pointer-events:none;"></div>
       <div id="sp-meet" style="display:none;position:absolute;inset:0;z-index:8;background:rgba(8,12,24,.985);flex-direction:column;"></div>
@@ -4129,6 +4136,7 @@ function spFree(x, y) {
   const m = SP.map, r = m.r;
   for (const p of [[x, y], [x - r, y], [x + r, y], [x, y - r], [x, y + r]]) if (!spInWalk(p[0], p[1])) return false;
   for (const s of m.solids) { const nx = Math.min(Math.max(x, s[0]), s[0] + s[2]), ny = Math.min(Math.max(y, s[1]), s[1] + s[3]); if ((x - nx) * (x - nx) + (y - ny) * (y - ny) < r * r) return false; }
+  const dr = SP.st && SP.st.doors; if (dr) for (const s of dr) { const nx = Math.min(Math.max(x, s[0]), s[0] + s[2]), ny = Math.min(Math.max(y, s[1]), s[1] + s[3]); if ((x - nx) * (x - nx) + (y - ny) * (y - ny) < r * r) return false; }
   return true;
 }
 function spStep(x, y, dx, dy, dt) {
@@ -4502,7 +4510,7 @@ function spKey(ev) {
   const map = { arrowup: "u", w: "u", ц: "u", arrowdown: "d", s: "d", ы: "d", arrowleft: "l", a: "l", ф: "l", arrowright: "r", d: "r", в: "r" };
   if (map[k]) { G.keys[map[k]] = on; ev.preventDefault(); return; }
   if (!on || (ev.target && ev.target.tagName === "INPUT")) return;
-  if (k === "e" || k === "у" || k === " ") { spUse("auto"); ev.preventDefault(); } else if (k === "q" || k === "й") spUse("kill");
+  if (k === "e" || k === "у" || k === " ") { spUse("auto"); ev.preventDefault(); } else if (k === "q" || k === "й") spUse("kill"); else if (k === "v" || k === "м") { const st = SP.st; if (st && st.vent) spUse("vent_out"); else if (st && st.near_vent) spUse("vent"); }
 }
 function spToast(text, ms) {
   const t = document.getElementById("sp-toast"); t.textContent = text; t.style.display = "block"; clearTimeout(SP.toastT); SP.toastT = setTimeout(() => { t.style.display = "none"; }, ms || 3000);
@@ -4532,16 +4540,58 @@ function spUpdateButtons(st) {
   const showKill = play && st.alive && st.role === "traitor";
   kill.style.display = showKill ? "" : "none";
   if (showKill) { const cd = st.kill_cd || 0; kill.textContent = cd > 0 ? "⏳ " + Math.ceil(cd) : "🔪 УБИТЬ"; kill.classList.toggle("ready", cd <= 0 && !!st.can_kill); }
-  const nt = SP.g && SP.g.nt, act = st.alive && (st.near_body || st.near_button), showUse = play && (act || !!nt);
-  use.style.display = showUse ? "" : "none"; if (showUse) use.textContent = act ? (st.near_body ? "📢 РЕПОРТ" : "🔴 СБОР") : "✋ ЗАДАНИЕ";
+  const nt = SP.g && SP.g.nt, inV = !!st.vent, act = st.alive && !inV && (st.near_body || st.near_fix || st.near_button), showUse = play && !inV && (act || !!nt);
+  use.style.display = showUse ? "" : "none"; if (showUse) use.textContent = act ? (st.near_body ? "📢 РЕПОРТ" : st.near_fix ? "🔧 ЧИНИТЬ" : "🔴 СБОР") : "✋ ЗАДАНИЕ";
+  const sab = document.getElementById("sp-sab"), vent = document.getElementById("sp-vent"), tr = play && st.alive && st.role === "traitor" && !inV;
+  sab.style.display = tr ? "" : "none";
+  if (tr) { const cd = st.sab_cd || 0, busy = !!st.sab; sab.textContent = busy ? "⚠ идёт" : cd > 0 ? "⏳ " + Math.ceil(cd) : "⚠ САБОТАЖ"; sab.classList.toggle("ready", !busy && cd <= 0); }
+  vent.style.display = tr && st.near_vent ? "" : "none";
+  spVentMenu(st); spAlert(st);
   document.getElementById("sp-ghost").style.display = play && !st.alive ? "" : "none";
 }
-async function spUse(act) {
+async function spUse(act, arg) {
   const st = SP.st; if (!st || st.state !== "playing" || SP.taskOpen) return;
-  if (act === "auto") act = st.alive && st.near_body ? "report" : st.alive && st.near_button ? "button" : "";
+  if (act === "auto") act = st.alive && st.near_body ? "report" : st.alive && st.near_fix ? "fix" : st.alive && st.near_button ? "button" : "";
   if (act === "kill" && !st.alive) return;
   if (!act) { const k = spTaskNear(); if (k) spTaskOpen(k); return; }
-  try { spApply(await api("/api/space/use", { method: "POST", body: JSON.stringify({ act }) })); } catch (e) { if (e.message !== "banned") spToast(e.message, 1800); }
+  try { spApply(await api("/api/space/use", { method: "POST", body: JSON.stringify({ act, arg }) })); } catch (e) { if (e.message !== "banned") spToast(e.message, 1800); }
+}
+const SP_SABN = { reactor: ["☢️", "Реактор", "Взрыв через 40 с, если не починят двумя людьми"], lights: ["💡", "Свет", "Сотрудники почти ничего не видят"], comms: ["📵", "Связь", "Сотрудники не видят задания"] };
+function spSabMenu() {
+  const st = SP.st, root = document.getElementById("sp-menu"); if (!st || st.role !== "traitor" || st.vent) return;
+  if (st.sab || (st.sab_cd || 0) > 0) { spToast(st.sab ? "Сначала должны починить поломку" : "Саботаж ещё не готов", 1400); return; }
+  root.style.cssText = "display:flex;position:absolute;inset:0;z-index:7;background:rgba(5,8,16,.72);align-items:center;justify-content:center;"; root.innerHTML = "";
+  const card = spEl("div", null, "background:#17212b;border-radius:16px;padding:12px 14px;width:min(94vw,360px);max-height:92%;overflow-y:auto;");
+  const top = spEl("div", null, "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"); top.appendChild(spEl("div", "⚠ Саботаж", "font-size:17px;font-weight:800;"));
+  const x = spEl("button", "✕", "border:0;background:#2a3445;color:#fff;border-radius:8px;width:34px;height:34px;font-size:16px;cursor:pointer;"); x.onclick = () => { root.style.display = "none"; root.innerHTML = ""; }; top.appendChild(x); card.appendChild(top);
+  const send = async (arg) => { root.style.display = "none"; root.innerHTML = ""; await spUse("sab", arg); };
+  for (const k of ["reactor", "lights", "comms"]) { const n = SP_SABN[k]; const b = spTaskBtn(n[0] + " " + n[1], "#7a3a1c"); b.style.cssText += "display:block;width:100%;margin-bottom:6px;text-align:left;"; b.appendChild(spEl("div", n[2], "font-size:11px;font-weight:600;opacity:.85;")); b.onclick = () => send(k); card.appendChild(b); }
+  card.appendChild(spEl("div", "🚪 Закрыть двери комнаты на 10 с", "font-size:13px;font-weight:700;margin:8px 0 4px;"));
+  const g = spEl("div", null, "display:grid;grid-template-columns:repeat(3,1fr);gap:5px;");
+  for (const r of SP.map.rooms) { const b = spTaskBtn(SP_RNAME[r.id] || r.name, "#2a3445"); b.style.cssText += "font-size:11px;padding:8px 4px;"; b.onclick = () => send("doors:" + r.id); g.appendChild(b); }
+  card.appendChild(g); root.appendChild(card);
+}
+function spVentMenu(st) {
+  const root = document.getElementById("sp-menu"); if (!st.vent) { if (SP.ventOn) { SP.ventOn = false; root.style.cssText = "display:none;position:absolute;inset:0;z-index:7;background:rgba(5,8,16,.72);align-items:center;justify-content:center;"; root.innerHTML = ""; } return; }
+  const sig = st.vent.id + st.vent.links.join(); if (SP.ventSig === sig && SP.ventOn) return; SP.ventSig = sig; SP.ventOn = true;
+  root.style.cssText = "display:flex;position:absolute;inset:0;z-index:7;background:rgba(5,8,16,.25);align-items:flex-end;justify-content:center;pointer-events:none;"; root.innerHTML = "";
+  const card = spEl("div", null, "pointer-events:auto;margin-bottom:26px;background:#17212b;border-radius:16px;padding:10px 12px;width:min(94vw,360px);");
+  card.appendChild(spEl("div", "🕳 Ты в люке. Перейти в:", "font-size:13px;font-weight:700;margin-bottom:6px;"));
+  const g = spEl("div", null, "display:flex;gap:6px;flex-wrap:wrap;");
+  for (const id of st.vent.links) { const v = SP.map.vents.find(q => q.id === id); const b = spTaskBtn("→ " + (SP_RNAME[v.room] || v.room), "#2a3445"); b.style.cssText += "font-size:12px;padding:8px 10px;"; b.onclick = () => spUse("vent_to", id); g.appendChild(b); }
+  const out = spTaskBtn("⬆ Выйти", "#7a3a1c"); out.style.cssText += "font-size:12px;padding:8px 10px;"; out.onclick = () => spUse("vent_out"); g.appendChild(out);
+  card.appendChild(g); root.appendChild(card);
+}
+function spAlert(st) {
+  const el = document.getElementById("sp-alert"), a = st.sab, play = st.state === "playing"; let txt = "", bg = "rgba(120,20,30,.9)";
+  if (play && a) {
+    if (a.kind === "reactor") { const f = a.fix || {}; txt = "☢️ РЕАКТОР! " + Math.ceil(a.left || 0) + " с. Нужны две панели одновременно (" + (f.reactor_a ? "✔" : "A") + " " + (f.reactor_b ? "✔" : "B") + ") в зоне Реактора"; }
+    else if (a.kind === "lights") { txt = "💡 Свет выключен. Щиток в Инженерной"; bg = "rgba(90,70,10,.9)"; }
+    else if (a.kind === "comms") { txt = "📵 Связь потеряна. Панель в Серверной"; bg = "rgba(40,50,110,.9)"; }
+  } else if (play && st.door_rooms && st.door_rooms.length) { txt = "🚪 Двери закрыты: " + st.door_rooms.map(r => SP_RNAME[r] || r).join(", "); bg = "rgba(60,40,10,.9)"; }
+  if (!txt) { el.style.display = "none"; el.dataset.t = ""; return; }
+  el.style.display = "block"; el.style.background = bg; el.textContent = txt; el.dataset.t = txt;
+  el.style.animation = a && a.kind === "reactor" ? "spBlink .7s infinite" : "none";
 }
 function spPlayState(st) {
   const G = SP.g; if (!G) return; SP.st = st; G.state = st.state; G.role = st.role; G.alive = st.alive !== false;
@@ -4560,7 +4610,7 @@ function spPlayState(st) {
   for (const o of st.others || []) {
     seen.add(o.id); let e = G.others.get(o.id);
     if (!e) { e = { x: o.x, y: o.y, ph: 0 }; G.others.set(o.id, e); }
-    e.tx = o.x; e.ty = o.y; e.f = o.f; e.mv = o.mv; e.g = !!o.g;
+    e.tx = o.x; e.ty = o.y; e.f = o.f; e.mv = o.mv; e.g = !!o.g; e.pop = !!o.pop; e.vent = !!o.vent;
   }
   for (const id of [...G.others.keys()]) if (!seen.has(id)) G.others.delete(id);
   G.bodies = st.bodies || [];
@@ -4579,7 +4629,7 @@ function spFrame(ts) {
   const dt = Math.min(0.05, (ts - G.last) / 1000 || 0.016); G.last = ts;
   let dx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), dy = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0);
   if (G.joy) { dx = G.joy.vx; dy = G.joy.vy; }
-  if (G.state !== "playing" || SP.taskOpen) { dx = 0; dy = 0; }
+  if (G.state !== "playing" || SP.taskOpen || (SP.st && SP.st.vent)) { dx = 0; dy = 0; }
   G.dx = dx; G.dy = dy;
   const moving = Math.hypot(dx, dy) > 0.05; G.mv = moving;
   if (moving) {
@@ -4610,6 +4660,7 @@ function spDraw(G, ts) {
     ctx.fillStyle = "rgba(20,28,46,.85)"; ctx.beginPath(); ctx.arc(s.x, s.y, 19, 0, 6.3); ctx.fill(); ctx.font = "20px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
     ctx.fillText(t.done ? "✔" : SP_TASKS[s.kind][1], s.x, s.y + 1); ctx.restore();
   }
+  spDrawSab(ctx, ts, lite, M);
   const list = [];
   for (const b of G.bodies) list.push({ y: b.y - 1, body: b });
   list.push({ y: G.y, me: true }); for (const [id, e] of G.others) list.push({ y: e.y, id, e });
@@ -4617,13 +4668,17 @@ function spDraw(G, ts) {
   const me = G.roster.get(SP.st.me) || {};
   for (const it of list) {
     if (it.body) { spActor(ctx, it.body.x, it.body.y + 10, { dead: true, tone: it.body.tone, tie: it.body.tie, f: 1 }, ts); continue; }
-    if (it.me) { spActor(ctx, G.x, G.y + 10, { tone: me.tone, tie: me.tie, f: G.f, mv: G.mv, ph: G.ph, name: me.name, ghost: !G.alive }, ts); continue; }
+    if (it.me) { if (SP.st.vent) { ctx.save(); ctx.globalAlpha = 0.5; ctx.strokeStyle = "#ffd34a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(G.x, G.y, 30, 18, 0, 0, 6.3); ctx.stroke(); ctx.restore(); continue; }
+      spActor(ctx, G.x, G.y + 10, { tone: me.tone, tie: me.tie, f: G.f, mv: G.mv, ph: G.ph, name: me.name, ghost: !G.alive }, ts); continue; }
     const p = G.roster.get(it.id) || {}, e = it.e;
-    spActor(ctx, e.x, e.y + 10, { tone: p.tone, tie: p.tie, f: e.f, mv: e.mv, ph: e.ph, name: p.name, ghost: e.g, ncol: p.role === "traitor" ? "#ff7b7b" : null }, ts);
+    if (e.vent && !e.pop) ctx.globalAlpha = 0.4;
+    spActor(ctx, e.x, e.y + 10, { tone: p.tone, tie: p.tie, f: e.f, mv: e.mv, ph: e.ph, name: p.name, ghost: e.g, ncol: p.role === "traitor" ? "#ff7b7b" : null }, ts); ctx.globalAlpha = 1;
+    if (e.pop) spPuff(ctx, e.x, e.y + 6, ts);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (!lite && G.alive) {   // мягкая кайма: игрок видит только вокруг себя (сервер дальше всё равно ничего не отдаёт)
-    const cx = G.cv.width / 2, cy = G.cv.height / 2, R = M.vis * z;
+  const dark = SP.st && SP.st.vis && SP.st.vis < M.vis;   // свет выключен: у сотрудников узкий обзор
+  if ((!lite || dark) && G.alive) {   // мягкая кайма: игрок видит только вокруг себя (сервер дальше всё равно ничего не отдаёт)
+    const cx = G.cv.width / 2, cy = G.cv.height / 2, R = ((SP.st && SP.st.vis) || M.vis) * z;
     const g = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, R); g.addColorStop(0, "rgba(8,12,28,0)"); g.addColorStop(1, "rgba(8,12,28,.82)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, G.cv.width, G.cv.height);
   }
@@ -4631,6 +4686,31 @@ function spDraw(G, ts) {
     const j = G.joy, d = G.dpr; ctx.globalAlpha = 0.28; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(j.ox * d, j.oy * d, 52 * d, 0, 6.3); ctx.fill();
     ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.arc((j.ox + j.vx * 40) * d, (j.oy + j.vy * 40) * d, 22 * d, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1;
   }
+}
+// ---- саботаж и люки (0.5): отрисовка ----
+function spDrawSab(ctx, ts, lite, M) {
+  const st = SP.st; if (!st || st.state !== "playing") return;
+  for (const v of M.vents) {   // люки: решётки в полу, видны всем
+    ctx.save(); ctx.translate(v.x, v.y); ctx.fillStyle = "rgba(10,16,30,.35)"; ctx.beginPath(); ctx.ellipse(0, 4, 26, 14, 0, 0, 6.3); ctx.fill();
+    ctx.fillStyle = "#5e6a80"; spRR(ctx, -22, -13, 44, 26, 6); ctx.fill(); ctx.fillStyle = "#1b2233"; for (let i = -3; i <= 3; i++) ctx.fillRect(-17, i * 3.4 - 1, 34, 1.8);
+    ctx.strokeStyle = "#9aa7bd"; ctx.lineWidth = 2; spRR(ctx, -22, -13, 44, 26, 6); ctx.stroke(); ctx.restore();
+  }
+  const a = st.sab;
+  if (a) {   // панели починки мигают, пока есть поломка
+    const list = a.kind === "reactor" ? [["reactor_a", "A"], ["reactor_b", "B"]] : [[a.kind, a.kind === "lights" ? "💡" : "📵"]], pulse = lite ? 0 : Math.sin(ts / 200) * 4;
+    for (const [k, lab] of list) { const p = M.panels[k]; if (!p) continue; const ok = a.fix && a.fix[k];
+      ctx.save(); ctx.strokeStyle = ok ? "#7fe39a" : "#ff5a5a"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(p[0], p[1], 30 + pulse, 0, 6.3); ctx.stroke();
+      ctx.fillStyle = "rgba(20,28,46,.9)"; ctx.beginPath(); ctx.arc(p[0], p[1], 21, 0, 6.3); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "800 20px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(ok ? "✔" : lab, p[0], p[1] + 1); ctx.restore(); }
+  }
+  for (const d of st.doors || []) {   // закрытые двери: красная перемычка с полосами
+    ctx.save(); ctx.fillStyle = "#b32a34"; ctx.fillRect(d[0], d[1], d[2], d[3]); ctx.strokeStyle = "#ffd34a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.rect(d[0], d[1], d[2], d[3]); ctx.clip();
+    for (let t = -Math.max(d[2], d[3]); t < Math.max(d[2], d[3]) * 2; t += 12) { ctx.beginPath(); ctx.moveTo(d[0] + t, d[1]); ctx.lineTo(d[0] + t - d[3] - 4, d[1] + d[3] + 4); ctx.stroke(); } ctx.restore();
+    ctx.save(); ctx.shadowColor = "#ff4a4a"; ctx.shadowBlur = lite ? 0 : 14; ctx.strokeStyle = "#ff6a6a"; ctx.lineWidth = 2; ctx.strokeRect(d[0], d[1], d[2], d[3]); ctx.restore();
+  }
+}
+function spPuff(ctx, x, y, ts) {
+  const t = (ts / 1000) % 1; ctx.save(); ctx.globalAlpha = 0.55 * (1 - t); ctx.fillStyle = "#cfd8e6";
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; ctx.beginPath(); ctx.arc(x + Math.cos(a) * (8 + t * 22), y + Math.sin(a) * (6 + t * 14), 8 + t * 10, 0, 6.3); ctx.fill(); } ctx.restore();
 }
 // ---- задания (0.3) ----
 const SP_TASKS = {
@@ -4749,7 +4829,7 @@ const SP_GAMES = {
   },
 };
 function spTaskNear() {
-  const G = SP.g, st = SP.st; if (!G || !st || st.state !== "playing" || !st.tasks || SP.taskOpen) return null;
+  const G = SP.g, st = SP.st; if (!G || !st || st.state !== "playing" || !st.tasks || SP.taskOpen || st.vent) return null;
   for (const s of SP.map.stations) { const t = st.tasks.find(x => x.kind === s.kind && !x.done); if (t && Math.hypot(G.x - s.x, G.y - s.y) <= SP.map.task_dist * 0.92) return s.kind; } return null;
 }
 async function spTaskOpen(kind) {
@@ -4859,7 +4939,7 @@ function spEndShow(st) {
   const sig = JSON.stringify([st.winner, st.host, st.players.map(p => [p.id, p.role, p.alive])]); if (root.dataset.sig === sig) return; root.dataset.sig = sig; root.innerHTML = "";
   const crew = st.winner === "crew";
   root.appendChild(spEl("div", crew ? "🎉 Экипаж победил!" : "🔪 Победили саботажники!", "font-size:24px;font-weight:800;text-align:center;margin-bottom:4px;color:" + (crew ? "#5ecb7a" : "#ff7b7b") + ";"));
-  root.appendChild(spEl("div", st.free ? "Тестовая игра: победа не проверялась." : (crew ? (st.by_tasks ? "Экипаж выполнил все задания." : "Все саботажники найдены.") : "Саботажников теперь не меньше, чем экипажа."), "font-size:13px;color:#9fb0c0;text-align:center;margin-bottom:10px;"));
+  root.appendChild(spEl("div", st.free ? "Тестовая игра: победа не проверялась." : (crew ? (st.by_tasks ? "Экипаж выполнил все задания." : "Все саботажники найдены.") : (st.reason === "reactor" ? "Реактор взорвался: его не успели починить." : "Саботажников теперь не меньше, чем экипажа.")), "font-size:13px;color:#9fb0c0;text-align:center;margin-bottom:10px;"));
   const grid = spEl("div", null, "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;width:100%;max-width:420px;");
   for (const p of st.players) {
     const card = spEl("div", null, "display:flex;gap:8px;align-items:center;background:#17212b;border-radius:10px;padding:5px 8px;");
@@ -4889,6 +4969,8 @@ document.getElementById("sp-exit").onclick = spLeaveRoom;
 document.getElementById("sp-stop").onclick = async () => { try { spApply(await api("/api/space/stop", { method: "POST", body: "{}" })); } catch (e) { if (e.message !== "banned") alert(e.message); } };
 document.getElementById("btn-space-back").onclick = () => { spStopAll(); SP.g = null; SP.view = ""; show("screen-list"); loadList(); };
 document.getElementById("sp-kill").onclick = () => spUse("kill");
+document.getElementById("sp-sab").onclick = () => spSabMenu();
+document.getElementById("sp-vent").onclick = () => spUse("vent");
 document.getElementById("sp-use").onclick = () => spUse("auto");
 document.getElementById("sp-lite-btn").onclick = () => { grSetLite(!grLite()); spResize(); };
 document.getElementById("btn-diogame-back").onclick = () => { dgStopPoll(); show("screen-list"); loadList(); };
