@@ -61,9 +61,12 @@ ENG_FIX_DIST = 210.0      # Инженер чинит панели издале�
 ENG_HOLD = 3.0            # и панель реактора у него держится быстрее
 SPY_VIS = 520.0           # у Шпиона обзор шире
 SPY_LIGHTS_VIS = 170.0
-CREW_SUBS = ("medic", "engineer", "survivor", "spy")      # особые мирные
-NEUTRAL_SUBS = ("jester", "guard")                        # нейтральные
-SUB_NAMES = {"medic": "Медик", "engineer": "Инженер", "survivor": "Выживший", "spy": "Шпион", "jester": "Шут", "guard": "Охранник"}
+CREW_SUBS = ("medic", "engineer", "survivor", "spy", "saboteur", "general")      # особые мирные
+NEUTRAL_SUBS = ("jester", "guard", "loner", "warden")                        # нейтральные
+SUB_NAMES = {"medic": "Медик", "engineer": "Инженер", "survivor": "Выживший", "spy": "Шпион", "jester": "Шут", "guard": "Охранник",
+             "saboteur": "Диверсант", "general": "Генерал", "loner": "Одиночка", "warden": "Смотритель"}
+AB_DIST = {"medic": SHIELD_DIST, "guard": SHOOT_DIST, "saboteur": SHIELD_DIST, "general": SHIELD_DIST}   # радиус способности по кнопке
+GENERAL_ROLES = ("medic", "engineer", "survivor", "spy")      # в какие роли Генерал может переименовать цель
 STAFF_TEST_ROLES = ("owner", "developer")   # владелец и разработчик могут запустить тестовую игру без набора игроков
 
 # ---------------- карта «Офисная станция» ----------------
@@ -184,7 +187,7 @@ def step(x, y, dx, dy, dt, doors=()):
 # ---------------- лобби ----------------
 class Player:
     __slots__ = ("uid", "name", "tone", "tie", "x", "y", "face", "mv", "last", "last_move", "role", "alive", "ejected",
-                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop", "sub", "used", "shield")
+                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop", "sub", "used", "shield", "kills", "warden", "note")
 
     def __init__(self, uid, name, tie):
         self.uid = uid; self.name = name; self.tone = 0; self.tie = tie
@@ -193,6 +196,7 @@ class Player:
         self.role = None; self.alive = True; self.ejected = False; self.kill_at = 0.0; self.meetings = MEETINGS; self.voted = None
         self.vent = None; self.pop = 0.0         # люк: id люка, где сидит саботажник; pop: до какого времени его выдаёт вспышка
         self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
+        self.kills = [0, 0]; self.warden = False; self.note = None   # kills: убито [предателей, мирных] (Одиночка); warden: копирует роли; note: разовое сообщение о смене роли
         self.sub = None; self.used = False; self.shield = False   # особая роль, способность потрачена, щит (Медик / Выживший)
 
 
@@ -477,8 +481,13 @@ def _check_win(lb):
     if lb.free or lb.state not in ("playing", "meeting"): return
     tr, cr = _counts(lb)
     dn, tt = _progress(lb)
+    for p in lb.players.values():                              # Одиночка: убил всех предателей (мирных не трогал) или всех мирных (предателей не трогал)
+        if p.sub != "loner" or not p.alive: continue
+        if (p.kills[0] > 0 and p.kills[1] == 0 and tr == 0) or (p.kills[1] > 0 and p.kills[0] == 0 and cr == 0):
+            lb.winner = "loner"; lb.state = "ended"; lb.meeting = None
+            return
     if tr == 0 or (tt > 0 and dn >= tt): lb.winner = "crew"
-    elif tr >= cr: lb.winner = "traitors"
+    elif tr >= cr + sum(1 for p in lb.players.values() if p.alive and p.sub == "loner"): lb.winner = "traitors"   # живой Одиночка в счёте мирных, иначе путь «убить всех мирных» недостижим
     else: return
     lb.state = "ended"; lb.meeting = None
 
@@ -509,6 +518,7 @@ def _resolve(lb, now):
         victim.alive = False; victim.ejected = True
         m["ejected"] = victim.uid
         if victim.sub == "jester": lb.jester = victim.uid
+        _ghost(lb, victim, now)
     m["stage"] = "result"; m["stage_t"] = now
 
 
@@ -675,14 +685,16 @@ def _view(lb, uid, now):
         if me.role == "traitor":
             st["sab_cd"] = round(max(0.0, sb["cd"] - now, lb.started + SAB_FIRST - now), 1)
             st["near_vent"] = (not me.vent) and _near_vent(me) is not None
-        if me.sub in ("medic", "guard"):
-            st["ab"] = {"used": me.used, "near": _nearest(lb, me, SHIELD_DIST if me.sub == "medic" else SHOOT_DIST) is not None}
+        if me.sub in AB_DIST:
+            st["ab"] = {"used": me.used, "near": _nearest(lb, me, AB_DIST[me.sub]) is not None}
         if me.sub in ("survivor", "medic"): st["shield"] = me.shield
         st["near_body"] = _near_body(lb, me) is not None
         st["near_button"] = me.meetings > 0 and not (a and a["kind"] == "reactor") and _dist2(me.x, me.y, BUTTON_POS[0], BUTTON_POS[1]) <= BUTTON_DIST ** 2
-        if me.role == "traitor":
+        if _can_kill_role(me):
             st["kill_cd"] = round(max(0.0, me.kill_at - now, lb.started + START_PAUSE - now), 1)
-            st["can_kill"] = _kill_target(lb, me) is not None
+            st["can_kill"] = (_kill_target(lb, me) if me.role == "traitor" else _loner_target(lb, me)) is not None
+        if me.sub == "loner": st["lk"] = list(me.kills)
+        if me.note: st["note"] = me.note; me.note = None
     return st
 
 
@@ -727,6 +739,29 @@ def set_public(uid, public):
         return _view(lb, uid, time.time()), None
 
 
+def _loner_target(lb, p):
+    """Одиночка бьёт ближайшего живого игрока любой роли."""
+    return _nearest(lb, p, KILL_DIST)
+
+
+def _can_kill_role(p):
+    return p.role == "traitor" or p.sub == "loner"
+
+
+def _set_role(p, role, sub, note=None):
+    """Смена роли игрока (Генерал, Диверсант, Смотритель)."""
+    p.role = role; p.sub = sub; p.used = False; p.shield = sub == "survivor"; p.kills = [0, 0]; p.warden = sub == "warden"
+    if note: p.note = note
+
+
+def _ghost(lb, victim, now):
+    """Игрок стал духом: живые Смотрители копируют его текущую роль."""
+    for w in lb.players.values():
+        if not w.warden or not w.alive or w.uid == victim.uid: continue
+        _set_role(w, victim.role, victim.sub, "Ты скопировал роль: " + (SUB_NAMES.get(victim.sub) or ("Саботажник" if victim.role == "traitor" else "Сотрудник")))
+        w.warden = True; w.kill_at = now + KILL_CD
+
+
 def start(uid, role, force_sub=None):
     with _LOCK:
         lb = _lobby_of(uid)
@@ -763,6 +798,7 @@ def start(uid, role, force_sub=None):
                 if other: other.role = "traitor"; other.sub = None; other.shield = False
             hp.sub = force_sub; hp.shield = force_sub == "survivor"
             hp.role = "neutral" if force_sub in NEUTRAL_SUBS else "crew"
+        for q in lb.players.values(): q.warden = q.sub == "warden"; q.kills = [0, 0]; q.note = None
         lb.jester = None
         lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.reason = None; lb.started = now; lb.state = "playing"
         lb.sab = _new_sab(); lb.sab["cd"] = now + SAB_FIRST; _vent_clear(lb)
@@ -778,7 +814,7 @@ def stop(uid):
         if not lb: return None, "Ты не в комнате"
         if lb.host != uid: return None, "Это может только хост"
         lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None; lb.reason = None; lb.jester = None; lb.sab = _new_sab(); _vent_clear(lb)
-        for p in lb.players.values(): p.role = None; p.sub = None; p.used = False; p.shield = False; p.alive = True; p.ejected = False; p.voted = None; p.tasks = []; p.cur = None
+        for p in lb.players.values(): p.role = None; p.sub = None; p.used = False; p.shield = False; p.warden = False; p.kills = [0, 0]; p.note = None; p.alive = True; p.ejected = False; p.voted = None; p.tasks = []; p.cur = None
         return _view(lb, uid, time.time()), None
 
 
@@ -821,17 +857,21 @@ def use(uid, act, arg=None):
         sb = lb.sab
         if p.vent and act not in ("vent_to", "vent_out"): return None, "Сначала выйди из люка"
         if act == "kill":
-            if p.role != "traitor": return None, "Ты не саботажник"
+            if not _can_kill_role(p): return None, "Ты не саботажник"
             if now < lb.started + START_PAUSE or now < p.kill_at: return None, "Ещё не готово"
-            t = _kill_target(lb, p)
+            t = _kill_target(lb, p) if p.role == "traitor" else _loner_target(lb, p)
             if not t: return None, "Рядом никого нет"
             if t.shield:
                 t.shield = False; p.kill_at = now + KILL_CD
                 return None, "Цель под защитой: удар не прошёл"
             t.alive = False
             _make_body(lb, t)
+            if p.sub == "loner" and p.role != "traitor":
+                if t.role == "traitor": p.kills[0] += 1
+                elif t.role == "crew": p.kills[1] += 1
             if free(t.x, t.y, _closed_doors(lb, now)): p.x, p.y = t.x, t.y
             p.kill_at = now + KILL_CD
+            _ghost(lb, t, now)
             _check_win(lb)
         elif act == "shield":
             if p.sub != "medic": return None, "Ты не Медик"
@@ -849,6 +889,31 @@ def use(uid, act, arg=None):
             victim = t if t.role == "traitor" else p       # попал в предателя: он погибает; иначе погибает сам Охранник
             victim.alive = False
             _make_body(lb, victim)
+            _ghost(lb, victim, now)
+            _check_win(lb)
+        elif act == "swap":
+            if p.sub != "saboteur": return None, "Ты не Диверсант"
+            if p.used: return None, "Обмен уже использован"
+            t = _nearest(lb, p, AB_DIST["saboteur"])
+            if not t: return None, "Рядом никого нет"
+            p.used = True
+            r1, s1, u1, sh1 = p.role, p.sub, p.used, p.shield
+            r2, s2, u2, sh2 = t.role, t.sub, t.used, t.shield
+            _set_role(p, r2, s2, "Роли обменялись: теперь ты " + (SUB_NAMES.get(s2) or ("Саботажник" if r2 == "traitor" else "Сотрудник")))
+            p.used = u2; p.shield = sh2
+            _set_role(t, r1, s1, "Диверсант поменялся с тобой ролью: теперь ты Диверсант")
+            t.used = True
+            if p.role == "traitor": p.kill_at = now + KILL_CD
+            if t.role == "traitor": t.kill_at = now + KILL_CD
+            _check_win(lb)
+        elif act == "command":
+            if p.sub != "general": return None, "Ты не Генерал"
+            if p.used: return None, "Приказ уже отдан"
+            t = _nearest(lb, p, AB_DIST["general"])
+            if not t: return None, "Рядом никого нет"
+            p.used = True
+            new = arg if arg in GENERAL_ROLES else GENERAL_ROLES[_pick(len(GENERAL_ROLES))]
+            _set_role(t, "crew", new, "Генерал назначил тебе роль: " + SUB_NAMES[new])
             _check_win(lb)
         elif act == "report":
             b = _near_body(lb, p)

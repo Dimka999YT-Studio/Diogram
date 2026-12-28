@@ -4172,6 +4172,7 @@ async function openSpace() {
 }
 function spApply(st) {
   SP.st = st;
+  if (st && st.note) spToast("🔄 " + st.note, 7000);
   if (!st || !st.in_lobby) { if (SP.view !== "menu") spMenu(); return; }
   if (st.state === "playing" || st.state === "meeting" || st.state === "ended") { if (SP.view !== "play") spPlayStart(st); else spPlayState(st); }
   else { if (SP.view !== "lobby") SP.sig = ""; spLobby(st); }
@@ -4369,8 +4370,14 @@ const SP_SUB = {
   survivor: ["Выживший", "🛡", "На тебе щит: первый удар саботажника по тебе не пройдёт."],
   spy: ["Шпион", "🕶", "Ты видишь дальше остальных, даже когда погас свет."],
   jester: ["Шут", "🃏", "Нейтральная роль. Ты побеждаешь, если тебя изгонят голосованием. Убедительно подозрительно себя веди."],
-  guard: ["Охранник", "🔫", "Нейтральная роль. Один выстрел (кнопка ВЫСТРЕЛ, клавиша R) по ближайшему рядом: если это саботажник, он погибает; если нет, погибаешь ты сам."]
+  guard: ["Охранник", "🔫", "Нейтральная роль. Один выстрел (кнопка ВЫСТРЕЛ, клавиша R) по ближайшему рядом: если это саботажник, он погибает; если нет, погибаешь ты сам."],
+  saboteur: ["Диверсант", "🔄", "Один раз за матч поменяйся ролями с игроком рядом (кнопка ОБМЕН, клавиша R). Он станет Диверсантом, а ты получишь его роль, даже если она саботажника."],
+  general: ["Генерал", "🎖", "Один раз за матч назначь игроку рядом новую роль мирного (кнопка ПРИКАЗ, клавиша R). Это работает и на саботажника: он станет мирным."],
+  loner: ["Одиночка", "🐺", "Нейтральная роль. Ты можешь убивать (кнопка УБИТЬ, Q). Побеждаешь, если убил всех саботажников или всех мирных, но не тех и других. Убил по одному с каждой стороны: победа потеряна. Погиб раньше: проиграл."],
+  warden: ["Смотритель", "👁", "Нейтральная роль. Когда любой игрок становится духом (убит, изгнан, застрелен), ты копируешь его роль. Последняя скопированная роль остаётся с тобой."]
 };
+const SP_AB = { medic: "shield", guard: "shoot", saboteur: "swap", general: "command" };
+function spAbAct() { const st = SP.st; if (st && SP_AB[st.sub]) spUse(SP_AB[st.sub]); }
 const SP_ROLE = { neutral: ["Нейтральный", "⚪", "У тебя своя цель."], crew: ["Сотрудник", "👔", "Найди саботажников и проголосуй за них на собрании. Не доверяй тем, кто был рядом с телом."], traitor: ["Саботажник", "🔪", "Убирай экипаж незаметно: УБИТЬ работает рядом с жертвой, потом перезарядка. Не дай себя вычислить."] };
 function spRR(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
 // ---- красивая карта (0.3): корпус станции, задние стены с декором, свет и текстура пола ----
@@ -4530,7 +4537,7 @@ function spKey(ev) {
   const map = { arrowup: "u", w: "u", ц: "u", arrowdown: "d", s: "d", ы: "d", arrowleft: "l", a: "l", ф: "l", arrowright: "r", d: "r", в: "r" };
   if (map[k]) { G.keys[map[k]] = on; ev.preventDefault(); return; }
   if (!on || (ev.target && ev.target.tagName === "INPUT")) return;
-  if (k === "e" || k === "у" || k === " ") { spUse("auto"); ev.preventDefault(); } else if (k === "q" || k === "й") spUse("kill"); else if (k === "r" || k === "к") { const st = SP.st; if (st && st.sub === "medic") spUse("shield"); else if (st && st.sub === "guard") spUse("shoot"); } else if (k === "v" || k === "м") { const st = SP.st; if (st && st.vent) spUse("vent_out"); else if (st && st.near_vent) spUse("vent"); }
+  if (k === "e" || k === "у" || k === " ") { spUse("auto"); ev.preventDefault(); } else if (k === "q" || k === "й") spUse("kill"); else if (k === "r" || k === "к") spAbAct(); else if (k === "v" || k === "м") { const st = SP.st; if (st && st.vent) spUse("vent_out"); else if (st && st.near_vent) spUse("vent"); }
 }
 function spToast(text, ms) {
   const t = document.getElementById("sp-toast"); t.textContent = text; t.style.display = "block"; clearTimeout(SP.toastT); SP.toastT = setTimeout(() => { t.style.display = "none"; }, ms || 3000);
@@ -4559,7 +4566,7 @@ function spResize() {
 }
 function spUpdateButtons(st) {
   const kill = document.getElementById("sp-kill"), use = document.getElementById("sp-use"), play = st.state === "playing";
-  const showKill = play && st.alive && st.role === "traitor";
+  const showKill = play && st.alive && (st.role === "traitor" || st.sub === "loner");
   kill.style.display = showKill ? "" : "none";
   if (showKill) { const cd = st.kill_cd || 0; kill.textContent = cd > 0 ? "⏳ " + Math.ceil(cd) : "🔪 УБИТЬ"; kill.classList.toggle("ready", cd <= 0 && !!st.can_kill); }
   const nt = SP.g && SP.g.nt, inV = !!st.vent, act = st.alive && !inV && (st.near_body || st.near_fix || st.near_button), showUse = play && !inV && (act || !!nt);
@@ -4568,11 +4575,12 @@ function spUpdateButtons(st) {
   sab.style.display = tr ? "" : "none";
   if (tr) { const cd = st.sab_cd || 0, busy = !!st.sab; sab.textContent = busy ? "⚠ идёт" : cd > 0 ? "⏳ " + Math.ceil(cd) : "⚠ САБОТАЖ"; sab.classList.toggle("ready", !busy && cd <= 0); }
   vent.style.display = tr && st.near_vent ? "" : "none";
-  const ab = document.getElementById("sp-ab"), sub = st.sub, abOn = play && st.alive && (sub === "medic" || sub === "guard" || sub === "survivor");
+  const ab = document.getElementById("sp-ab"), sub = st.sub, abOn = play && st.alive && (!!SP_AB[sub] || sub === "survivor" || sub === "loner");
   ab.style.display = abOn ? "" : "none";
   if (abOn) {
     if (sub === "survivor") { ab.textContent = st.shield ? "🛡 Щит есть" : "🛡 Щит сгорел"; ab.classList.remove("ready"); ab.style.opacity = st.shield ? "1" : ".55"; }
-    else { const used = st.ab && st.ab.used; ab.textContent = sub === "medic" ? (used ? "🛡 Щит выдан" : "🛡 ЩИТ") : (used ? "🔫 Выстрел потрачен" : "🔫 ВЫСТРЕЛ"); ab.classList.toggle("ready", !used && !!(st.ab && st.ab.near)); ab.style.opacity = used ? ".55" : "1"; }
+    else if (sub === "loner") { const lk = st.lk || [0, 0]; ab.textContent = "🐺 Убито: 🔪" + lk[0] + " 👔" + lk[1]; ab.classList.remove("ready"); ab.style.opacity = "1"; }
+    else { const used = st.ab && st.ab.used; const L = { medic: ["🛡 Щит выдан", "🛡 ЩИТ"], guard: ["🔫 Выстрел потрачен", "🔫 ВЫСТРЕЛ"], saboteur: ["🔄 Обмен потрачен", "🔄 ОБМЕН"], general: ["🎖 Приказ отдан", "🎖 ПРИКАЗ"] }[sub]; ab.textContent = used ? L[0] : L[1]; ab.classList.toggle("ready", !used && !!(st.ab && st.ab.near)); ab.style.opacity = used ? ".55" : "1"; }
   }
   spVentMenu(st); spAlert(st);
   document.getElementById("sp-ghost").style.display = play && !st.alive ? "" : "none";
@@ -4969,9 +4977,9 @@ async function spVote(target) { try { spApply(await api("/api/space/vote", { met
 function spEndShow(st) {
   const root = document.getElementById("sp-end"); root.style.display = "flex"; document.getElementById("sp-meet").style.display = "none";
   const sig = JSON.stringify([st.winner, st.host, st.players.map(p => [p.id, p.role, p.sub, p.alive])]); if (root.dataset.sig === sig) return; root.dataset.sig = sig; root.innerHTML = "";
-  const crew = st.winner === "crew", jest = st.winner === "jester";
-  root.appendChild(spEl("div", jest ? "🃏 Победил Шут!" : crew ? "🎉 Экипаж победил!" : "🔪 Победили саботажники!", "font-size:24px;font-weight:800;text-align:center;margin-bottom:4px;color:" + (jest ? "#c9a0ff" : crew ? "#5ecb7a" : "#ff7b7b") + ";"));
-  root.appendChild(spEl("div", jest ? "Его изгнали голосованием, как он и хотел." : st.free ? "Тестовая игра: победа не проверялась." : (crew ? (st.by_tasks ? "Экипаж выполнил все задания." : "Все саботажники найдены.") : (st.reason === "reactor" ? "Реактор взорвался: его не успели починить." : "Саботажников теперь не меньше, чем экипажа.")), "font-size:13px;color:#9fb0c0;text-align:center;margin-bottom:10px;"));
+  const crew = st.winner === "crew", jest = st.winner === "jester", lon = st.winner === "loner";
+  root.appendChild(spEl("div", lon ? "🐺 Победил Одиночка!" : jest ? "🃏 Победил Шут!" : crew ? "🎉 Экипаж победил!" : "🔪 Победили саботажники!", "font-size:24px;font-weight:800;text-align:center;margin-bottom:4px;color:" + (lon ? "#ffb347" : jest ? "#c9a0ff" : crew ? "#5ecb7a" : "#ff7b7b") + ";"));
+  root.appendChild(spEl("div", lon ? "Он выполнил свою цель в одиночку." : jest ? "Его изгнали голосованием, как он и хотел." : st.free ? "Тестовая игра: победа не проверялась." : (crew ? (st.by_tasks ? "Экипаж выполнил все задания." : "Все саботажники найдены.") : (st.reason === "reactor" ? "Реактор взорвался: его не успели починить." : "Саботажников теперь не меньше, чем экипажа.")), "font-size:13px;color:#9fb0c0;text-align:center;margin-bottom:10px;"));
   const grid = spEl("div", null, "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;width:100%;max-width:420px;");
   for (const p of st.players) {
     const card = spEl("div", null, "display:flex;gap:8px;align-items:center;background:#17212b;border-radius:10px;padding:5px 8px;");
@@ -5002,7 +5010,7 @@ document.getElementById("sp-exit").onclick = spLeaveRoom;
 document.getElementById("sp-stop").onclick = async () => { try { spApply(await api("/api/space/stop", { method: "POST", body: "{}" })); } catch (e) { if (e.message !== "banned") alert(e.message); } };
 document.getElementById("btn-space-back").onclick = () => { spStopAll(); SP.g = null; SP.view = ""; show("screen-list"); loadList(); };
 document.getElementById("sp-kill").onclick = () => spUse("kill");
-document.getElementById("sp-ab").onclick = () => { const st = SP.st; if (st && st.sub === "medic") spUse("shield"); else if (st && st.sub === "guard") spUse("shoot"); };
+document.getElementById("sp-ab").onclick = () => spAbAct();
 document.getElementById("sp-sab").onclick = () => spSabMenu();
 document.getElementById("sp-vent").onclick = () => spUse("vent");
 document.getElementById("sp-use").onclick = () => spUse("auto");
