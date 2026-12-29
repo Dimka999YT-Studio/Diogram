@@ -115,6 +115,8 @@ class Player:
         self.x = self.y = 0.0
         self.dx = self.dy = 0.0
         self.seen = now
+        self.pos_at = 0.0
+        self.pos_lock = 0.0   # до этого времени позицию от клиента не берём (сервер сам переставил)
         self.caught = False
         self.clouds = 0
         self.breaking = None
@@ -272,7 +274,7 @@ class Hub:
             return self.lobbies.get(num) if num else None
 
     # ----- ход времени -----
-    def tick(self, uid, dx, dy, brk=None, act=None):
+    def tick(self, uid, dx, dy, brk=None, act=None, px=None, py=None):
         """Один запрос игрока: применить ввод, досчитать мир, вернуть состояние. None, если игрок не в лобби."""
         lb = self.lobby_of(uid)
         if not lb: return None
@@ -284,11 +286,30 @@ class Hub:
             l = math.hypot(dx, dy)
             p.dx, p.dy = (dx / l, dy / l) if l > 1e-6 else (0.0, 0.0)
             if l > 1e-6: p.face = (p.dx, p.dy)
+            prev = p.pos_at; p.pos_at = now
             self._step(lb, now)       # сначала досчитываем мир до «сейчас», потом применяем действие игрока
+            self._accept_pos(lb, p, px, py, now - prev if prev else 0.0, now)
             if brk: self._start_break(lb, p, brk, now)
             if act: self._act(lb, p, act, now)
             if uid not in lb.players: return None
             return self._state(lb, p, now)
+
+    def _accept_pos(self, lb, p, px, py, dt, now):
+        """Положение от клиента (он предсказывает ход сам): принимаем, если дойти можно за прошедшее время и мимо деревьев и коробок.
+        Тогда сервер не отстаёт и не «телепортирует» игрока назад."""
+        if px is None or py is None or lb.state != "playing" or p.caught: return
+        if now < p.pos_lock: return
+        if p.role == "seeker" and (now < lb.round_start + FREEZE_SEC or now < p.frozen_until): return
+        sp = SEEKER_SPEED if p.role == "seeker" else HIDER_SPEED
+        d = math.hypot(px - p.x, py - p.y)
+        if d < 1e-6: return
+        if d > sp * min(max(dt, 0.0), 4.0) * 1.35 + 30: return
+        solids = self._solids(lb); n = max(1, int(d // 8))
+        for i in range(1, n + 1):
+            f = i / n; x, y = p.x + (px - p.x) * f, p.y + (py - p.y) * f
+            cx, cy = _push_out(x, y, solids)
+            if abs(cx - x) > 0.5 or abs(cy - y) > 0.5: return
+        p.x, p.y = px, py
 
     def _start_break(self, lb, p, box_id, now):
         if lb.state != "playing" or p.role != "hider" or p.caught: return
@@ -308,6 +329,7 @@ class Hub:
         c = self._cage_of(lb, p.cage)
         p.caught = False; p.cage = None
         if c: p.x, p.y = _push_out(c["x"], c["y"] + CAGE_R + PLAYER_R + 6, self._solids(lb))
+        p.pos_lock = self.clock() + 1.0
         if p.lost: p.clouds = min(MAX_CLOUDS_PER_GAME - WIN_BONUS, p.clouds + p.lost)
         p.lost = 0
         lb.event(f"{p.name} на свободе ({why})")
@@ -351,6 +373,7 @@ class Hub:
                 c = self._cage_of(lb, p.cage)
                 p.role = "seeker"; p.helper = True; p.caught = False; p.cage = None; p.lost = 0; p.cage_mode = "timer"
                 if c: p.x, p.y = _push_out(c["x"], c["y"] + CAGE_R + PLAYER_R + 6, self._solids(lb))
+                p.pos_lock = self.clock() + 1.0
                 p.frozen_until = 0.0
                 lb.event(f"{p.name} стал помощником искателя")
 
@@ -449,8 +472,8 @@ class Hub:
         rnd = random.Random()
         spawns = list(MAP["spawns"]); rnd.shuffle(spawns)
         for i, p in enumerate(lb.hiders()):
-            p.x, p.y = spawns[i % len(spawns)]
-        for p in lb.seekers(): p.x, p.y = MAP["start"]
+            p.x, p.y = spawns[i % len(spawns)]; p.pos_lock = now + 2.0
+        for p in lb.seekers(): p.x, p.y = MAP["start"]; p.pos_lock = now + 2.0
         for p in lb.players.values():
             p.dx = p.dy = 0.0; p.caught = False; p.clouds = 0; p.breaking = None
             p.helper = False; p.cage = None; p.cage_mode = "timer"; p.lost = 0; p.gun = 0

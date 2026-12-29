@@ -2270,7 +2270,7 @@ def api_space_tick():
     if err: return err
     if not check_rate_limit(f"sptick_{user['id']}", 420, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
     d = json_body()
-    st = space.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")))
+    st = space.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")), _game_pos(d.get("x")), _game_pos(d.get("y")))
     _sp_flush()
     return jsonify(st if st else {"in_lobby": False})
 
@@ -3129,6 +3129,12 @@ def _game_float(v):
     except (TypeError, ValueError): return 0.0
     return f if f == f and abs(f) < 1e6 else 0.0   # NaN и бесконечности превращаем в 0
 
+def _game_pos(v):
+    """Координата от клиента или None (не число, NaN, слишком большая)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)): return None
+    f = float(v)
+    return f if f == f and abs(f) < 1e5 else None
+
 @app.route("/api/game/map")
 def api_game_map():
     user = get_current_user()
@@ -3174,7 +3180,7 @@ def api_game_tick():
     if isinstance(fire, list) and len(fire) == 2: act["fire"] = [_game_float(fire[0]), _game_float(fire[1])]
     if d.get("key") in ("free", "open", "throw"):
         act["key"] = d["key"]; act["target"] = to_int(d.get("target"))
-    st = GAME_HUB.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")), brk if brk and 1 <= brk <= game_world.GIFTS else None, act or None)
+    st = GAME_HUB.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")), brk if brk and 1 <= brk <= game_world.GIFTS else None, act or None, _game_pos(d.get("x")), _game_pos(d.get("y")))
     if st is None: return jsonify({"in_lobby": False})
     st["in_lobby"] = True
     return jsonify(st)
