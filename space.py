@@ -187,12 +187,12 @@ def step(x, y, dx, dy, dt, doors=()):
 # ---------------- лобби ----------------
 class Player:
     __slots__ = ("uid", "name", "tone", "tie", "x", "y", "face", "mv", "last", "last_move", "role", "alive", "ejected",
-                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop", "sub", "used", "shield", "kills", "warden", "note", "cos")
+                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop", "sub", "used", "shield", "kills", "warden", "note", "cos", "lock")
 
     def __init__(self, uid, name, tie):
         self.uid = uid; self.name = name; self.tone = 0; self.tie = tie
         self.x, self.y = SPAWN; self.face = 1; self.mv = False
-        self.last = time.time(); self.last_move = self.last
+        self.last = time.time(); self.last_move = self.last; self.lock = 0.0   # lock: до этого времени позицию от клиента не берём (сервер сам переставил)
         self.role = None; self.alive = True; self.ejected = False; self.kill_at = 0.0; self.meetings = MEETINGS; self.voted = None
         self.vent = None; self.pop = 0.0         # люк: id люка, где сидит саботажник; pop: до какого времени его выдаёт вспышка
         self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
@@ -341,7 +341,7 @@ def _ring(lb):
         tries = 0
         while not free(x, y) and tries < 30:
             x, y = SPAWN[0] + secrets.randbelow(260) - 130, SPAWN[1] + 130 + secrets.randbelow(60); tries += 1
-        p.x, p.y = x, y; p.mv = False
+        p.x, p.y = x, y; p.mv = False; p.lock = time.time() + 1.5
 
 
 def _counts(lb):
@@ -449,6 +449,7 @@ def task(uid, kind, action, answer=None):
         if action == "cancel":
             p.cur = None
             return _view(lb, uid, now), None
+        if p.role == "traitor": return None, "У саботажников нет заданий"
         if action == "start" and p.vent: return None, "Сначала выйди из люка"
         if action == "start" and lb.sab["act"] and lb.sab["act"]["kind"] == "comms" and p.role != "traitor": return None, "Связь потеряна: задания недоступны"
         t = next((x for x in p.tasks if x["kind"] == kind), None)
@@ -683,7 +684,7 @@ def _view(lb, uid, now):
     hide_tasks = comms and me.role != "traitor"                   # без связи у сотрудников пропадают список и шкала заданий
     dn, tt = _progress(lb)
     st["progress"] = None if hide_tasks else {"done": dn, "total": tt}
-    st["tasks"] = [] if hide_tasks else [dict(t) for t in me.tasks]
+    st["tasks"] = [] if (hide_tasks or me.role == "traitor") else [dict(t) for t in me.tasks]   # у саботажников заданий нет
     st["comms"] = comms
     st["x"], st["y"] = round(me.x, 1), round(me.y, 1)
     ghost = not me.alive
@@ -902,7 +903,7 @@ def use(uid, act, arg=None):
             if p.sub == "loner" and p.role != "traitor":
                 if t.role == "traitor": p.kills[0] += 1
                 elif t.role == "crew": p.kills[1] += 1
-            if free(t.x, t.y, _closed_doors(lb, now)): p.x, p.y = t.x, t.y
+            if free(t.x, t.y, _closed_doors(lb, now)): p.x, p.y = t.x, t.y; p.lock = now + 1.0
             p.kill_at = now + KILL_CD
             _ghost(lb, t, now)
             _check_win(lb)
@@ -989,12 +990,12 @@ def use(uid, act, arg=None):
             if p.role != "traitor": return None, "Люки только для саботажников"
             vid = _near_vent(p)
             if not vid: return None, "Рядом нет люка"
-            p.vent = vid; p.x, p.y = VENTS[vid][0], VENTS[vid][1]; p.pop = now + POP_SEC; p.mv = False
+            p.vent = vid; p.x, p.y = VENTS[vid][0], VENTS[vid][1]; p.pop = now + POP_SEC; p.mv = False; p.lock = now + 1.0
         elif act == "vent_to":
             if not p.vent: return None, "Ты не в люке"
             tid = str(arg or "")
             if tid not in VENTS or tid == p.vent or VENTS[tid][3] != VENTS[p.vent][3]: return None, "Туда нельзя"
-            p.vent = tid; p.x, p.y = VENTS[tid][0], VENTS[tid][1]
+            p.vent = tid; p.x, p.y = VENTS[tid][0], VENTS[tid][1]; p.lock = now + 1.0
         elif act == "vent_out":
             if not p.vent: return None, "Ты не в люке"
             p.vent = None; p.pop = now + POP_SEC
@@ -1054,7 +1055,22 @@ def chat(uid, text):
         return _view(lb, uid, now), None
 
 
-def tick(uid, dx, dy):
+def _accept_pos(p, px, py, dt, doors):
+    """Положение, которое прислал клиент (он предсказывает ход сам): принимаем, если до него можно дойти за прошедшее время
+    и по пути нет стен. Так сервер не отстаёт от клиента и не «телепортирует» игрока назад."""
+    if px is None or py is None or time.time() < p.lock: return False
+    d = math.hypot(px - p.x, py - p.y)
+    if d < 1e-6: return True
+    if d > SPEED * min(max(dt, 0.0), 4.0) * 1.35 + 30: return False
+    n = max(1, int(d // 8))
+    for i in range(1, n + 1):
+        t = i / n
+        if not free(p.x + (px - p.x) * t, p.y + (py - p.y) * t, doors): return False
+    p.x, p.y = px, py
+    return True
+
+
+def tick(uid, dx, dy, px=None, py=None):
     """Досчитать движение игрока и отдать картину вокруг него."""
     with _LOCK:
         now = time.time(); _reap(now)
@@ -1067,7 +1083,11 @@ def tick(uid, dx, dy):
             if p.vent:
                 dx = dy = 0.0                                      # в люке стоят на месте
             elif p.alive:
-                p.x, p.y = step(p.x, p.y, dx, dy, dt, _closed_doors(lb, now))
+                doors = _closed_doors(lb, now)
+                if not _accept_pos(p, px, py, now - p.last_move, doors):
+                    p.x, p.y = step(p.x, p.y, dx, dy, dt, doors)
+            elif px is not None and py is not None and now >= p.lock and 0 <= px <= W and 0 <= py <= H and math.hypot(px - p.x, py - p.y) <= SPEED * min(max(now - p.last_move, 0.0), 4.0) * 1.35 + 30:
+                p.x, p.y = px, py                                  # призрак: положение от клиента, стены не проверяем
             else:                                                  # призраки проходят сквозь стены и мебель
                 ln = math.hypot(dx, dy)
                 if ln > 1e-6:

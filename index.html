@@ -4835,7 +4835,7 @@ function spPlayState(st) {
 async function spTickLoop() {
   if (SP.view !== "play" || !spActive()) return;
   const G = SP.g, t0 = performance.now(); let st = null;
-  try { st = await api("/api/space/tick", { method: "POST", body: JSON.stringify({ dx: G.dx, dy: G.dy }) }); G.errs = 0; }
+  try { st = await api("/api/space/tick", { method: "POST", body: JSON.stringify({ dx: G.dx, dy: G.dy, x: Math.round(G.x * 10) / 10, y: Math.round(G.y * 10) / 10 }) }); G.errs = 0; }
   catch (e) { if (e.message === "banned") return; if (++G.errs > 15) { spMenu(); return; } }
   if (SP.view !== "play" || !spActive()) return;
   if (st) { if (!st.in_lobby || st.state === "lobby") { spApply(st); return; } spPlayState(st); }
@@ -5464,7 +5464,7 @@ async function grLoop(id) {
   while (GR.on && GR.loopId === id) {
     const t0 = Date.now(); let dx = 0, dy = 0;
     const v = grInput(); dx = v.x; dy = v.y;
-    const body = { dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100 }; if (GR.brk) { body.brk = GR.brk; GR.brk = 0; } if (v.x || v.y) GR.aim = [v.x, v.y]; Object.assign(body, GR.act); GR.act = {};
+    const body = { dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100 }; if (GR.me && isFinite(GR.me.x)) { body.x = Math.round(GR.me.x * 10) / 10; body.y = Math.round(GR.me.y * 10) / 10; } if (GR.brk) { body.brk = GR.brk; GR.brk = 0; } if (v.x || v.y) GR.aim = [v.x, v.y]; Object.assign(body, GR.act); GR.act = {};
     try {
       const st = await api("/api/game/tick", { method: "POST", body: JSON.stringify(body) });
       if (!GR.on || GR.loopId !== id) return;
