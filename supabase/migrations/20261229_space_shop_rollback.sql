@@ -1,0 +1,10 @@
+drop function if exists public.space_set_active(bigint, text);
+drop function if exists public.space_buy_item(bigint, text, text, text, bigint);
+drop function if exists public.space_open_set(bigint, text, bigint);
+drop function if exists public.space_grant(bigint, bigint, bigint);
+drop function if exists public.space_reward(bigint, bigint, bigint);
+drop table if exists public.space_shop_log;
+drop table if exists public.space_equipped;
+drop table if exists public.space_owned;
+drop table if exists public.space_set_owned;
+drop table if exists public.space_wallet;

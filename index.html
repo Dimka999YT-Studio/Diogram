@@ -4082,11 +4082,125 @@ const SP = { map: null, st: null, view: "", poll: null, sig: "", g: null, raf: 0
 function spActive() { return document.getElementById("screen-space").classList.contains("active"); }
 function spEl(tag, text, css) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (css) e.style.cssText = css; return e; }
 // Персонаж: чиби в костюме, рисуется слоями (тень, ноги, руки, пиджак, рубашка и галстук, голова, волосы). x, y: точка на земле у ног.
+// ---- косметика Space Station: предметы, питомцы (рисуются кодом, ключи как в space_shop.py) ----
+function spSuitCols(k, T) {
+  if (k === "office") return ["#34476b", "#42588a"];
+  if (k === "black_jacket") return ["#0b0b10", "#1a1a22"];
+  if (k === "rainbow_suit") { const h = (T / 14) % 360; return ["hsl(" + h + ",85%,52%)", "hsl(" + (h + 50) % 360 + ",85%,62%)"]; }
+  return ["#25252d", "#33333d"];
+}
+function spNeck(ctx, cs, tie) {
+  if (cs.neck !== "tie_suit") return;
+  ctx.save(); ctx.lineWidth = 1.2; ctx.fillStyle = tie;
+  ctx.beginPath(); ctx.moveTo(0, -23.6); ctx.lineTo(-5, -26.4); ctx.lineTo(-5, -20.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -23.6); ctx.lineTo(5, -26.4); ctx.lineTo(5, -20.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, -23.6, 1.5, 0, 6.3); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+function spBadge(ctx, cs, f, T) {
+  const k = cs.badge; if (!k) return;
+  ctx.save(); ctx.translate(-5.6, -18.4); ctx.lineWidth = 0.8; ctx.strokeStyle = "#140d0c";
+  const rr = (w, h) => { ctx.beginPath(); ctx.rect(-w / 2, -h / 2, w, h); ctx.fill(); ctx.stroke(); };
+  const txt = (s, size, col) => { ctx.save(); ctx.scale(f, 1); ctx.font = "800 " + size + "px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = col; ctx.fillText(s, 0, 0.3); ctx.restore(); };
+  if (k === "new_badge") { ctx.fillStyle = "#2f8cff"; rr(9, 5.2); txt("🆕 new", 3.4, "#fff"); }
+  else if (k === "blood_badge") { ctx.fillStyle = "#f4f4f6"; rr(8.6, 5.2); ctx.fillStyle = "#c0141c"; ctx.beginPath(); ctx.arc(-1.8, -0.4, 1.5, 0, 6.3); ctx.arc(1.8, 0.8, 1.1, 0, 6.3); ctx.fill(); ctx.fillRect(-0.9, 1, 0.9, 2.2); ctx.beginPath(); ctx.arc(-0.45, 3.3, 0.8, 0, 6.3); ctx.fill(); }
+  else if (k === "nothing_badge") { ctx.fillStyle = "#f4f4f6"; rr(9, 5.2); txt("ничего", 3.3, "#222"); }
+  else if (k === "rainbow_badge") { const h = (T / 12) % 360, g = ctx.createLinearGradient(-4.5, 0, 4.5, 0); g.addColorStop(0, "hsl(" + h + ",90%,55%)"); g.addColorStop(0.5, "hsl(" + (h + 120) % 360 + ",90%,55%)"); g.addColorStop(1, "hsl(" + (h + 240) % 360 + ",90%,55%)"); ctx.fillStyle = g; rr(9, 5.2); }
+  else if (k === "tree_badge") {
+    ctx.fillStyle = "#0f3d22"; rr(8.6, 6); ctx.fillStyle = "#2fae5a"; ctx.beginPath(); ctx.moveTo(0, -2.6); ctx.lineTo(2.8, 1.2); ctx.lineTo(-2.8, 1.2); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(3.4, 2.4); ctx.lineTo(-3.4, 2.4); ctx.closePath(); ctx.fill();
+    const on = ((T / 380) | 0) % 2; const L = [[-1.4, 0.2], [1.4, 0.8], [0, -1.4], [-2, 1.8], [2, 1.9]];
+    L.forEach((p, i) => { ctx.fillStyle = (i + on) % 2 ? "#ffe34a" : "#ff5a5a"; ctx.beginPath(); ctx.arc(p[0], p[1], 0.55, 0, 6.3); ctx.fill(); });
+  }
+  ctx.restore();
+}
+function spFaceDeco(ctx, cs) {
+  if (cs.face !== "blood_drop") return;
+  ctx.save(); ctx.fillStyle = "#c0141c"; ctx.strokeStyle = "#7a0c12"; ctx.lineWidth = 0.7;
+  ctx.beginPath(); ctx.moveTo(9.2, -28.8); ctx.quadraticCurveTo(11.4, -25.4, 9.2, -23.8); ctx.quadraticCurveTo(7, -25.4, 9.2, -28.8); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+function spVisor(ctx, cs, T) {
+  const k = cs.visor; if (!k) return;
+  ctx.save();
+  if (k === "cloud_visor") {
+    ctx.fillStyle = "rgba(170,215,255,.55)"; ctx.strokeStyle = "#e8f4ff"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(-11.4, -34.6, 22.8, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; for (const [cx, r] of [[-7, 2.6], [-2.5, 3.2], [3, 3.2], [8, 2.6]]) { ctx.beginPath(); ctx.arc(cx, -35.2, r, Math.PI, 0); ctx.fill(); }
+  } else if (k === "metal_glasses") {
+    ctx.strokeStyle = "#b9c0c9"; ctx.lineWidth = 1.4; ctx.fillStyle = "rgba(20,20,26,.85)";
+    for (const cx of [-3.4, 6.6]) { ctx.beginPath(); ctx.rect(cx - 4.2, -34.2, 8.4, 6.6); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(0.8, -31.6); ctx.lineTo(2.2, -31.6); ctx.stroke();
+  } else if (k === "potter_glasses") {
+    ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5; ctx.fillStyle = "rgba(200,225,255,.22)";
+    for (const cx of [-3.4, 6.6]) { ctx.beginPath(); ctx.arc(cx, -31, 4.4, 0, 6.3); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(1, -31.6); ctx.lineTo(2.2, -31.6); ctx.stroke();
+  }
+  ctx.restore();
+}
+function spHat(ctx, cs) {
+  const k = cs.hat; if (!k) return;
+  ctx.save(); ctx.lineWidth = 1.6; ctx.strokeStyle = "#140d0c"; ctx.lineJoin = "round";
+  if (k === "cap") {
+    ctx.fillStyle = "#1f6fe0"; ctx.beginPath(); ctx.moveTo(-13, -38); ctx.quadraticCurveTo(-13, -53, 1, -52); ctx.quadraticCurveTo(14, -52, 13.6, -38); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#1858b8"; ctx.beginPath(); ctx.moveTo(6, -39); ctx.quadraticCurveTo(15, -39.4, 19, -37); ctx.quadraticCurveTo(15, -35.4, 6, -36.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(1, -45, 3.6, 0, 6.3); ctx.fill(); ctx.fillStyle = "#1f6fe0"; ctx.font = "800 5px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.save(); ctx.scale(1, 1); ctx.fillText("D", 1, -44.8); ctx.restore();
+  } else if (k === "topper") {
+    ctx.fillStyle = "#101014"; ctx.beginPath(); ctx.rect(-8.6, -62, 17.2, 21); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#c0262d"; ctx.fillRect(-8.6, -47, 17.2, 4);
+    ctx.fillStyle = "#101014"; ctx.beginPath(); ctx.ellipse(0, -41, 15.6, 3.8, 0, 0, 6.3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#2a2a33"; ctx.beginPath(); ctx.ellipse(0, -62, 8.6, 2.2, 0, 0, 6.3); ctx.fill(); ctx.stroke();
+  } else if (k === "santa") {
+    ctx.fillStyle = "#d5222b"; ctx.beginPath(); ctx.moveTo(-13.4, -39); ctx.quadraticCurveTo(-12, -56, 2, -57); ctx.quadraticCurveTo(14, -55, 17, -45); ctx.lineTo(13.6, -39); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(0, -39, 14.8, 3.4, 0, 0, 6.3); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(17.4, -44, 3.2, 0, 6.3); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+// питомцы: рисуются в мире, (x, y) = точка на земле под питомцем
+function spPetDraw(ctx, key, x, y, ts, f) {
+  const OL = "#140d0c", bl = (ts % 3200) > 3050, t = ts / 1000;
+  ctx.save(); ctx.translate(x, y); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.lineWidth = 1.3; ctx.strokeStyle = OL;
+  ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(0, 1, 8, 2.6, 0, 0, 6.3); ctx.fill();
+  const eyes = (ey, dx, r, col) => { ctx.fillStyle = col || "#17120f"; for (const s of [-1, 1]) { ctx.beginPath(); if (bl) { ctx.moveTo(s * dx - r, ey); ctx.lineTo(s * dx + r, ey); ctx.stroke(); } else { ctx.arc(s * dx, ey, r, 0, 6.3); ctx.fill(); } } };
+  if (key === "bread") {
+    const sq = 1 + Math.sin(t * 3) * 0.03;
+    ctx.scale(1 / sq, sq); ctx.fillStyle = "#e0a85a"; ctx.beginPath(); ctx.moveTo(-8, -1); ctx.quadraticCurveTo(-10, -13, -3, -14); ctx.quadraticCurveTo(0, -16, 3, -14); ctx.quadraticCurveTo(10, -13, 8, -1); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f3cf8e"; ctx.beginPath(); ctx.ellipse(0, -7, 6.2, 5, 0, 0, 6.3); ctx.fill();
+    eyes(-8, 2.6, 0.95); ctx.fillStyle = "rgba(240,110,110,.6)"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 4.4, -5.6, 1.1, 0, 6.3); ctx.fill(); }
+    ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(0, -6.2, 1.1, 0.2, 2.9); ctx.stroke();
+  } else if (key === "snowball") {
+    ctx.fillStyle = "#f4f9ff"; ctx.beginPath(); ctx.arc(0, -6, 6.4, 0, 6.3); ctx.fill(); ctx.stroke();
+    eyes(-6.6, 2.2, 0.85); ctx.fillStyle = "#ff8a3c"; ctx.beginPath(); ctx.moveTo(0, -5.4); ctx.lineTo(3.4, -4.8); ctx.lineTo(0, -4); ctx.closePath(); ctx.fill();
+  } else if (key === "ball") {
+    const hop = Math.abs(Math.sin(t * 3)) * 2.2; ctx.translate(0, -hop);
+    ctx.fillStyle = "#e9c28c"; ctx.beginPath(); ctx.arc(0, -6.4, 6.8, 0, 6.3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#8a5a32"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 5.8, -10.6, 2.2, 3.6, s * 0.5, 0, 6.3); ctx.fill(); ctx.stroke(); }
+    eyes(-7, 2.4, 0.9); ctx.fillStyle = "#17120f"; ctx.beginPath(); ctx.ellipse(0, -4.8, 1.2, 0.9, 0, 0, 6.3); ctx.fill();
+  } else if (key === "kitten") {
+    const tail = Math.sin(t * 3.2) * 0.5;
+    ctx.strokeStyle = "#6e6a70"; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-6, -4); ctx.quadraticCurveTo(-13, -6 + tail * 8, -11, -13 + tail * 4); ctx.stroke();
+    ctx.strokeStyle = OL; ctx.lineWidth = 1.3; ctx.fillStyle = "#9b979e"; ctx.beginPath(); ctx.ellipse(0, -4.6, 7.4, 4.6, 0, 0, 6.3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#6e6a70"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 2.2, -9); ctx.lineTo(s * 2.2, -5.6); ctx.stroke(); }
+    ctx.fillStyle = "#a9a5ac"; ctx.beginPath(); ctx.arc(5, -9.4, 4.6, 0, 6.3); ctx.fill(); ctx.stroke();
+    for (const s of [-1, 1]) { ctx.fillStyle = "#a9a5ac"; ctx.beginPath(); ctx.moveTo(5 + s * 4.2, -11); ctx.lineTo(5 + s * 3.6, -16); ctx.lineTo(5 + s * 0.8, -13); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    ctx.save(); ctx.translate(5, 0); eyes(-9.8, 1.9, 0.8, "#3c9a4a"); ctx.restore(); ctx.fillStyle = "#e58a98"; ctx.beginPath(); ctx.arc(5.6, -8, 0.8, 0, 6.3); ctx.fill();
+  } else if (key === "flame") {
+    const h = (ts / 10) % 360, w = Math.sin(t * 6) * 1.2;
+    ctx.fillStyle = "hsl(" + h + ",90%,58%)"; ctx.beginPath(); ctx.moveTo(0, -1); ctx.quadraticCurveTo(-8, -6, -3 + w, -13); ctx.quadraticCurveTo(-1, -17, 1 + w, -19); ctx.quadraticCurveTo(2, -13, 5, -11); ctx.quadraticCurveTo(8, -6, 0, -1); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "hsl(" + (h + 60) % 360 + ",95%,76%)"; ctx.beginPath(); ctx.ellipse(0, -6, 2.8, 4, 0, 0, 6.3); ctx.fill(); eyes(-7, 1.6, 0.7);
+  } else if (key === "pc") {
+    const h = (ts / 8) % 360, g = ctx.createLinearGradient(-6, 0, 6, 0); g.addColorStop(0, "hsl(" + h + ",95%,60%)"); g.addColorStop(0.5, "hsl(" + (h + 120) % 360 + ",95%,60%)"); g.addColorStop(1, "hsl(" + (h + 240) % 360 + ",95%,60%)");
+    ctx.fillStyle = "#f2f4f8"; ctx.beginPath(); ctx.rect(-5.6, -15, 11.2, 14); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = g; ctx.fillRect(-4.2, -13.6, 2, 11.2); ctx.fillRect(2.2, -13.6, 2, 11.2);
+    ctx.fillStyle = "#1c2230"; ctx.fillRect(-2, -12.4, 4, 8.6); eyes(-9, 1.1, 0.6, "#7be7ff");
+  }
+  ctx.restore();
+}
 function spChar(ctx, x, y, o) {
   const sc = o.sc || 1, f = (o.f || 1) >= 0 ? 1 : -1, mv = !!o.mv, ph = o.ph || 0;
   const sw = mv ? Math.sin(ph) : 0, bob = mv ? -Math.abs(Math.cos(ph)) * 1.8 : 0;
   const skin = SP_TONES[o.tone | 0] || SP_TONES[0], tie = SP_TIES[o.tie | 0] || SP_TIES[6];
-  const OL = "#140d0c", SUIT = "#25252d", SUIT2 = "#33333d", HAIR = "#5a3a2e", HAIR2 = "#8b5a4a";
+  const OL = "#140d0c", HAIR = "#5a3a2e", HAIR2 = "#8b5a4a", cs = o.cos || null, T = cs ? performance.now() : 0;
+  const [SUIT, SUIT2] = spSuitCols(cs && cs.suit, T);
   ctx.save(); ctx.translate(x, y); ctx.scale(sc * f, sc);
   ctx.fillStyle = "rgba(0,0,0,.30)"; ctx.beginPath(); ctx.ellipse(0, 1, 12, 4, 0, 0, 6.3); ctx.fill();
   ctx.translate(0, bob); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.lineWidth = 1.8; ctx.strokeStyle = OL;
@@ -4111,6 +4225,7 @@ function spChar(ctx, x, y, o) {
   ctx.fillStyle = tie; ctx.beginPath(); ctx.moveTo(-1.5, -23); ctx.lineTo(1.5, -23); ctx.lineTo(2.2, -14.5); ctx.lineTo(0, -10.5); ctx.lineTo(-2.2, -14.5); ctx.closePath(); ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke(); ctx.lineWidth = 1.8;
   ctx.strokeStyle = SUIT2; ctx.beginPath(); ctx.moveTo(-3.8, -24); ctx.lineTo(-1, -13); ctx.moveTo(3.8, -24); ctx.lineTo(1, -13); ctx.stroke(); ctx.strokeStyle = OL;
   ctx.fillStyle = "#8a8a94"; ctx.fillRect(-2, -10.4, 4, 1.8);
+  if (cs) { spNeck(ctx, cs, tie); spBadge(ctx, cs, f, T); }
   arm(1, sw);
   // голова
   ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(-12.2, -31, 2.8, 0, 6.3); ctx.fill(); ctx.stroke();
@@ -4121,12 +4236,14 @@ function spChar(ctx, x, y, o) {
   ctx.fillStyle = "#fff"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 5 + 2.3, -32.2, 0.9, 0, 6.3); ctx.fill(); }
   ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(-8.2 + 1.6, -36); ctx.lineTo(-2.6 + 1.6, -34.4); ctx.moveTo(8.2 + 1.6, -36); ctx.lineTo(2.6 + 1.6, -34.4); ctx.stroke();
   ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(-0.6 + 1.6, -25.4); ctx.lineTo(1.8 + 1.6, -25.4); ctx.stroke(); ctx.lineWidth = 1.8;
+  if (cs) { spFaceDeco(ctx, cs); spVisor(ctx, cs, T); }
   // волосы: задняя часть, чёлка, пряди
   ctx.fillStyle = HAIR; ctx.beginPath();
   ctx.moveTo(-14, -30); ctx.quadraticCurveTo(-17, -43, -8, -46); ctx.quadraticCurveTo(-4, -50, 2, -47); ctx.quadraticCurveTo(9, -51, 12, -45);
   ctx.quadraticCurveTo(18, -42, 14, -30); ctx.lineTo(12.4, -35); ctx.lineTo(10.2, -39.4); ctx.lineTo(7, -34.4); ctx.lineTo(3.4, -40); ctx.lineTo(0, -35); ctx.lineTo(-3.6, -40.2);
   ctx.lineTo(-7, -34.6); ctx.lineTo(-10.4, -39); ctx.lineTo(-12.4, -34.5); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.strokeStyle = HAIR2; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-5, -44.5); ctx.quadraticCurveTo(0, -47.5, 5, -44); ctx.moveTo(-10, -41); ctx.quadraticCurveTo(-8, -44, -6, -44); ctx.stroke();
+  if (cs) spHat(ctx, cs);
   ctx.restore();
   if (o.name) {
     ctx.save(); ctx.font = "700 " + Math.round(12 * (o.nsc || 1)) + "px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.fillStyle = o.ncol || "#fff";
@@ -4206,6 +4323,7 @@ function spMenu() {
   const jn = spEl("button", "Войти по коду"); jn.className = "btn"; jn.style.cssText = "margin-top:8px;background:#2a3445;"; jn.onclick = () => { if (inp.value.trim()) go(inp.value); };
   inp.addEventListener("keydown", ev => { if (ev.key === "Enter" && inp.value.trim()) go(inp.value); });
   c.appendChild(jn); c.appendChild(msg);
+  const shb = spEl("button", "🛍 Магазин и шкаф"); shb.className = "btn"; shb.style.cssText = "margin-top:8px;background:#2a3445;"; shb.onclick = () => spShop(); c.appendChild(shb);
   c.appendChild(spEl("h3", "Открытые комнаты", "margin-top:14px;"));
   const rooms = spEl("div"); rooms.id = "sp-rooms"; c.appendChild(rooms); box.appendChild(c);
   spRooms(rooms, msg); spPollLoop();
@@ -4224,8 +4342,68 @@ async function spRooms(box, msg) {
     row.onclick = () => spJoin(r.code, msg); box.appendChild(row);
   }
 }
+// ---- магазин и шкаф ----
+const SP_ITEM_ICON = { cap: "🧢", office: "👔", bread: "🍞", topper: "🎩", new_badge: "🆕", snowball: "⚪", black_jacket: "🧥", blood_badge: "🩸", tie_suit: "🎀", santa: "🎅", cloud_visor: "☁️", ball: "🐶", kitten: "🐱", rainbow_suit: "🌈", flame: "🔥", pc: "🖥", blood_drop: "💧", nothing_badge: "▫️", rainbow_badge: "🌈", tree_badge: "🎄", metal_glasses: "🕶", potter_glasses: "👓" };
+async function spShop(tab) {
+  spStopAll(); SP.view = "shop"; SP.sig = "";
+  const box = document.getElementById("space-body"); box.innerHTML = '<div class="spinner"></div>';
+  let st; try { st = await api("/api/space/shop"); } catch (e) { box.innerHTML = ""; const c = spEl("div"); c.className = "game-card"; c.appendChild(spEl("div", e.message === "banned" ? "" : e.message, "color:#ff8a8a;")); const b = spEl("button", "← В меню"); b.className = "btn"; b.style.marginTop = "10px"; b.onclick = spMenu; c.appendChild(b); box.appendChild(c); return; }
+  const cat = st.catalog, items = cat.items, byKey = {}; for (const it of items) byKey[it.key] = it;
+  tab = tab || "wardrobe";
+  const draw = () => {
+    box.innerHTML = ""; const c = spEl("div"); c.className = "game-card";
+    const top = spEl("div", null, "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;");
+    const back = spEl("button", "← Меню"); back.className = "btn"; back.style.cssText = "width:auto;padding:6px 12px;background:#2a3445;"; back.onclick = spMenu;
+    top.appendChild(back); top.appendChild(spEl("div", "👔 " + st.ties + "   ⭐ " + st.stars, "font-weight:800;font-size:15px;")); c.appendChild(top);
+    const pv = document.createElement("canvas"); pv.width = 200; pv.height = 140; pv.style.cssText = "width:200px;height:140px;display:block;margin:0 auto 8px;background:#101826;border-radius:12px;"; c.appendChild(pv);
+    const tabs = spEl("div", null, "display:flex;gap:6px;margin-bottom:8px;");
+    for (const [k, l] of [["wardrobe", "👕 Шкаф"], ["shop", "🛍 Магазин"]]) { const b = spEl("button", l); b.className = "btn"; b.style.cssText = "flex:1;" + (tab === k ? "" : "background:#2a3445;"); b.onclick = () => { tab = k; draw(); }; tabs.appendChild(b); }
+    c.appendChild(tabs);
+    const msg = spEl("div", "", "min-height:16px;font-size:13px;color:#ff8a8a;margin:4px 0;"); c.appendChild(msg);
+    const act = async (path, body) => { try { const r = await api(path, { method: "POST", body: JSON.stringify(body) }); const keep = st.catalog; st = Object.assign(r, { catalog: keep }); draw(); } catch (e) { if (e.message !== "banned") { msg.textContent = e.message; } } };
+    if (tab === "wardrobe") {
+      for (const sl of cat.slots) {
+        const own = items.filter(i => i.slot === sl.slot && st.owned.includes(i.key)); if (!own.length) continue;
+        c.appendChild(spEl("div", sl.name, "font-size:12px;color:#8fa0b3;margin:8px 0 4px;"));
+        const row = spEl("div", null, "display:flex;flex-wrap:wrap;gap:6px;");
+        const none = spEl("button", "✕ Нет"); none.className = "btn"; none.style.cssText = "width:auto;padding:6px 10px;" + (st.equipped[sl.slot] ? "background:#2a3445;" : ""); none.onclick = () => act("/api/space/shop/equip", { slot: sl.slot, item: null }); row.appendChild(none);
+        for (const i of own) { const b = spEl("button", (SP_ITEM_ICON[i.key] || "•") + " " + i.name); b.className = "btn"; b.style.cssText = "width:auto;padding:6px 10px;" + (st.equipped[sl.slot] === i.key ? "" : "background:#2a3445;"); b.onclick = () => act("/api/space/shop/equip", { slot: sl.slot, item: i.key }); row.appendChild(b); }
+        c.appendChild(row);
+      }
+    } else {
+      for (const [sk, sdef] of Object.entries(cat.sets)) {
+        if (!sdef.shop) continue;
+        const opened = sk in st.sets;
+        c.appendChild(spEl("h3", sdef.name + (opened ? " · " + (st.sets[sk] | 0) + " " + sdef.currency : ""), "margin:10px 0 4px;"));
+        if (!opened) {
+          c.appendChild(spEl("div", "Открой набор за галстуки, и за каждую игру будут капать «" + sdef.currency + "». На них покупаются предметы набора. Активен один набор.", "font-size:12px;color:#9fb0c0;margin-bottom:6px;"));
+          const b = spEl("button", "🎁 Открыть за " + sdef.price_ties + " 👔"); b.className = "btn"; b.disabled = st.ties < sdef.price_ties; b.onclick = () => act("/api/space/shop/open_set", { set: sk }); c.appendChild(b);
+        } else {
+          const on = st.active_set === sk;
+          c.appendChild(spEl("div", on ? "✅ Набор активен: «" + sdef.currency + "» капают после каждой игры." : "Набор не активен: «" + sdef.currency + "» не капают.", "font-size:12px;color:#9fb0c0;margin-bottom:6px;"));
+          const b = spEl("button", on ? "Выключить набор" : "Сделать активным"); b.className = "btn"; b.style.cssText = "background:#2a3445;margin-bottom:6px;"; b.onclick = () => act("/api/space/shop/active", { set: on ? null : sk }); c.appendChild(b);
+        }
+        for (const i of items.filter(q => q.set === sk)) {
+          const has = st.owned.includes(i.key);
+          const row = spEl("div", null, "display:flex;justify-content:space-between;align-items:center;background:#17212b;border-radius:10px;padding:7px 10px;margin-top:5px;");
+          row.appendChild(spEl("span", (SP_ITEM_ICON[i.key] || "•") + " " + i.name + " · " + cat.slots.find(q => q.slot === i.slot).name, "font-size:13px;"));
+          if (has) row.appendChild(spEl("span", "✔ куплено", "font-size:12px;color:#5ecb7a;"));
+          else { const b = spEl("button", i.price + " " + sdef.currency); b.className = "btn"; b.style.cssText = "width:auto;padding:5px 10px;"; b.disabled = !opened || (st.sets[sk] | 0) < i.price; b.onclick = () => act("/api/space/shop/buy", { item: i.key }); row.appendChild(b); }
+          c.appendChild(row);
+        }
+      }
+      c.appendChild(spEl("div", "Бесплатно с самого начала: кепка с логотипом, офисный костюм. Звёзды ⭐ пока ни на что не тратятся.", "font-size:12px;color:#7e8b99;margin-top:10px;"));
+    }
+    box.appendChild(c);
+    // предпросмотр: персонаж с надетым и питомцем
+    const pc = pv.getContext("2d"), pet = st.equipped.pet; let ph = 0, last = 0;
+    const paint = (ts) => { pc.clearRect(0, 0, 200, 140); if (pet) spPetDraw(pc, pet, 60, 122, ts); spChar(pc, 110, 128, { tone: 1, tie: 0, cos: st.equipped, f: 1, sc: 2, mv: false, ph }); };
+    if (grLite()) paint(0); else { const loop = (ts) => { if (SP.view !== "shop" || !spActive() || !pv.isConnected) { SP.prevRaf = 0; return; } paint(ts); SP.prevRaf = requestAnimationFrame(loop); }; SP.prevRaf = requestAnimationFrame(loop); }
+  };
+  draw();
+}
 // ---- лобби ----
-function spSmallChar(canvas, p, mv) { const c = canvas.getContext("2d"); c.clearRect(0, 0, canvas.width, canvas.height); spChar(c, canvas.width / 2, canvas.height - 8, { tone: p.tone, tie: p.tie, f: 1, sc: 1.1, mv: !!mv, ph: 0 }); }
+function spSmallChar(canvas, p, mv) { const c = canvas.getContext("2d"); c.clearRect(0, 0, canvas.width, canvas.height); spChar(c, canvas.width / 2, canvas.height - 8, { tone: p.tone, tie: p.tie, cos: p.cos, f: 1, sc: 1.1, mv: !!mv, ph: 0 }); }
 // ---- карта лобби (0.3): ангар станции, персонажи комнаты бродят по нему ----
 const SPL = { W: 720, H: 300, x0: 60, x1: 660, y0: 158, y1: 282 };
 function spLobbyBg() {
@@ -4287,14 +4465,14 @@ function spSceneDraw(cv, players, me) {
   const c = cv.getContext("2d"), k = cv.width / SPL.W; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(SP.lobbyBg, 0, 0, cv.width, cv.height); c.setTransform(k, 0, 0, k, 0, 0);
   const pos = SP.lobbyPos, list = players.map(p => ({ p, e: pos.get(p.id) })).filter(o => o.e).sort((a, b) => a.e.y - b.e.y);
   for (const { p, e } of list) {
-    spChar(c, e.x, e.y, { tone: p.tone, tie: p.tie, f: e.f, mv: e.mv, ph: e.ph, sc: 0.95 });
+    spChar(c, e.x, e.y, { tone: p.tone, tie: p.tie, cos: p.cos, f: e.f, mv: e.mv, ph: e.ph, sc: 0.95 });
     c.font = "700 11px system-ui,sans-serif"; c.textAlign = "center"; c.lineWidth = 3; c.strokeStyle = "rgba(10,16,34,.85)"; c.fillStyle = p.id === me ? "#9fd4ff" : "#fff";
     const nm = (p.host ? "👑 " : "") + p.name; c.strokeText(nm, e.x, e.y + 14); c.fillText(nm, e.x, e.y + 14);
   }
 }
 function spLobby(st) {
   SP.view = "lobby";
-  const sig = JSON.stringify([st.code, st.public, st.host, st.min, st.players.map(p => [p.id, p.name, p.tone, p.tie, p.host])]);
+  const sig = JSON.stringify([st.code, st.public, st.host, st.min, st.players.map(p => [p.id, p.name, p.tone, p.tie, p.host, p.cos])]);
   if (sig === SP.sig) { spPollLoop(); return; }
   SP.sig = sig; spStopAll(); SP.view = "lobby";
   const box = document.getElementById("space-body"); box.innerHTML = "";
@@ -4357,8 +4535,8 @@ function spLobby(st) {
   const loop = (ts) => { if (SP.view !== "lobby" || !spActive() || !pv.isConnected) { SP.prevRaf = 0; return; }
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; ph += dt * 9; pc.clearRect(0, 0, 110, 130);
     spSceneUpdate(st.players, dt, false); spSceneDraw(scene, st.players, st.me);
-    spChar(pc, 55, 118, { tone: me.tone, tie: me.tie, f: Math.sin(ph / 6) > 0 ? 1 : -1, sc: 2.1, mv: true, ph }); SP.prevRaf = requestAnimationFrame(loop); };
-  if (!grLite()) SP.prevRaf = requestAnimationFrame(loop); else { spChar(pc, 55, 118, { tone: me.tone, tie: me.tie, f: 1, sc: 2.1 }); spSceneUpdate(st.players, 0, true); spSceneDraw(scene, st.players, st.me); }
+    spChar(pc, 55, 118, { tone: me.tone, tie: me.tie, cos: me.cos, f: Math.sin(ph / 6) > 0 ? 1 : -1, sc: 2.1, mv: true, ph }); SP.prevRaf = requestAnimationFrame(loop); };
+  if (!grLite()) SP.prevRaf = requestAnimationFrame(loop); else { spChar(pc, 55, 118, { tone: me.tone, tie: me.tie, cos: me.cos, f: 1, sc: 2.1 }); spSceneUpdate(st.players, 0, true); spSceneDraw(scene, st.players, st.me); }
   spPollLoop();
 }
 async function spLook(body) { try { spApply(await api("/api/space/look", { method: "POST", body: JSON.stringify(body) })); } catch (e) { if (e.message !== "banned") alert(e.message); } }
@@ -4527,7 +4705,7 @@ function spAnimate(ctx, ts, lite) {
 }
 // Живой, призрак и тело: призрак полупрозрачный и парит, тело лежит.
 function spActor(ctx, x, y, o, ts) {
-  if (o.dead) { ctx.save(); ctx.translate(x, y + 2); ctx.rotate((o.f >= 0 ? 1 : -1) * Math.PI / 2); spChar(ctx, 0, 8, { tone: o.tone, tie: o.tie, f: 1, sc: 1 }); ctx.restore();
+  if (o.dead) { ctx.save(); ctx.translate(x, y + 2); ctx.rotate((o.f >= 0 ? 1 : -1) * Math.PI / 2); spChar(ctx, 0, 8, { tone: o.tone, tie: o.tie, cos: o.cos, f: 1, sc: 1 }); ctx.restore();
     ctx.fillStyle = "#c0262d"; ctx.beginPath(); ctx.ellipse(x + 6, y + 14, 12, 4, 0, 0, 6.3); ctx.fill(); return; }
   if (o.ghost) { ctx.save(); ctx.globalAlpha = 0.5; spChar(ctx, x, y - 6 - Math.sin(ts / 420 + x) * 3, Object.assign({}, o, { mv: false })); ctx.restore(); return; }
   spChar(ctx, x, y, o);
@@ -4704,15 +4882,36 @@ function spDraw(G, ts) {
   const list = [];
   for (const b of G.bodies) list.push({ y: b.y - 1, body: b });
   list.push({ y: G.y, me: true }); for (const [id, e] of G.others) list.push({ y: e.y, id, e });
+  // питомцы: идут за хозяином, после смерти остаются на месте (если выгнали голосованием, садятся у кнопки)
+  G.pets = G.pets || new Map();
+  const dtp = Math.min(0.1, (ts - (G.petT || ts)) / 1000); G.petT = ts;
+  for (const [id, pr] of G.roster) {
+    const pk = pr.cos && pr.cos.pet; if (!pk) { G.pets.delete(id); continue; }
+    const mine = id === SP.st.me, oe = G.others.get(id);
+    let ps = G.pets.get(id);
+    if (!ps) { if (!mine && !oe) continue; const px = mine ? G.x : oe.x, py = mine ? G.y : oe.y; ps = { x: px - 22, y: py + 4, dead: false, btn: null }; G.pets.set(id, ps); }
+    const alive = mine ? G.alive : pr.alive !== false;
+    if (!alive && !ps.dead) { ps.dead = true; const bt = SP.map && SP.map.button; ps.btn = !G.bodies.some(b => b.uid === id) && G.state === "meeting" && bt ? [bt[0] + (id % 5) * 14 - 28, bt[1] + 26] : null; }
+    if (alive && ps.dead) { ps.dead = false; ps.btn = null; }
+    if (ps.dead) { if (ps.btn) { const k = 1 - Math.exp(-3 * dtp); ps.x += (ps.btn[0] - ps.x) * k; ps.y += (ps.btn[1] - ps.y) * k; } }
+    else if (mine || oe) {
+      const px = mine ? G.x : oe.x, py = mine ? G.y : oe.y, dx = px - ps.x, dy = py + 4 - ps.y, d = Math.hypot(dx, dy);
+      if (d > 200) { ps.x = px - 22; ps.y = py + 4; } else if (d > 26) { const k = 1 - Math.exp(-5 * dtp); ps.x += dx / d * (d - 26) * k; ps.y += dy / d * (d - 26) * k; }
+    } else continue;
+    if (!ps.dead && !mine && !oe) continue;
+    if (G.alive && ps.dead && !mine && Math.hypot(ps.x - G.x, ps.y - G.y) > ((SP.st && SP.st.vis) || SP.map.vis)) continue;
+    list.push({ y: ps.y + 1, pet: pk, ps });
+  }
   list.sort((a, b) => a.y - b.y);
   const me = G.roster.get(SP.st.me) || {};
   for (const it of list) {
-    if (it.body) { spActor(ctx, it.body.x, it.body.y + 10, { dead: true, tone: it.body.tone, tie: it.body.tie, f: 1 }, ts); continue; }
+    if (it.pet) { spPetDraw(ctx, it.pet, it.ps.x, it.ps.y + 10, ts); continue; }
+    if (it.body) { spActor(ctx, it.body.x, it.body.y + 10, { dead: true, tone: it.body.tone, tie: it.body.tie, cos: (G.roster.get(it.body.uid) || {}).cos, f: 1 }, ts); continue; }
     if (it.me) { if (SP.st.vent) { ctx.save(); ctx.globalAlpha = 0.5; ctx.strokeStyle = "#ffd34a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(G.x, G.y, 30, 18, 0, 0, 6.3); ctx.stroke(); ctx.restore(); continue; }
-      spActor(ctx, G.x, G.y + 10, { tone: me.tone, tie: me.tie, f: G.f, mv: G.mv, ph: G.ph, name: me.name, ghost: !G.alive }, ts); continue; }
+      spActor(ctx, G.x, G.y + 10, { tone: me.tone, tie: me.tie, cos: me.cos, f: G.f, mv: G.mv, ph: G.ph, name: me.name, ghost: !G.alive }, ts); continue; }
     const p = G.roster.get(it.id) || {}, e = it.e;
     if (e.vent && !e.pop) ctx.globalAlpha = 0.4;
-    spActor(ctx, e.x, e.y + 10, { tone: p.tone, tie: p.tie, f: e.f, mv: e.mv, ph: e.ph, name: p.name, ghost: e.g, ncol: p.role === "traitor" ? "#ff7b7b" : null }, ts); ctx.globalAlpha = 1;
+    spActor(ctx, e.x, e.y + 10, { tone: p.tone, tie: p.tie, cos: p.cos, f: e.f, mv: e.mv, ph: e.ph, name: p.name, ghost: e.g, ncol: p.role === "traitor" ? "#ff7b7b" : null }, ts); ctx.globalAlpha = 1;
     if (e.pop) spPuff(ctx, e.x, e.y + 6, ts);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -4909,7 +5108,7 @@ function spProgress(st) {
 // ---- собрание ----
 function spMiniChar(p, dead) {
   const cv = document.createElement("canvas"); cv.width = 56; cv.height = 64; cv.style.cssText = "width:56px;height:64px;" + (dead ? "opacity:.4;filter:grayscale(1);" : "");
-  spChar(cv.getContext("2d"), 28, 56, { tone: p.tone, tie: p.tie, f: 1, sc: 1.05 }); return cv;
+  spChar(cv.getContext("2d"), 28, 56, { tone: p.tone, tie: p.tie, cos: p.cos, f: 1, sc: 1.05 }); return cv;
 }
 function spMeetShow(st) {
   const root = document.getElementById("sp-meet"); root.style.display = "flex"; document.getElementById("sp-end").style.display = "none";
@@ -4976,7 +5175,7 @@ function spMeetSub(st) {
 async function spVote(target) { try { spApply(await api("/api/space/vote", { method: "POST", body: JSON.stringify({ target }) })); } catch (e) { if (e.message !== "banned") spToast(e.message, 1800); } }
 function spEndShow(st) {
   const root = document.getElementById("sp-end"); root.style.display = "flex"; document.getElementById("sp-meet").style.display = "none";
-  const sig = JSON.stringify([st.winner, st.host, st.players.map(p => [p.id, p.role, p.sub, p.alive])]); if (root.dataset.sig === sig) return; root.dataset.sig = sig; root.innerHTML = "";
+  const sig = JSON.stringify([st.winner, st.host, st.players.map(p => [p.id, p.role, p.sub, p.alive]), st.reward]); if (root.dataset.sig === sig) return; root.dataset.sig = sig; root.innerHTML = "";
   const crew = st.winner === "crew", jest = st.winner === "jester", lon = st.winner === "loner";
   root.appendChild(spEl("div", lon ? "🐺 Победил Одиночка!" : jest ? "🃏 Победил Шут!" : crew ? "🎉 Экипаж победил!" : "🔪 Победили саботажники!", "font-size:24px;font-weight:800;text-align:center;margin-bottom:4px;color:" + (lon ? "#ffb347" : jest ? "#c9a0ff" : crew ? "#5ecb7a" : "#ff7b7b") + ";"));
   root.appendChild(spEl("div", lon ? "Он выполнил свою цель в одиночку." : jest ? "Его изгнали голосованием, как он и хотел." : st.free ? "Тестовая игра: победа не проверялась." : (crew ? (st.by_tasks ? "Экипаж выполнил все задания." : "Все саботажники найдены.") : (st.reason === "reactor" ? "Реактор взорвался: его не успели починить." : "Саботажников теперь не меньше, чем экипажа.")), "font-size:13px;color:#9fb0c0;text-align:center;margin-bottom:10px;"));
@@ -4990,6 +5189,7 @@ function spEndShow(st) {
     card.appendChild(info); grid.appendChild(card);
   }
   root.appendChild(grid);
+  if (st.reward) root.appendChild(spEl("div", "Награда за игру: +" + (st.reward | 0) + " 👔", "margin-top:10px;font-weight:800;color:#ffd34a;"));
   const b1 = spEl("button", st.host ? "В лобби" : "Ждём хоста…"); b1.className = "btn"; b1.style.cssText = "margin-top:12px;max-width:420px;"; b1.disabled = !st.host;
   b1.onclick = async () => { try { spApply(await api("/api/space/stop", { method: "POST", body: "{}" })); } catch (e) { if (e.message !== "banned") alert(e.message); } };
   const b2 = spEl("button", "Выйти из комнаты"); b2.className = "btn"; b2.style.cssText = "margin-top:8px;max-width:420px;background:#3a2530;"; b2.onclick = spLeaveRoom;
@@ -5714,6 +5914,13 @@ async function loadAdminGame() {
       chatRow.appendChild(b);
     }
     chatCard.appendChild(chatRow); box.appendChild(chatCard);
+    const gCard = document.createElement("div"); gCard.className = "report-card";
+    gCard.innerHTML = '<div class="report-reason">👔 Выдать галстуки / звёзды Space Station</div><div class="report-body">ID игрока, число (можно минус). Звёзды пока ни на что не тратятся.</div>';
+    const gRow = document.createElement("div"); gRow.style.cssText = "margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;";
+    const gi = []; for (const ph of ["ID", "👔", "⭐"]) { const i = document.createElement("input"); i.type = "number"; i.placeholder = ph; i.style.cssText = "width:80px;"; gRow.appendChild(i); gi.push(i); }
+    const gb = document.createElement("button"); gb.className = "admin-btn"; gb.textContent = "Выдать";
+    gb.onclick = async () => { try { const r = await api("/api/admin/space/grant", { method: "POST", body: JSON.stringify({ user_id: parseInt(gi[0].value, 10), ties: parseInt(gi[1].value, 10) || 0, stars: parseInt(gi[2].value, 10) || 0 }) }); showToast("Теперь: 👔 " + parseInt(r.ties, 10) + " ⭐ " + parseInt(r.stars, 10)); } catch (e) { alert(e.message); } };
+    gRow.appendChild(gb); gCard.appendChild(gRow); box.appendChild(gCard);
     const spCard = document.createElement("div"); spCard.className = "report-card";
     spCard.innerHTML = '<div class="report-reason">🚀 Чат Space Station (журнал)</div><div class="report-body">Сообщения собраний хранятся 30 дней. Выгрузка в txt.</div>';
     const spRow = document.createElement("div"); spRow.style.marginTop = "8px";
