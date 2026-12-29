@@ -68,6 +68,7 @@ import captcha
 import game_world
 import game_chatlog
 import space_chat
+import space_shop
 import rainbow
 import daily
 import tgbot
@@ -79,6 +80,7 @@ import vnumbers
 import tg_game
 import diogame
 import space
+space.REWARD_ROLL = space_shop.roll_reward
 import dg
 import orgs
 import emoji
@@ -2134,6 +2136,7 @@ def api_space_state():
     if err: return err
     if not check_rate_limit(f"spstate_{user['id']}", 120, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
     st = space.state(user["id"])
+    _sp_flush()
     return jsonify(st if st else {"in_lobby": False})
 
 @app.route("/api/space/create", methods=["POST"])
@@ -2143,6 +2146,7 @@ def api_space_create():
     if not check_rate_limit(f"spcreate_{user['id']}", 10, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
     code, e = space.create(user["id"], _sp_name(user), json_body().get("public") is True)
     if e: return jsonify({"error": e}), 400
+    _sp_cos(user)
     return jsonify(space.state(user["id"]))
 
 @app.route("/api/space/join", methods=["POST"])
@@ -2152,13 +2156,25 @@ def api_space_join():
     if not check_rate_limit(f"spjoin_{user['id']}", 20, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
     code, e = space.join(user["id"], _sp_name(user), str_field(json_body(), "code")[:12])
     if e: return jsonify({"error": e}), 400
+    _sp_cos(user)
     return jsonify(space.state(user["id"]))
+
+def _sp_flush():
+    """Начисляет награды за закончившиеся матчи (галстуки и единицы набора) фоновым потоком."""
+    try: space_shop.credit_async(space.pop_payouts())
+    except Exception as e: print(f"[space_shop] flush: {e!r}")
+
+def _sp_cos(user):
+    """Кладёт в комнату надетое игроком (читается из базы один раз при входе)."""
+    try: space.set_cos(user["id"], space_shop.loadout(user["id"], user.get("role")))
+    except Exception as e: print(f"[space_shop] cos: {e!r}")
 
 def _sp_act(fn, limit=60):
     user, err = _sp_user()
     if err: return err
     if not check_rate_limit(f"spact_{user['id']}", limit, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
     st, e = fn(user)
+    _sp_flush()
     return (jsonify({"error": e}), 400) if e else jsonify(st)
 
 @app.route("/api/space/look", methods=["POST"])
@@ -2255,7 +2271,63 @@ def api_space_tick():
     if not check_rate_limit(f"sptick_{user['id']}", 420, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
     d = json_body()
     st = space.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")))
+    _sp_flush()
     return jsonify(st if st else {"in_lobby": False})
+
+# ---------- Space Station 0.8: магазин (space_shop.py, миграция 20261229) ----------
+def _sp_shop(fn, limit=60):
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"spshop_{user['id']}", limit, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    try: st, e = fn(user)
+    except Exception as ex:
+        print(f"[space_shop] {ex!r}"); return jsonify({"error": "Магазин пока недоступен"}), 503
+    if e: return jsonify({"error": e}), 400
+    return jsonify(st)
+
+@app.route("/api/space/shop")
+def api_space_shop():
+    def go(u):
+        st = space_shop.state(u["id"], u.get("role")); st["catalog"] = space_shop.catalog()
+        return st, None
+    return _sp_shop(go)
+
+@app.route("/api/space/shop/buy", methods=["POST"])
+def api_space_shop_buy():
+    return _sp_shop(lambda u: space_shop.buy(u["id"], u.get("role"), str_field(json_body(), "item")[:30]), 20)
+
+@app.route("/api/space/shop/open_set", methods=["POST"])
+def api_space_shop_open_set():
+    return _sp_shop(lambda u: space_shop.open_set(u["id"], u.get("role"), str_field(json_body(), "set")[:20]), 10)
+
+@app.route("/api/space/shop/active", methods=["POST"])
+def api_space_shop_active():
+    d = json_body(); key = str_field(d, "set")[:20] if isinstance(d.get("set"), str) else None
+    return _sp_shop(lambda u: space_shop.set_active(u["id"], u.get("role"), key or None), 20)
+
+@app.route("/api/space/shop/equip", methods=["POST"])
+def api_space_shop_equip():
+    d = json_body(); item = str_field(d, "item")[:30] if isinstance(d.get("item"), str) else None
+    def go(u):
+        st, e = space_shop.equip(u["id"], u.get("role"), str_field(d, "slot")[:10], item or None)
+        if not e: space.set_cos(u["id"], st["equipped"])
+        return st, e
+    return _sp_shop(go, 60)
+
+@app.route("/api/admin/space/grant", methods=["POST"])
+def api_admin_space_grant():
+    owner = require_owner()
+    if not owner: return jsonify({"error": "Нет доступа"}), 403
+    if not check_rate_limit(f"spgrant_{owner['id']}", 30, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    d = json_body(); uid = to_int(d.get("user_id")); ties = to_int(d.get("ties"), 0); stars = to_int(d.get("stars"), 0)
+    if not uid or uid <= 0: return jsonify({"error": "Нужен ID игрока"}), 400
+    if abs(ties) > 1_000_000 or abs(stars) > 1_000_000 or (ties == 0 and stars == 0): return jsonify({"error": "Укажи галстуки и/или звёзды (до 1 000 000)"}), 400
+    try: res, e = space_shop.grant(uid, ties, stars)
+    except Exception as ex:
+        print(f"[space_shop] grant: {ex!r}"); return jsonify({"error": "Магазин недоступен (применена ли миграция 20261229?)"}), 503
+    if e: return jsonify({"error": e}), 400
+    print(f"[space_shop] owner {owner['id']} выдал игроку {uid}: {ties} галстуков, {stars} звёзд")
+    return jsonify(res)
 
 # ---------- Dio Game (@Games): угадай по фото и фактам (diogame.py) ----------
 def _dg_user():

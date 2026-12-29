@@ -187,7 +187,7 @@ def step(x, y, dx, dy, dt, doors=()):
 # ---------------- лобби ----------------
 class Player:
     __slots__ = ("uid", "name", "tone", "tie", "x", "y", "face", "mv", "last", "last_move", "role", "alive", "ejected",
-                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop", "sub", "used", "shield", "kills", "warden", "note")
+                 "kill_at", "meetings", "voted", "tasks", "cur", "vent", "pop", "sub", "used", "shield", "kills", "warden", "note", "cos")
 
     def __init__(self, uid, name, tie):
         self.uid = uid; self.name = name; self.tone = 0; self.tie = tie
@@ -196,7 +196,7 @@ class Player:
         self.role = None; self.alive = True; self.ejected = False; self.kill_at = 0.0; self.meetings = MEETINGS; self.voted = None
         self.vent = None; self.pop = 0.0         # люк: id люка, где сидит саботажник; pop: до какого времени его выдаёт вспышка
         self.tasks = []; self.cur = None      # tasks: [{kind, done}], cur: {kind, secret, t0} (открытое задание)
-        self.kills = [0, 0]; self.warden = False; self.note = None   # kills: убито [предателей, мирных] (Одиночка); warden: копирует роли; note: разовое сообщение о смене роли
+        self.cos = {}; self.kills = [0, 0]; self.warden = False; self.note = None   # kills: убито [предателей, мирных] (Одиночка); warden: копирует роли; note: разовое сообщение о смене роли
         self.sub = None; self.used = False; self.shield = False   # особая роль, способность потрачена, щит (Медик / Выживший)
 
 
@@ -220,6 +220,7 @@ class Lobby:
         self.chat_seq = 0
         self.winner = None
         self.reason = None; self.jester = None
+        self.t_start = 0.0; self.settled = False; self.pay = {}     # награда за матч: выдаётся один раз после конца игры
         self.sab = _new_sab()
 
     def free_tie(self):
@@ -576,11 +577,41 @@ def _advance(lb, now):
     if m["stage"] == "result" and now - m["stage_t"] >= RESULT: _end_meeting(lb, now)
 
 
+REWARD_ROLL = None     # server.py подставляет space_shop.roll_reward: () -> (галстуки, единицы); пока None, наград нет
+MIN_MATCH_SEC = 45
+_PAYOUTS = []          # [(uid, галстуки, единицы)]: ждут начисления сервером (pop_payouts)
+
+
+def _settle(lb, now):
+    """Один раз после конца настоящей игры (не тестовой, не короче MIN_MATCH_SEC): каждому оставшемуся игроку случайная награда."""
+    if lb.settled: return
+    lb.settled = True
+    if lb.free or not REWARD_ROLL or now - lb.t_start < MIN_MATCH_SEC: return
+    for uid in lb.players:
+        ties, units = REWARD_ROLL()
+        lb.pay[uid] = (ties, units); _PAYOUTS.append((uid, ties, units))
+
+
+def pop_payouts():
+    with _LOCK:
+        out = list(_PAYOUTS); _PAYOUTS.clear(); return out
+
+
+def set_cos(uid, cos):
+    """Надетое игроком (уже проверено магазином): видят все в комнате."""
+    with _LOCK:
+        lb = _lobby_of(uid)
+        if not lb or uid not in lb.players: return False
+        lb.players[uid].cos = dict(cos or {})
+        return True
+
+
 def _roster(lb, viewer=None):
     ended = lb.state == "ended"
     out = []
     for p in lb.players.values():
         d = {"id": p.uid, "name": p.name, "tone": p.tone, "tie": p.tie, "host": p.uid == lb.host, "alive": p.alive, "ej": p.ejected}
+        if p.cos: d["cos"] = p.cos
         if ended or (viewer and viewer.role == "traitor" and p.role == "traitor"):
             d["role"] = p.role; d["sub"] = p.sub
         out.append(d)
@@ -630,6 +661,8 @@ def _view(lb, uid, now):
     if lb.state == "lobby": return st
     st["role"] = me.role; st["sub"] = me.sub; st["alive"] = me.alive
     if lb.state == "ended":
+        _settle(lb, now)
+        if uid in lb.pay: st["reward"] = lb.pay[uid][0]
         st["winner"] = lb.winner; st["free"] = lb.free; st["reason"] = lb.reason
         dn, tt = _progress(lb); st["progress"] = {"done": dn, "total": tt}; st["by_tasks"] = tt > 0 and dn >= tt
         return st
@@ -800,7 +833,7 @@ def start(uid, role, force_sub=None):
             hp.role = "neutral" if force_sub in NEUTRAL_SUBS else "crew"
         for q in lb.players.values(): q.warden = q.sub == "warden"; q.kills = [0, 0]; q.note = None
         lb.jester = None
-        lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.reason = None; lb.started = now; lb.state = "playing"
+        lb.bodies = []; lb.chat = []; lb.meeting = None; lb.winner = None; lb.reason = None; lb.started = now; lb.t_start = now; lb.settled = False; lb.pay = {}; lb.state = "playing"
         lb.sab = _new_sab(); lb.sab["cd"] = now + SAB_FIRST; _vent_clear(lb)
         _assign_tasks(lb)
         _ring(lb)
@@ -813,7 +846,7 @@ def stop(uid):
         lb = _lobby_of(uid)
         if not lb: return None, "Ты не в комнате"
         if lb.host != uid: return None, "Это может только хост"
-        lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None; lb.reason = None; lb.jester = None; lb.sab = _new_sab(); _vent_clear(lb)
+        lb.state = "lobby"; lb.meeting = None; lb.bodies = []; lb.chat = []; lb.winner = None; lb.reason = None; lb.jester = None; lb.settled = False; lb.pay = {}; lb.sab = _new_sab(); _vent_clear(lb)
         for p in lb.players.values(): p.role = None; p.sub = None; p.used = False; p.shield = False; p.warden = False; p.kills = [0, 0]; p.note = None; p.alive = True; p.ejected = False; p.voted = None; p.tasks = []; p.cur = None
         return _view(lb, uid, time.time()), None
 
