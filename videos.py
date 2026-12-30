@@ -28,9 +28,14 @@ SHORT_EXTRA_DI = 5       # Di за каждую секунду сверх бес
 URL = os.environ.get("VIDEO_SUPABASE_URL", "").strip().rstrip("/")
 KEY = os.environ.get("VIDEO_SUPABASE_KEY", "").strip()
 ANON = os.environ.get("VIDEO_SUPABASE_ANON", "").strip()   # публичный (publishable/anon) ключ второго проекта: браузеру нужен для запроса загрузки
-try: MAX_MB = max(1, min(int(os.environ.get("VIDEO_MAX_MB", "50")), 500))
-except ValueError: MAX_MB = 50
-MAX_BYTES = MAX_MB * 1024 * 1024
+MB = 1024 * 1024
+try: FREE_MB = max(1, min(int(os.environ.get("VIDEO_MAX_MB", "50")), 500))      # бесплатный размер
+except ValueError: FREE_MB = 50
+try: MAX_MB = max(FREE_MB, min(int(os.environ.get("VIDEO_HARD_MB", "250")), 1000))   # больше нельзя ни за какие Di
+except ValueError: MAX_MB = max(FREE_MB, 250)
+MB_DI = 1                 # Di за каждый МБ сверх бесплатного размера
+FREE_BYTES = FREE_MB * MB
+MAX_BYTES = MAX_MB * MB
 
 _lock = threading.Lock()
 _client = None
@@ -61,6 +66,9 @@ def _ensure_bucket():
         names = [getattr(b, "name", None) or (b.get("name") if isinstance(b, dict) else None) for b in c.storage.list_buckets()]
         if BUCKET not in names:
             c.storage.create_bucket(BUCKET, options={"public": True, "file_size_limit": MAX_BYTES, "allowed_mime_types": list(MIME_EXT) + [POSTER_MIME]})
+        else:   # бакет мог быть создан со старым лимитом (50 МБ): поднимаем до текущего
+            try: c.storage.update_bucket(BUCKET, options={"public": True, "file_size_limit": MAX_BYTES, "allowed_mime_types": list(MIME_EXT) + [POSTER_MIME]})
+            except Exception as e: print(f"[videos] update_bucket {e!r}")
     except Exception as e:
         print(f"[videos] bucket {e!r}")
     _bucket_ok = True
@@ -71,6 +79,17 @@ def short_fee(duration):
     return max(0, int(duration or 0) - SHORT_FREE_SEC) * SHORT_EXTRA_DI
 
 
+def size_fee(size):
+    """Доплата в Di за размер: MB_DI за каждый начатый МБ сверх FREE_MB."""
+    size = int(size or 0)
+    return 0 if size <= FREE_BYTES else -(-(size - FREE_BYTES) // MB) * MB_DI
+
+
+def upload_fee(kind, duration, size):
+    """Полная доплата за ролик: Short по секундам плюс размер сверх бесплатного."""
+    return (short_fee(duration) if kind == "short" else 0) + size_fee(size)
+
+
 def can_upload(user): return enabled() and (user or {}).get("role") in UPLOADERS
 
 
@@ -78,11 +97,12 @@ def public_url(path):
     return _vc().storage.from_(BUCKET).get_public_url(path) if path else None
 
 
-def upload_slot(uid, mime, size, with_poster=True):
+def upload_slot(uid, mime, size, with_poster=True, kind="video"):
     """Подписанные ссылки для прямой загрузки из браузера. Возвращает (данные, ошибка)."""
     if mime not in MIME_EXT: return None, "Только MP4 или WebM"
     if not isinstance(size, int) or size <= 0: return None, "Пустой файл"
     if size > MAX_BYTES: return None, f"Файл больше {MAX_MB} МБ"
+    if kind == "short" and size > FREE_BYTES: return None, f"Short не больше {FREE_MB} МБ"
     if not ANON: return None, "Не задан VIDEO_SUPABASE_ANON"
     _ensure_bucket()
     stem = f"u{int(uid)}/{int(time.time())}_{secrets.token_hex(6)}"
@@ -93,7 +113,7 @@ def upload_slot(uid, mime, size, with_poster=True):
     except Exception as e:
         print(f"[videos] slot {e!r}"); return None, "Хранилище видео недоступно"
     def pick(r): return {"url": r.get("signed_url") or r.get("signedUrl"), "path": r.get("path"), "token": r.get("token")}
-    return {"video": pick(v), "poster": pick(p) if p else None, "max_bytes": MAX_BYTES, "apikey": ANON}, None
+    return {"video": pick(v), "poster": pick(p) if p else None, "max_bytes": MAX_BYTES, "apikey": ANON, "fee": size_fee(size)}, None
 
 
 def _meta(path):
@@ -128,8 +148,8 @@ def fix_audio(path, mime):
     if not ff: return None
     try:
         import urllib.request
-        with urllib.request.urlopen(public_url(path), timeout=20) as r: data = r.read(MAX_BYTES + 1)
-        if not data or len(data) > MAX_BYTES: return None
+        with urllib.request.urlopen(public_url(path), timeout=20) as r: data = r.read(FREE_BYTES + 1)
+        if not data or len(data) > FREE_BYTES: return None      # большие файлы не перекодируем (память и время)
         with tempfile.TemporaryDirectory() as d:
             src, dst = os.path.join(d, "in.mp4"), os.path.join(d, "out.mp4")
             with open(src, "wb") as f: f.write(data)
@@ -140,7 +160,7 @@ def fix_audio(path, mime):
             if res.returncode != 0 or not os.path.exists(dst):
                 print(f"[videos] fix_audio ffmpeg: {res.stderr[-300:]}"); return None
             with open(dst, "rb") as f: out = f.read()
-        if not out or len(out) > MAX_BYTES: return None
+        if not out or len(out) > FREE_BYTES: return None
         _vc().storage.from_(BUCKET).update(path, out, {"content-type": "video/mp4", "cache-control": "3600"})
         print(f"[videos] звук HE-AAC перекодирован в AAC-LC: {path} {len(data)} -> {len(out)}")
         return len(out)
@@ -169,18 +189,19 @@ def create(uid, title, descr, path, poster, kind="video", duration=None, spend=N
     if m["mime"] and m["mime"] not in MIME_EXT: return None, "Неверный тип файла"
     newsize = fix_audio(path, mime)
     if newsize: m["size"] = newsize
-    fee = 0
+    fee = size_fee(m["size"])
+    if kind == "short" and m["size"] > FREE_BYTES: return None, f"Short не больше {FREE_MB} МБ"
     if kind == "short":
         real = probe(path, mime) if probe else None
         if real: duration = int(real + 0.999)   # длина из файла важнее присланной клиентом
         if duration > SHORT_MAX_SEC: return None, f"Short не длиннее {SHORT_MAX_SEC} секунд"
-        fee = short_fee(duration)
+        fee += short_fee(duration)
     if poster:
         pm = _meta(poster)
         if not pm or pm["size"] > POSTER_MAX: poster = None
     if supabase.table("videos").select("id").eq("video_path", path).limit(1).execute().data: return None, "Ролик уже добавлен"
     if fee and spend:
-        ok, err = spend(fee, f"Доплата за Short {duration} с")
+        ok, err = spend(fee, f"Доплата за ролик: {round(m['size'] / MB)} МБ" + (f", Short {duration} с" if kind == "short" else ""))
         if not ok: return None, err or "Недостаточно Di для доплаты"
     try:
         r = supabase.table("videos").insert({"author_id": uid, "title": title, "descr": descr, "video_path": path, "poster_path": poster, "mime": mime, "size": m["size"], "kind": kind, "duration": duration}).execute().data

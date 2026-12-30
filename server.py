@@ -1848,7 +1848,7 @@ def _video_guard():
 def api_videos_state():
     user = get_current_user()
     if not user: return jsonify({"error": "Не авторизован"}), 401
-    return jsonify({"enabled": videos.enabled(), "can_upload": videos.can_upload(user), "max_mb": videos.MAX_MB, "short_sec": videos.SHORT_MAX_SEC, "short_free_sec": videos.SHORT_FREE_SEC, "short_di": videos.SHORT_EXTRA_DI})
+    return jsonify({"enabled": videos.enabled(), "can_upload": videos.can_upload(user), "max_mb": videos.MAX_MB, "free_mb": videos.FREE_MB, "mb_di": videos.MB_DI, "short_sec": videos.SHORT_MAX_SEC, "short_free_sec": videos.SHORT_FREE_SEC, "short_di": videos.SHORT_EXTRA_DI})
 
 @app.route("/api/videos")
 def api_videos():
@@ -1872,8 +1872,8 @@ def _video_probe(path, mime):
     """Длина ролика из заголовка самого файла (скачиваем из хранилища; None, если не прочиталась)."""
     try:
         import urllib.request
-        with urllib.request.urlopen(videos.public_url(path), timeout=30) as r: data = r.read(videos.MAX_BYTES + 1)
-        if len(data) > videos.MAX_BYTES: return None
+        with urllib.request.urlopen(videos.public_url(path), timeout=30) as r: data = r.read(videos.FREE_BYTES + 1)
+        if len(data) > videos.FREE_BYTES: return None      # Short не больше FREE_MB, но на всякий случай не качаем больше
         return video_duration(data, "webm" if mime == "video/webm" else "mp4")
     except Exception as e:
         print(f"[videos] probe {e!r}"); return None
@@ -1885,12 +1885,13 @@ def api_video_upload_url():
     if not videos.can_upload(user): return jsonify({"error": "Пока видео загружают только владелец и разработчики"}), 403
     if not check_rate_limit(f"vidup_{user['id']}", 60, 3600): return jsonify({"error": "Слишком много загрузок, подожди"}), 429
     d = json_body()
-    if str_field(d, "kind") == "short":   # заранее: хватит ли Di на доплату (окончательно проверяется в create)
-        dur = to_int(d.get("duration"))
-        if not dur or dur < 1 or dur > videos.SHORT_MAX_SEC: return jsonify({"error": f"Short не длиннее {videos.SHORT_MAX_SEC} секунд"}), 400
-        fee = videos.short_fee(dur)
-        if fee and get_balance(user["id"]) < fee: return jsonify({"error": f"Для Short {dur} с нужно {fee} Di (сверх {videos.SHORT_FREE_SEC} с по {videos.SHORT_EXTRA_DI} Di за секунду), у тебя {get_balance(user['id'])}"}), 402
-    r, e = videos.upload_slot(user["id"], str_field(d, "mime"), to_int(d.get("size")), bool(d.get("poster", True)))
+    kind, size = ("short" if str_field(d, "kind") == "short" else "video"), to_int(d.get("size"))
+    dur = to_int(d.get("duration"))
+    if kind == "short" and (not dur or dur < 1 or dur > videos.SHORT_MAX_SEC): return jsonify({"error": f"Short не длиннее {videos.SHORT_MAX_SEC} секунд"}), 400
+    if size and size > videos.MAX_BYTES: return jsonify({"error": f"Файл больше {videos.MAX_MB} МБ"}), 400
+    fee = videos.upload_fee(kind, dur, size)   # заранее: хватит ли Di на доплату (окончательно проверяется в create)
+    if fee and get_balance(user["id"]) < fee: return jsonify({"error": f"Нужно {fee} Di (Short: {videos.SHORT_EXTRA_DI} Di за секунду сверх {videos.SHORT_FREE_SEC} с; размер: {videos.MB_DI} Di за МБ сверх {videos.FREE_MB} МБ), у тебя {get_balance(user['id'])}"}), 402
+    r, e = videos.upload_slot(user["id"], str_field(d, "mime"), size, bool(d.get("poster", True)), kind)
     return (jsonify({"error": e}), 400) if e else jsonify(r)
 
 @app.route("/api/videos/create", methods=["POST"])
@@ -2069,13 +2070,13 @@ def api_tgbot_admin_video():
         if not user or not videos.can_upload(user): return {"error": "Раздел видео не настроен или нет доступа"}
         act = str(d.get("action") or "")
         if act == "slot":
-            kind, dur = str_field(d, "kind"), to_int(d.get("duration"))
-            if kind == "short":
-                if not dur or dur < 1 or dur > videos.SHORT_MAX_SEC: return {"error": f"Short не длиннее {videos.SHORT_MAX_SEC} секунд"}
-                fee = videos.short_fee(dur)
-                if fee and get_balance(uid) < fee: return {"error": f"Для Short {dur} с нужно {fee} Di, у тебя {get_balance(uid)}"}
+            kind, dur, size = ("short" if str_field(d, "kind") == "short" else "video"), to_int(d.get("duration")), to_int(d.get("size"))
+            if kind == "short" and (not dur or dur < 1 or dur > videos.SHORT_MAX_SEC): return {"error": f"Short не длиннее {videos.SHORT_MAX_SEC} секунд"}
+            if size and size > videos.MAX_BYTES: return {"error": f"Файл больше {videos.MAX_MB} МБ"}
+            fee = videos.upload_fee(kind, dur, size)
+            if fee and get_balance(uid) < fee: return {"error": f"Нужно {fee} Di, у тебя {get_balance(uid)}"}
             if not check_rate_limit(f"vidup_{uid}", 60, 3600): return {"error": "Слишком много загрузок, подожди"}
-            r, e = videos.upload_slot(uid, str_field(d, "mime"), to_int(d.get("size")), bool(d.get("poster", True)))
+            r, e = videos.upload_slot(uid, str_field(d, "mime"), size, bool(d.get("poster", True)), kind)
             return {"error": e} if e else r
         if act == "create":
             v, e = videos.create(uid, str_field(d, "title"), str_field(d, "descr"), str_field(d, "file"), str_field(d, "poster") or None, str_field(d, "kind"), to_int(d.get("duration")),
