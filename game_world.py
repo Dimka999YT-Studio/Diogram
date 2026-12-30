@@ -304,11 +304,25 @@ class Hub:
         d = math.hypot(px - p.x, py - p.y)
         if d < 1e-6: return
         if d > sp * min(max(dt, 0.0), 4.0) * 1.35 + 30: return
-        solids = self._solids(lb); n = max(1, int(d // 8))
-        for i in range(1, n + 1):
-            f = i / n; x, y = p.x + (px - p.x) * f, p.y + (py - p.y) * f
-            cx, cy = _push_out(x, y, solids)
-            if abs(cx - x) > 0.5 or abs(cy - y) > 0.5: return
+        solids = self._solids(lb)
+
+        def seg(ax, ay, bx, by):
+            n = max(1, int(math.hypot(bx - ax, by - ay) // 8))
+            for i in range(1, n + 1):
+                f = i / n; x, y = ax + (bx - ax) * f, ay + (by - ay) * f
+                cx, cy = _push_out(x, y, solids)
+                if abs(cx - x) > 0.5 or abs(cy - y) > 0.5: return False
+            return True
+        # прямая может задеть дерево, когда клиент обходил его скольжением: пробуем и два «уголка»
+        def slide():                       # идём к точке клиента шагами, как он сам, с выталкиванием из деревьев
+            n = max(1, int(d // 4)); x, y = p.x, p.y
+            for _ in range(n + 6):
+                ddx, ddy = px - x, py - y; dd = math.hypot(ddx, ddy)
+                if dd <= 4: return True
+                s = min(4.0, dd); x, y = _push_out(x + ddx / dd * s, y + ddy / dd * s, solids)
+            return math.hypot(px - x, py - y) <= 6
+        if not (seg(p.x, p.y, px, py) or seg(p.x, p.y, px, p.y) and seg(px, p.y, px, py)
+                or seg(p.x, p.y, p.x, py) and seg(p.x, py, px, py) or slide()): return
         p.x, p.y = px, py
 
     def _start_break(self, lb, p, box_id, now):

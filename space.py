@@ -1062,11 +1062,20 @@ def _accept_pos(p, px, py, dt, doors):
     d = math.hypot(px - p.x, py - p.y)
     if d < 1e-6: return True
     if d > SPEED * min(max(dt, 0.0), 4.0) * 1.35 + 30: return False
+    if not free(px, py, doors): return False
+    # прямая может задеть угол, когда клиент скользил вдоль стены (ход по осям отдельно): пробуем и два «уголка»
+    if not (_seg_free(p.x, p.y, px, py, doors) or _seg_free(p.x, p.y, px, p.y, doors) and _seg_free(px, p.y, px, py, doors)
+            or _seg_free(p.x, p.y, p.x, py, doors) and _seg_free(p.x, py, px, py, doors)): return False
+    p.x, p.y = px, py
+    return True
+
+
+def _seg_free(ax, ay, bx, by, doors):
+    d = math.hypot(bx - ax, by - ay)
     n = max(1, int(d // 8))
     for i in range(1, n + 1):
         t = i / n
-        if not free(p.x + (px - p.x) * t, p.y + (py - p.y) * t, doors): return False
-    p.x, p.y = px, py
+        if not free(ax + (bx - ax) * t, ay + (by - ay) * t, doors): return False
     return True
 
 
