@@ -6125,7 +6125,7 @@ async function vidShare(v) {
 document.addEventListener("click", ev => { const el = ev.target.closest && ev.target.closest(".vlink"); if (el) { ev.preventDefault(); ev.stopPropagation(); openVideo(+el.getAttribute("data-v")); } });
 // Загрузка: файл и кадр-постер уходят напрямую в хранилище второго проекта по подписанной ссылке, потом сервер проверяет файл
 let VUP_KIND = "video";
-function vupKind(k) { VUP_KIND = k; document.getElementById("vup-k-video").classList.toggle("active", k === "video"); document.getElementById("vup-k-short").classList.toggle("active", k === "short"); document.getElementById("vup-note").textContent = k === "short" ? "Short: вертикальное видео до " + ((VID.state || {}).short_sec || 120) + " с; до " + ((VID.state || {}).short_free_sec || 60) + " с бесплатно, дальше " + ((VID.state || {}).short_di || 5) + " Di за секунду" : "MP4 или WebM, до " + ((VID.state || {}).max_mb || 50) + " МБ"; }
+function vupKind(k) { VUP_KIND = k; document.getElementById("vup-k-video").classList.toggle("active", k === "video"); document.getElementById("vup-k-short").classList.toggle("active", k === "short"); document.getElementById("vup-note").textContent = k === "short" ? "Short: вертикальное видео до " + ((VID.state || {}).short_sec || 120) + " с; до " + ((VID.state || {}).short_free_sec || 60) + " с бесплатно, дальше " + ((VID.state || {}).short_di || 5) + " Di за секунду" : "MP4 или WebM: до " + ((VID.state || {}).free_mb || 50) + " МБ бесплатно, дальше " + ((VID.state || {}).mb_di || 1) + " Di за каждый МБ, максимум " + ((VID.state || {}).max_mb || 250) + " МБ"; }
 document.getElementById("vup-k-video").onclick = () => vupKind("video"); document.getElementById("vup-k-short").onclick = () => vupKind("short");
 function fmtFollowers(n) { const f = (x, u) => (Math.round(x * 10) / 10).toString().replace(".", ",") + " " + u; return n >= 1e9 ? f(n / 1e9, "млрд") : n >= 1e6 ? f(n / 1e6, "млн") : n >= 1e4 ? f(n / 1e3, "тыс.") : String(n); }
 function vidDuration(file) { return new Promise(res => { const u = URL.createObjectURL(file), v = document.createElement("video"); v.preload = "metadata"; v.onloadedmetadata = () => { URL.revokeObjectURL(u); res(isFinite(v.duration) ? Math.round(v.duration) : 0); }; v.onerror = () => { URL.revokeObjectURL(u); res(0); }; v.src = u; setTimeout(() => res(0), 8000); }); }
@@ -6161,9 +6161,13 @@ async function vidUploadGo() {
   if (!title) { note.textContent = "Напиши название"; return; }
   go.disabled = true; prog.style.display = "block"; bar.style.width = "0"; note.textContent = "Готовлю...";
   try {
-    const dur = await vidDuration(f), lim = (VID.state || {}).short_sec || 120, free = (VID.state || {}).short_free_sec || 60, per = (VID.state || {}).short_di || 5, fee = VUP_KIND === "short" ? Math.max(0, dur - free) * per : 0;
+    const dur = await vidDuration(f), lim = (VID.state || {}).short_sec || 120, free = (VID.state || {}).short_free_sec || 60, per = (VID.state || {}).short_di || 5, shortFee = VUP_KIND === "short" ? Math.max(0, dur - free) * per : 0;
+    const MBY = 1024 * 1024, fmb = (VID.state || {}).free_mb || 50, mmb = (VID.state || {}).max_mb || 250, mper = (VID.state || {}).mb_di || 1;
+    if (f.size > mmb * MBY) throw new Error("Файл больше " + mmb + " МБ (у тебя " + Math.ceil(f.size / MBY) + ")");
+    if (VUP_KIND === "short" && f.size > fmb * MBY) throw new Error("Short не больше " + fmb + " МБ");
+    const sizeFee = f.size > fmb * MBY ? Math.ceil((f.size - fmb * MBY) / MBY) * mper : 0, fee = shortFee + sizeFee;
     if (VUP_KIND === "short" && (!dur || dur > lim)) throw new Error("Short не длиннее " + lim + " секунд" + (dur ? " (у тебя " + dur + ")" : ""));
-    if (fee && !confirm("Short " + dur + " с: " + free + " с бесплатно, остальные " + (dur - free) + " с по " + per + " Di.\nС баланса спишется около " + fee + " Di. Продолжить?")) { go.disabled = false; prog.style.display = "none"; note.textContent = ""; return; }
+    if (fee && !confirm((shortFee ? "Short " + dur + " с: " + free + " с бесплатно, остальные " + (dur - free) + " с по " + per + " Di.\n" : "") + (sizeFee ? "Размер " + (f.size / MBY).toFixed(1) + " МБ: " + fmb + " МБ бесплатно, остальное по " + mper + " Di за МБ.\n" : "") + "С баланса спишется около " + fee + " Di. Продолжить?")) { go.disabled = false; prog.style.display = "none"; note.textContent = ""; return; }
     const poster = await vidPoster(f);
     const slot = await api("/api/videos/upload_url", { method: "POST", body: JSON.stringify({ mime: f.type, size: f.size, poster: !!poster, kind: VUP_KIND, duration: dur }) });
     note.textContent = "Загружаю видео...";
