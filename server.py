@@ -79,6 +79,7 @@ import gold
 import vnumbers
 import tg_game
 import diogame
+import clicker
 import space
 space.REWARD_ROLL = space_shop.roll_reward
 import dg
@@ -2461,6 +2462,42 @@ def api_tgbot_admin_diogame():
             if not raw or len(raw) > 8 * 1024 * 1024: return {"error": "Файл пустой или больше 8 МБ"}
             q, e = diogame.save_photo(raw, to_int(d.get("id")) or None)
             return {"error": e} if e else {"id": q["id"], "active": q["active"]}
+        return {"error": "Неизвестное действие"}
+    return _bot_admin(go)
+
+@app.route("/api/clicker/skins")
+def api_clicker_skins():
+    user, err = _dg_user()
+    if err: return err
+    return jsonify({"skins": clicker.public_list()})
+
+@app.route("/api/tgbot/admin/clicker", methods=["POST"])
+def api_tgbot_admin_clicker():
+    """Скины кнопки кликера из бота (только owner): list | add {b64, name, level} | set {id, name?, level?, active?, b64?} | delete {id}."""
+    def go(tg, d):
+        import base64
+        act = str(d.get("action") or "")
+        def raw_of():
+            try: raw = base64.b64decode(str(d.get("b64") or ""), validate=False)
+            except Exception: return None
+            return raw if raw and len(raw) <= 8 * 1024 * 1024 else None
+        if act == "list": return {"skins": clicker.admin_list()}
+        if act == "add":
+            raw = raw_of()
+            if not raw: return {"error": "Файл пустой или больше 8 МБ"}
+            sk, e = clicker.add(raw, d.get("name"), d.get("level"))
+            return {"error": e} if e else {"skin": sk}
+        sid = to_int(d.get("id"))
+        if not sid: return {"error": "Нет id скина"}
+        if act == "set":
+            raw = None
+            if d.get("b64"):
+                raw = raw_of()
+                if not raw: return {"error": "Файл пустой или больше 8 МБ"}
+            e = clicker.update(sid, d.get("name"), d.get("level"), d.get("active"), raw)
+            return {"error": e} if e else {"ok": True}
+        if act == "delete":
+            clicker.delete(sid); return {"ok": True}
         return {"error": "Неизвестное действие"}
     return _bot_admin(go)
 
