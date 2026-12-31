@@ -1879,6 +1879,15 @@ def _video_probe(path, mime):
     except Exception as e:
         print(f"[videos] probe {e!r}"); return None
 
+@app.route("/api/admin/videos/repair", methods=["GET", "POST"])
+def api_admin_videos_repair():
+    """Только owner: POST запускает фоновую починку всех роликов (HEVC и др. в H.264, звук HE-AAC), GET показывает ход."""
+    if not require_owner(): return jsonify({"error": "Нет доступа"}), 403
+    if request.method == "POST":
+        if not videos.enabled(): return jsonify({"error": "Раздел видео выключен"}), 503
+        return jsonify({"started": videos.repair_start(), **videos.repair_status()})
+    return jsonify(videos.repair_status())
+
 @app.route("/api/videos/upload_url", methods=["POST"])
 def api_video_upload_url():
     user, err = _video_guard()
