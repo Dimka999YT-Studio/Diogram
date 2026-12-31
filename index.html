@@ -3624,13 +3624,28 @@ const CK_UPS = [
   { id: "power5", icon: "🏋️", name: "Турбо-сила", desc: "+5 кликов за нажатие", cost: 1000, type: "power", value: 5, growth: 1.8, req: 3 },
   { id: "auto50", icon: "🚀", name: "Ракетный кликер", desc: "+50 кликов в секунду", cost: 5000, type: "auto", value: 50, growth: 1.8, req: 5 },
 ];
-let CK = null, ckTimer = null, ckSaveAt = 0;
+const CK_SKINS = [
+  { id: "e:👊", e: "👊", name: "Кулак", req: 1 }, { id: "e:🍪", e: "🍪", name: "Печенье", req: 2 }, { id: "e:⭐", e: "⭐", name: "Звезда", req: 3 },
+  { id: "e:🔥", e: "🔥", name: "Огонь", req: 5 }, { id: "e:🍀", e: "🍀", name: "Клевер", req: 7 }, { id: "e:💎", e: "💎", name: "Алмаз", req: 8 },
+  { id: "e:🚀", e: "🚀", name: "Ракета", req: 10 }, { id: "e:👑", e: "👑", name: "Корона", req: 12 },
+];
+const CK_TITLES = [[1, "Новичок"], [3, "Боец"], [5, "Мастер"], [8, "Герой"], [12, "Легенда"], [20, "Бог кликов"]];
+function ckTitle(l) { let t = CK_TITLES[0][1]; for (const [n, name] of CK_TITLES) if (l >= n) t = name; return t; }
+let CK = null, ckTimer = null, ckSaveAt = 0, ckServerSkins = [];
+function ckAllSkins() { return CK_SKINS.concat(ckServerSkins.map((x) => ({ id: "p:" + x.id, url: x.url, name: x.name, req: x.req }))).sort((a, b) => a.req - b.req); }
+function ckSkinCur() { const all = ckAllSkins(); const s = all.find((x) => x.id === CK.skin); return s && CK.level >= s.req ? s : all[0]; }
+function ckApplySkin() {
+  const hit = document.getElementById("ck-hit"); if (!hit || !CK) return; const sk = ckSkinCur(); hit.innerHTML = "";
+  if (sk.url) { const im = document.createElement("img"); im.src = sk.url; im.alt = ""; im.draggable = false; im.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%;pointer-events:none;"; hit.appendChild(im); hit.style.fontSize = "0"; hit.style.padding = "0"; hit.style.overflow = "hidden"; }
+  else { hit.textContent = sk.e; hit.style.fontSize = "70px"; }
+}
 function ckKey() { return "ck_save_" + (currentUser && currentUser.id); }
-function ckFresh() { return { points: 0, inLevel: 0, total: 0, power: 1, auto: 0, level: 1, lvlPts: 0, bought: {}, best: 0, t: Date.now() }; }
+function ckFresh() { return { points: 0, inLevel: 0, total: 0, power: 1, auto: 0, level: 1, lvlPts: 0, bought: {}, best: 0, skin: "e:👊", t: Date.now() }; }
 function ckLoad() {
   let s = ckFresh();
   try { const r = JSON.parse(localStorage.getItem(ckKey()) || "null"); if (r && typeof r === "object") for (const k of Object.keys(s)) { if (k === "bought") { if (r.bought && typeof r.bought === "object") for (const id in r.bought) s.bought[id] = Math.max(0, parseInt(r.bought[id], 10) || 0); } else if (Number.isFinite(+r[k])) s[k] = Math.max(0, +r[k]); } } catch (e) {}
   s.level = Math.max(1, Math.floor(s.level)); s.power = Math.max(1, s.power);
+  try { const r = JSON.parse(localStorage.getItem(ckKey()) || "null"); if (r && typeof r.skin === "string") s.skin = r.skin.slice(0, 40); } catch (e) {}
   return s;
 }
 function ckSave(force) { const n = Date.now(); if (!force && n - ckSaveAt < 2000) return; ckSaveAt = n; if (CK) { CK.t = n; try { localStorage.setItem(ckKey(), JSON.stringify(CK)); } catch (e) {} } }
@@ -3665,6 +3680,8 @@ function ckOpen() {
   const rel = () => { hit.style.transform = ""; hit.style.boxShadow = "0 10px 0 #a85a00,0 16px 30px rgba(255,159,28,.3)"; };
   hit.onpointerup = rel; hit.onpointerleave = rel; hit.onpointercancel = rel; hit.oncontextmenu = (e) => e.preventDefault();
   c.appendChild(hit);
+  const skb = dgEl("button", "🎨 Скины"); skb.className = "btn"; skb.style.cssText = "display:block;margin:0 auto 10px;width:auto;padding:6px 14px;font-size:13px;background:#2a3445;"; skb.onclick = () => { const p = document.getElementById("ck-skins"); p.style.display = p.style.display === "none" ? "flex" : "none"; }; c.appendChild(skb);
+  const skp = dgEl("div", null, "display:none;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:12px;"); skp.id = "ck-skins"; c.appendChild(skp);
   const st = dgEl("div", "", "display:flex;justify-content:space-around;font-size:12px;color:#b8b8d8;text-align:center;"); st.id = "ck-stats"; c.appendChild(st);
   c.appendChild(dgEl("div", "МАГАЗИН", "font-size:11px;letter-spacing:2px;color:#8a8ab0;margin:14px 0 6px;"));
   const shop = dgEl("div", null, "display:flex;flex-direction:column;gap:8px;"); shop.id = "ck-shop";
@@ -3687,14 +3704,21 @@ function ckOpen() {
     if (!CK || !document.getElementById("ck-hit") || !document.getElementById("screen-diogame").classList.contains("active")) { ckStop(); return; }
     if (CK.auto > 0) { ckAdd(CK.auto); ckDraw(); ckSave(); }
   }, 1000);
-  ckSave(true); ckDraw();
+  ckSave(true); ckDraw(); ckApplySkin();
+  api("/api/clicker/skins").then((r) => { if (CK && Array.isArray(r.skins)) { ckServerSkins = r.skins.filter((x) => x && typeof x.url === "string" && /^https:\/\//.test(x.url)); ckApplySkin(); ckDraw(); } }).catch(() => {});
 }
 function ckFloat(e, text) { const f = document.createElement("div"); f.className = "ck-fl"; f.textContent = text; f.style.left = (e.clientX || 0) + "px"; f.style.top = (e.clientY || 0) + "px"; document.body.appendChild(f); setTimeout(() => f.remove(), 700); }
 function ckDraw() {
   if (!CK) return; const g = (id) => document.getElementById(id); if (!g("ck-pts")) return;
-  g("ck-badge").textContent = "УР. " + CK.level; g("ck-pts").textContent = ckFmt(CK.points);
+  g("ck-badge").textContent = "УР. " + CK.level + " · " + ckTitle(CK.level); g("ck-pts").textContent = ckFmt(CK.points);
   g("ck-bar").style.width = (CK.inLevel / CK_PER_POINT * 100) + "%"; g("ck-t1").textContent = CK.inLevel + " / " + CK_PER_POINT + " кликов";
   const goal = ckGoal(CK.level); g("ck-lbar").style.width = Math.min(100, CK.lvlPts / goal * 100) + "%"; g("ck-t2").textContent = "Уровень " + CK.level + ": " + ckFmt(CK.lvlPts) + " / " + ckFmt(goal) + " баллов";
+  const sp = g("ck-skins"); const sig = CK.level + "|" + CK.skin + "|" + ckServerSkins.length; if (sp && sp.dataset.sig !== sig) { sp.dataset.sig = sig; sp.innerHTML = ""; const cur = ckSkinCur();
+    for (const sk of ckAllSkins()) { const ok = CK.level >= sk.req; const b = document.createElement("button"); b.style.cssText = "width:64px;padding:6px 2px;border-radius:12px;border:2px solid " + (sk.id === cur.id ? "#ffd166" : "rgba(255,255,255,.12)") + ";background:rgba(255,255,255,.05);color:#fff;font-size:10px;cursor:" + (ok ? "pointer" : "not-allowed") + ";opacity:" + (ok ? "1" : ".4");
+      const ic = document.createElement("div"); ic.style.cssText = "height:36px;display:flex;align-items:center;justify-content:center;font-size:26px;";
+      if (sk.url) { const im = document.createElement("img"); im.src = sk.url; im.alt = ""; im.style.cssText = "width:34px;height:34px;border-radius:50%;object-fit:cover;"; ic.appendChild(im); } else ic.textContent = sk.e;
+      b.appendChild(ic); b.appendChild(document.createTextNode(ok ? sk.name : "🔒 УР." + sk.req)); b.title = sk.name;
+      b.onclick = () => { if (!ok) return; CK.skin = sk.id; ckSave(true); ckApplySkin(); ckDraw(); }; sp.appendChild(b); } }
   const st = g("ck-stats"); st.innerHTML = "";
   for (const [v, l] of [[ckFmt(CK.total), "кликов всего"], [ckFmt(CK.power), "сила клика"], [ckFmt(CK.auto), "в секунду"], [ckFmt(CK.best), "рекорд баллов"]]) { const d = document.createElement("div"); const b = document.createElement("b"); b.style.cssText = "display:block;color:#fff;font-size:16px"; b.textContent = v; d.appendChild(b); d.appendChild(document.createTextNode(l)); st.appendChild(d); }
   for (const b of g("ck-shop").children) { const u = CK_UPS.find((x) => x.id === b.dataset.id); const locked = CK.level < u.req, cost = ckCost(u); b.disabled = locked || CK.points < cost; b.style.opacity = locked ? ".3" : b.disabled ? ".5" : "1"; b.querySelector(".ck-c").textContent = locked ? "🔒 УР." + u.req : ckFmt(cost); b.querySelector(".ck-d").textContent = u.desc + ((CK.bought[u.id] || 0) ? " · куплено: " + CK.bought[u.id] : ""); }
