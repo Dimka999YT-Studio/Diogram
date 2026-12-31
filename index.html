@@ -3610,8 +3610,94 @@ async function dgMenu() {
     solo.onclick = async () => { solo.disabled = true; try { dgRender(await api("/api/diogame/solo/start", { method: "POST", body: "{}" })); } catch (e) { if (e.message !== "banned") alert("Ошибка: " + e.message); solo.disabled = false; } };
     c.appendChild(solo);
     const team = dgEl("button", "👥 Командой (2–5 человек)"); team.className = "btn"; team.style.cssText = "margin-top:8px;background:#2a3445;"; team.onclick = dgTeamMenu; c.appendChild(team);
+    const ck = dgEl("button", "👊 Кликер"); ck.className = "btn"; ck.style.cssText = "margin-top:8px;background:#2a3445;"; ck.onclick = ckOpen; c.appendChild(ck);
     box.appendChild(c);
   } catch (e) { if (e.message !== "banned") box.innerHTML = '<div class="empty-state">Ошибка: ' + escapeHtml(e.message) + '</div>'; }
+}
+// ---- Dio Game: Кликер (прогресс хранится на устройстве, наград нет) ----
+const CK_PER_POINT = 10, CK_OFFLINE_MAX = 7200;
+const CK_UPS = [
+  { id: "auto1", icon: "🤖", name: "Автокликер", desc: "+1 клик в секунду", cost: 10, type: "auto", value: 1, growth: 1.5, req: 1 },
+  { id: "power1", icon: "💪", name: "Сила клика", desc: "+1 клик за нажатие", cost: 25, type: "power", value: 1, growth: 1.7, req: 1 },
+  { id: "auto5", icon: "⚡", name: "Турбо-кликер", desc: "+5 кликов в секунду", cost: 100, type: "auto", value: 5, growth: 1.6, req: 1 },
+  { id: "auto10", icon: "🔥", name: "Мега-кликер", desc: "+10 кликов в секунду", cost: 500, type: "auto", value: 10, growth: 1.7, req: 2 },
+  { id: "power5", icon: "🏋️", name: "Турбо-сила", desc: "+5 кликов за нажатие", cost: 1000, type: "power", value: 5, growth: 1.8, req: 3 },
+  { id: "auto50", icon: "🚀", name: "Ракетный кликер", desc: "+50 кликов в секунду", cost: 5000, type: "auto", value: 50, growth: 1.8, req: 5 },
+];
+let CK = null, ckTimer = null, ckSaveAt = 0;
+function ckKey() { return "ck_save_" + (currentUser && currentUser.id); }
+function ckFresh() { return { points: 0, inLevel: 0, total: 0, power: 1, auto: 0, level: 1, lvlPts: 0, bought: {}, best: 0, t: Date.now() }; }
+function ckLoad() {
+  let s = ckFresh();
+  try { const r = JSON.parse(localStorage.getItem(ckKey()) || "null"); if (r && typeof r === "object") for (const k of Object.keys(s)) { if (k === "bought") { if (r.bought && typeof r.bought === "object") for (const id in r.bought) s.bought[id] = Math.max(0, parseInt(r.bought[id], 10) || 0); } else if (Number.isFinite(+r[k])) s[k] = Math.max(0, +r[k]); } } catch (e) {}
+  s.level = Math.max(1, Math.floor(s.level)); s.power = Math.max(1, s.power);
+  return s;
+}
+function ckSave(force) { const n = Date.now(); if (!force && n - ckSaveAt < 2000) return; ckSaveAt = n; if (CK) { CK.t = n; try { localStorage.setItem(ckKey(), JSON.stringify(CK)); } catch (e) {} } }
+function ckGoal(l) { return l * 10; }
+function ckCost(u) { return Math.floor(u.cost * Math.pow(u.growth, CK.bought[u.id] || 0)); }
+function ckFmt(n) { n = Math.floor(n); if (n >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, "") + " млрд"; if (n >= 1e6) return (n / 1e6).toFixed(2).replace(/\.?0+$/, "") + " млн"; return n.toLocaleString("ru-RU"); }
+function ckAdd(n) {
+  CK.total += n; CK.inLevel += n;
+  const e = Math.floor(CK.inLevel / CK_PER_POINT);
+  if (e > 0) { CK.points += e; CK.lvlPts += e; CK.inLevel %= CK_PER_POINT; ckLevel(); }
+  if (CK.points > CK.best) CK.best = CK.points;
+}
+function ckLevel() { let up = false; while (CK.lvlPts >= ckGoal(CK.level)) { CK.lvlPts -= ckGoal(CK.level); CK.level++; up = true; } if (up) ckToast("УРОВЕНЬ " + CK.level + "!"); }
+function ckToast(t) { const e = document.getElementById("ck-toast"); if (!e) return; e.textContent = t; e.classList.add("show"); setTimeout(() => e.classList.remove("show"), 1200); }
+function ckStop() { if (ckTimer) { clearInterval(ckTimer); ckTimer = null; } if (CK) ckSave(true); CK = null; }
+function ckOpen() {
+  dgStopPoll(); ckStop(); CK = ckLoad();
+  const box = document.getElementById("diogame-body"); box.innerHTML = "";
+  const back = dgEl("button", "← В меню Dio Game"); back.className = "btn"; back.style.cssText = "margin:0 16px 10px;width:auto;background:#2a3445;"; back.onclick = () => { ckStop(); dgMenu(); }; box.appendChild(back);
+  const c = dgEl("div", null); c.className = "game-card ck-card";
+  const top = dgEl("div", null, "display:flex;justify-content:space-between;align-items:center;");
+  const badge = dgEl("span", "", "background:linear-gradient(90deg,#ffd166,#ff9f1c);color:#1e1e2e;font-weight:700;font-size:13px;padding:5px 12px;border-radius:99px;"); badge.id = "ck-badge";
+  top.appendChild(badge); const rs = dgEl("button", "🔄 Сброс"); rs.className = "btn"; rs.style.cssText = "width:auto;padding:6px 10px;font-size:12px;background:#2a3445;";
+  rs.onclick = () => { if (confirm("Сбросить весь прогресс кликера?")) { CK = ckFresh(); ckSave(true); ckDraw(); } }; top.appendChild(rs); c.appendChild(top);
+  const pts = dgEl("div", "0", "font-size:46px;font-weight:800;text-align:center;color:#ffd166;line-height:1.1;margin-top:8px;"); pts.id = "ck-pts"; c.appendChild(pts);
+  c.appendChild(dgEl("div", "БАЛЛЫ", "text-align:center;font-size:11px;letter-spacing:3px;color:#8a8ab0;margin-bottom:8px;"));
+  const bar = (id, grad) => { const w = dgEl("div", null, "height:7px;background:rgba(255,255,255,.1);border-radius:9px;overflow:hidden;margin-top:4px;"); const b = dgEl("div", null, "height:100%;width:0;border-radius:9px;transition:width .15s;background:" + grad); b.id = id; w.appendChild(b); return w; };
+  c.appendChild(bar("ck-bar", "linear-gradient(90deg,#ffd166,#ff9f1c)")); const t1 = dgEl("div", "", "font-size:11px;color:#8a8ab0;text-align:right;"); t1.id = "ck-t1"; c.appendChild(t1);
+  c.appendChild(bar("ck-lbar", "linear-gradient(90deg,#6ee7b7,#3b82f6)")); const t2 = dgEl("div", "", "font-size:11px;color:#8a8ab0;text-align:right;"); t2.id = "ck-t2"; c.appendChild(t2);
+  const hit = dgEl("button", "👊"); hit.id = "ck-hit"; hit.style.cssText = "display:block;margin:14px auto;width:150px;height:150px;border-radius:50%;border:none;font-size:70px;cursor:pointer;touch-action:manipulation;user-select:none;background:radial-gradient(circle at 30% 25%,#ffe08a,#ff9f1c 60%,#e07b00);box-shadow:0 10px 0 #a85a00,0 16px 30px rgba(255,159,28,.3);";
+  hit.onpointerdown = (e) => { if (!CK) return; e.preventDefault(); hit.style.transform = "translateY(7px)"; hit.style.boxShadow = "0 3px 0 #a85a00"; ckAdd(CK.power); ckFloat(e, "+" + CK.power); ckDraw(); ckSave(); };
+  const rel = () => { hit.style.transform = ""; hit.style.boxShadow = "0 10px 0 #a85a00,0 16px 30px rgba(255,159,28,.3)"; };
+  hit.onpointerup = rel; hit.onpointerleave = rel; hit.onpointercancel = rel; hit.oncontextmenu = (e) => e.preventDefault();
+  c.appendChild(hit);
+  const st = dgEl("div", "", "display:flex;justify-content:space-around;font-size:12px;color:#b8b8d8;text-align:center;"); st.id = "ck-stats"; c.appendChild(st);
+  c.appendChild(dgEl("div", "МАГАЗИН", "font-size:11px;letter-spacing:2px;color:#8a8ab0;margin:14px 0 6px;"));
+  const shop = dgEl("div", null, "display:flex;flex-direction:column;gap:8px;"); shop.id = "ck-shop";
+  for (const u of CK_UPS) {
+    const b = dgEl("button", null, "display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.05);color:#fff;text-align:left;cursor:pointer;"); b.dataset.id = u.id;
+    b.appendChild(dgEl("span", u.icon, "font-size:24px"));
+    const i = dgEl("span", null, "flex:1;"); i.appendChild(dgEl("div", u.name, "font-weight:600;font-size:14px;")); const d = dgEl("div", u.desc, "font-size:12px;color:#9a9ab8;"); d.className = "ck-d"; i.appendChild(d); b.appendChild(i);
+    const co = dgEl("span", "", "font-weight:700;color:#ffd166;white-space:nowrap;font-size:14px;"); co.className = "ck-c"; b.appendChild(co);
+    b.onclick = () => { if (!CK) return; if (CK.level < u.req || CK.points < ckCost(u)) return; CK.points -= ckCost(u); CK.bought[u.id] = (CK.bought[u.id] || 0) + 1; if (u.type === "auto") CK.auto += u.value; else CK.power += u.value; ckSave(true); ckDraw(); };
+    shop.appendChild(b);
+  }
+  c.appendChild(shop);
+  c.appendChild(dgEl("div", "Прогресс хранится на этом устройстве. Пока ты не в игре, автокликеры работают до 2 часов.", "font-size:11px;color:#6d7a8a;margin-top:12px;text-align:center;"));
+  const toast = dgEl("div", ""); toast.id = "ck-toast"; toast.style.cssText = "position:fixed;top:45%;left:50%;transform:translate(-50%,-50%);font-size:34px;font-weight:900;color:#ffd166;text-shadow:0 0 24px rgba(255,209,102,.8);pointer-events:none;opacity:0;transition:opacity .3s;z-index:50;text-align:center;";
+  const sty = document.createElement("style"); sty.textContent = "#ck-toast.show{opacity:1!important}.ck-fl{position:fixed;pointer-events:none;font-weight:800;color:#ffd166;font-size:20px;z-index:50;animation:ckUp .7s ease-out forwards}@keyframes ckUp{from{opacity:1;transform:translate(-50%,-50%)}to{opacity:0;transform:translate(-50%,-160%) scale(1.3)}}";
+  c.appendChild(sty); c.appendChild(toast); box.appendChild(c);
+  // доход за время вне игры
+  if (CK.auto > 0 && CK.t > 0) { const sec = Math.min(CK_OFFLINE_MAX, Math.max(0, (Date.now() - CK.t) / 1000)); const gain = Math.floor(sec * CK.auto); if (sec >= 30 && gain > 0) { const p0 = CK.points; ckAdd(gain); ckToast("Пока тебя не было: +" + ckFmt(CK.points - p0) + " баллов"); } }
+  ckTimer = setInterval(() => {
+    if (!CK || !document.getElementById("ck-hit") || !document.getElementById("screen-diogame").classList.contains("active")) { ckStop(); return; }
+    if (CK.auto > 0) { ckAdd(CK.auto); ckDraw(); ckSave(); }
+  }, 1000);
+  ckSave(true); ckDraw();
+}
+function ckFloat(e, text) { const f = document.createElement("div"); f.className = "ck-fl"; f.textContent = text; f.style.left = (e.clientX || 0) + "px"; f.style.top = (e.clientY || 0) + "px"; document.body.appendChild(f); setTimeout(() => f.remove(), 700); }
+function ckDraw() {
+  if (!CK) return; const g = (id) => document.getElementById(id); if (!g("ck-pts")) return;
+  g("ck-badge").textContent = "УР. " + CK.level; g("ck-pts").textContent = ckFmt(CK.points);
+  g("ck-bar").style.width = (CK.inLevel / CK_PER_POINT * 100) + "%"; g("ck-t1").textContent = CK.inLevel + " / " + CK_PER_POINT + " кликов";
+  const goal = ckGoal(CK.level); g("ck-lbar").style.width = Math.min(100, CK.lvlPts / goal * 100) + "%"; g("ck-t2").textContent = "Уровень " + CK.level + ": " + ckFmt(CK.lvlPts) + " / " + ckFmt(goal) + " баллов";
+  const st = g("ck-stats"); st.innerHTML = "";
+  for (const [v, l] of [[ckFmt(CK.total), "кликов всего"], [ckFmt(CK.power), "сила клика"], [ckFmt(CK.auto), "в секунду"], [ckFmt(CK.best), "рекорд баллов"]]) { const d = document.createElement("div"); const b = document.createElement("b"); b.style.cssText = "display:block;color:#fff;font-size:16px"; b.textContent = v; d.appendChild(b); d.appendChild(document.createTextNode(l)); st.appendChild(d); }
+  for (const b of g("ck-shop").children) { const u = CK_UPS.find((x) => x.id === b.dataset.id); const locked = CK.level < u.req, cost = ckCost(u); b.disabled = locked || CK.points < cost; b.style.opacity = locked ? ".3" : b.disabled ? ".5" : "1"; b.querySelector(".ck-c").textContent = locked ? "🔒 УР." + u.req : ckFmt(cost); b.querySelector(".ck-d").textContent = u.desc + ((CK.bought[u.id] || 0) ? " · куплено: " + CK.bought[u.id] : ""); }
 }
 // ---- командный режим ----
 let dgTeamSig = "";
@@ -5215,7 +5301,7 @@ document.getElementById("sp-sab").onclick = () => spSabMenu();
 document.getElementById("sp-vent").onclick = () => spUse("vent");
 document.getElementById("sp-use").onclick = () => spUse("auto");
 document.getElementById("sp-lite-btn").onclick = () => { grSetLite(!grLite()); spResize(); };
-document.getElementById("btn-diogame-back").onclick = () => { dgStopPoll(); show("screen-list"); loadList(); };
+document.getElementById("btn-diogame-back").onclick = () => { dgStopPoll(); ckStop(); show("screen-list"); loadList(); };
 async function openGame() { gameView = "menu"; show("screen-game"); await gameRender(); }
 async function gameRender() {
   const box = gameBody(); box.innerHTML = '<div class="spinner"></div>';
