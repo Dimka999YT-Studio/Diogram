@@ -6047,6 +6047,14 @@ async function loadAdminGame() {
       spRow.appendChild(b);
     }
     spCard.appendChild(spRow); box.appendChild(spCard);
+    const vrCard = document.createElement("div"); vrCard.className = "report-card";
+    vrCard.innerHTML = '<div class="report-reason">🎬 Починить видео DimkaTube</div><div class="report-body">Ролики в HEVC (H.265) и другие, которые браузер не играет, перегоняются в H.264, звук HE-AAC в обычный AAC. Идёт в фоне по одному ролику (файлы до 50 МБ), сайт может немного притормаживать.</div>';
+    const vrRow = document.createElement("div"); vrRow.style.cssText = "margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;";
+    const vrB = document.createElement("button"); vrB.className = "admin-btn"; vrB.textContent = "▶ Запустить"; const vrT = document.createElement("span"); vrT.style.fontSize = "13px";
+    const vrShow = async () => { try { const r = await api("/api/admin/videos/repair"); vrT.textContent = r.state === "idle" ? "Не запускалось" : (r.state === "running" ? "Идёт: " : r.state === "done" ? "Готово: " : "Ошибка: ") + parseInt(r.done, 10) + " из " + parseInt(r.total, 10) + ", починено " + parseInt(r.fixed, 10) + ", сбоев " + parseInt(r.failed, 10); return r.state; } catch (e) { vrT.textContent = e.message; return "error"; } };
+    const vrLoop = async () => { const st = await vrShow(); if (st === "running" && document.body.contains(vrCard)) setTimeout(vrLoop, 4000); };
+    vrB.onclick = async () => { try { const r = await api("/api/admin/videos/repair", { method: "POST", body: "{}" }); if (!r.started) showToast("Уже идёт"); vrLoop(); } catch (e) { alert(e.message); } };
+    vrRow.appendChild(vrB); vrRow.appendChild(vrT); vrCard.appendChild(vrRow); box.appendChild(vrCard); vrShow();
     const freeAcc = d.accounts.filter(a => !a.given_to).length, freeCase = d.usernames.filter(u => !u.given_to && u.pool === "case").length;
     const sum = document.createElement("div"); sum.className = "report-card";
     sum.innerHTML = '<div class="report-reason">Склад призов</div><div class="report-body">Секреток свободно: <b>' + freeAcc + '</b> из ' + d.accounts.length + '<br>Юзернеймов для кейса свободно: <b>' + freeCase + '</b>. Выпадают строго по порядку списка.</div>';

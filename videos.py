@@ -139,10 +139,23 @@ def _ffmpeg():
     except Exception: return None
 
 
-def fix_audio(path, mime):
-    """Telegram пережимает звук в HE-AAC (v1/v2): на части Android-телефонов такой ролик не играет («код 3»).
-    Если в MP4 такой звук, перекодируем только его в обычный AAC-LC (видео копируется) и перезаписываем файл.
-    Возвращает новый размер или None (ничего не менялось или не вышло: тогда остаётся исходный файл)."""
+_BAD_VCODECS = ("hevc", "h265", "av1")
+
+
+def _needs_video_fix(info):
+    """Видеокодек, который многие браузеры не играют: HEVC/H.265 (iPhone, часть Android и Telegram), AV1, H.264 в 10 бит или 4:4:4."""
+    m = re.search(r"Video: (\w+)([^\n]*)", info)
+    if not m: return False
+    if m.group(1).lower() in _BAD_VCODECS: return True
+    return m.group(1).lower() == "h264" and bool(re.search(r"yuv4(20p10|22p|44p)", m.group(2)))
+
+
+def fix_media(path, mime, long=False):
+    """Чинит ролик, который браузер не сыграет. Скачивает MP4 (не больше FREE_MB) и смотрит кодеки через ffmpeg:
+    - видео HEVC/AV1/10-бит: перекодируем в H.264 (до 1280 px, crf 26, veryfast), звук в AAC-LC; браузеры без HEVC (Chrome, Firefox) показывали чёрный экран со звуком или «код 4»;
+    - только звук HE-AAC (так пережимает Telegram; на части Android «код 3»): перекодируем звук, видео копируется.
+    Файл перезаписывается в хранилище. Возвращает новый размер или None (ничего не менялось или не вышло: остаётся исходный файл).
+    long=True для фоновой починки (таймаут 10 минут вместо 2,5)."""
     if mime != "video/mp4": return None
     ff = _ffmpeg()
     if not ff: return None
@@ -154,18 +167,70 @@ def fix_audio(path, mime):
             src, dst = os.path.join(d, "in.mp4"), os.path.join(d, "out.mp4")
             with open(src, "wb") as f: f.write(data)
             info = subprocess.run([ff, "-hide_banner", "-i", src], capture_output=True, text=True, timeout=15).stderr
-            if not re.search(r"Audio: aac \(HE-AAC", info): return None
-            res = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac", "-profile:a", "aac_low",
-                                  "-ar", "44100", "-b:a", "96k", "-movflags", "+faststart", dst], capture_output=True, text=True, timeout=25)
+            vfix, afix = _needs_video_fix(info), bool(re.search(r"Audio: aac \(HE-AAC", info))
+            if not vfix and not afix: return None
+            cmd = [ff, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?"]
+            if vfix:
+                cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-threads", "2",
+                        "-vf", "scale=w='min(iw,1280)':h='min(ih,1280)':force_original_aspect_ratio=decrease:force_divisible_by=2"]
+            else:
+                cmd += ["-c:v", "copy"]
+            cmd += ["-c:a", "aac", "-profile:a", "aac_low", "-ar", "44100", "-b:a", "96k", "-movflags", "+faststart", dst]
+            nice = shutil.which("nice")
+            if nice: cmd = [nice, "-n", "10"] + cmd
+            t0 = time.time()
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=600 if long else 150)
             if res.returncode != 0 or not os.path.exists(dst):
-                print(f"[videos] fix_audio ffmpeg: {res.stderr[-300:]}"); return None
+                print(f"[videos] fix_media ffmpeg: {res.stderr[-300:]}"); return None
             with open(dst, "rb") as f: out = f.read()
-        if not out or len(out) > FREE_BYTES: return None
+        if not out or len(out) > MAX_BYTES: return None
         _vc().storage.from_(BUCKET).update(path, out, {"content-type": "video/mp4", "cache-control": "3600"})
-        print(f"[videos] звук HE-AAC перекодирован в AAC-LC: {path} {len(data)} -> {len(out)}")
+        print(f"[videos] {'видео в H.264' if vfix else 'звук HE-AAC в AAC-LC'}: {path} {len(data)} -> {len(out)} за {round(time.time() - t0)} с")
         return len(out)
+    except subprocess.TimeoutExpired:
+        print(f"[videos] fix_media: таймаут {path}"); return None
     except Exception as e:
-        print(f"[videos] fix_audio {e!r}"); return None
+        print(f"[videos] fix_media {e!r}"); return None
+
+
+fix_audio = fix_media   # старое имя
+
+
+# ---- фоновая починка уже загруженных роликов (запускает владелец) ----
+_REPAIR = {"state": "idle", "total": 0, "done": 0, "fixed": 0, "failed": 0, "current": None, "started": None}
+_REPAIR_LOCK = threading.Lock()
+
+
+def repair_status():
+    return dict(_REPAIR)
+
+
+def _repair_run():
+    try:
+        rows = supabase.table("videos").select("id,video_path,mime,size").eq("deleted", False).order("id").execute().data or []
+        rows = [r for r in rows if r.get("mime") == "video/mp4" and 0 < int(r.get("size") or 0) <= FREE_BYTES]
+        _REPAIR.update(total=len(rows), done=0, fixed=0, failed=0)
+        for r in rows:
+            _REPAIR["current"] = r["id"]
+            try:
+                n = fix_media(r["video_path"], "video/mp4", long=True)
+                if n:
+                    supabase.table("videos").update({"size": n}).eq("id", r["id"]).execute(); _REPAIR["fixed"] += 1
+            except Exception as e:
+                print(f"[videos] repair {r['id']} {e!r}"); _REPAIR["failed"] += 1
+            _REPAIR["done"] += 1
+        _REPAIR.update(state="done", current=None)
+    except Exception as e:
+        print(f"[videos] repair {e!r}"); _REPAIR.update(state="error", current=None)
+
+
+def repair_start():
+    """Запускает проход по всем роликам в фоне (один за раз). Возвращает False, если уже идёт."""
+    with _REPAIR_LOCK:
+        if _REPAIR["state"] == "running": return False
+        _REPAIR.update(state="running", total=0, done=0, fixed=0, failed=0, current=None, started=int(time.time()))
+    threading.Thread(target=_repair_run, daemon=True).start()
+    return True
 
 
 def _own_path(uid, path, exts):
