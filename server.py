@@ -85,6 +85,7 @@ space.REWARD_ROLL = space_shop.roll_reward
 import dg
 import orgs
 import emoji
+import support
 import gifts
 import videos
 import music
@@ -752,6 +753,7 @@ def api_verify():
     except UserExists: return jsonify({"error": "Этот email уже зарегистрирован"}), 400
     if not user: return jsonify({"error": "Ошибка создания аккаунта"}), 500
     subs_count = subscribe_new_user_to_secret_channels(user["id"])
+    support.ensure_chat(user["id"])
     token = start_session(user["id"])
     return jsonify({"ok": True, "token": token, "user": user_to_dict(user), "auto_subscribed_channels": subs_count})
 
@@ -2781,6 +2783,7 @@ def api_register_number():
     except Exception as e:
         print(f"[register_number] {e!r}"); return jsonify({"error": "Сервис номеров недоступен"}), 503
     subs_count = subscribe_new_user_to_secret_channels(user["id"])
+    support.ensure_chat(user["id"])
     token = start_session(user["id"])
     return jsonify({"ok": True, "token": token, "user": {**user_to_dict(user), "vnumber": vnumbers.main_text(user["id"])}, "auto_subscribed_channels": subs_count})
 
