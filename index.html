@@ -1284,6 +1284,7 @@
 <div id="mini-player"><div class="mp-cover" id="mp-cover">🎵</div><div class="mp-info" id="mp-info"><div class="mp-title" id="mp-title"></div><div class="mp-sub" id="mp-sub"></div></div><button id="mp-like" aria-label="Нравится">♡</button><button id="mp-prev" aria-label="Назад">⏮</button><button class="mp-play" id="mp-play" aria-label="Пуск">▶</button><button id="mp-next" aria-label="Дальше">⏭</button><button id="mp-close" aria-label="Закрыть">✕</button><div class="mp-bar" id="mp-bar"><i id="mp-fill"></i></div></div>
 <audio id="music-audio" preload="none"></audio>
 <div class="modal" id="modal-nft"><div class="modal-bg" onclick="closeModal('modal-nft')"></div><div class="modal-content" style="text-align:center;"><div id="nft-view"></div><div class="modal-actions"><button class="btn" onclick="closeModal('modal-nft')">Закрыть</button></div></div></div>
+<div class="modal" id="modal-exchange"><div class="modal-bg" onclick="closeModal('modal-exchange')"></div><div class="modal-content"><div class="modal-title">🔁 Exchange</div><div class="tabs" id="ex-tabs" style="display:flex;gap:6px;margin-bottom:10px;"><button type="button" class="btn btn-secondary" data-s="nft">🖼 NFT другу</button><button type="button" class="btn btn-secondary" data-s="transfer">🎁 Передать</button><button type="button" class="btn btn-secondary" data-s="pdg">👑 PDG</button></div><input type="text" id="ex-target" placeholder="ID или @юзернейм получателя" maxlength="64" autocomplete="off"><div id="ex-body" style="margin:10px 0;max-height:40vh;overflow:auto;"></div><div style="font-size:13px;color:#7e8b99;text-align:center;" id="ex-info"></div><div class="error" id="ex-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-exchange')">Закрыть</button><button class="btn" id="btn-ex-go" disabled>Оплатить</button></div></div></div>
 <div class="modal" id="modal-gift"><div class="modal-bg" onclick="closeModal('modal-gift')"></div><div class="modal-content"><div class="modal-title">🎁 Подарок</div><div class="gift-pick" id="gift-pick"></div><div style="font-size:13px;color:#7e8b99;text-align:center;" id="gift-info"></div><div class="error" id="gift-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-gift')">Отмена</button><button class="btn" id="btn-gift-send">Подарить</button></div></div></div>
 <div class="modal" id="modal-forward"><div class="modal-bg" onclick="closeModal('modal-forward')"></div><div class="modal-content"><div class="modal-title">↪ Переслать</div><div id="forward-list" style="max-height:55vh;overflow-y:auto;"></div><button class="btn btn-secondary" onclick="closeModal('modal-forward')">Отмена</button></div></div>
 <div class="modal" id="modal-poll"><div class="modal-bg" onclick="closeModal('modal-poll')"></div><div class="modal-content"><div class="modal-title">📊 Новый опрос</div><input type="text" id="poll-question" placeholder="Вопрос" maxlength="255" style="margin-bottom:10px;"><textarea id="poll-options" placeholder="Варианты — каждый с новой строки (от 2 до 10)" rows="5" style="resize:none;"></textarea><label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;"><input type="checkbox" id="poll-multiple" style="width:auto;"> Можно выбрать несколько</label><div class="error" id="modal-poll-error" style="margin-top:8px;"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('modal-poll')">Отмена</button><button class="btn" id="btn-poll-send">Отправить</button></div></div></div>
@@ -1927,6 +1928,7 @@ document.getElementById("messages").addEventListener("click", async (ev) => {
   if (ev.target.closest(".diogame-btn")) { openDioGame(); return; }
   if (ev.target.closest(".space-btn")) { openSpace(); return; }
   if (ev.target.closest(".arrow-btn")) { tgGame(); return; }
+  if (ev.target.closest(".exchange-btn")) { openExchange(); return; }
   openGame();
 });
 document.addEventListener("click", closeRxPicker);
@@ -1971,12 +1973,13 @@ function appendMessage(m) {
   if (body.startsWith("\u2063")) {   // пересланное сообщение: метку ставит только сервер, первая строка это заголовок
     const nl = body.indexOf("\n"); fwdHead = (nl < 0 ? body : body.slice(0, nl)).replace(/\u2063/g, ""); body = nl < 0 ? "" : body.slice(nl + 1);
   }
-  content += (m.type === "game_invite" || m.type === "gaming_invite" || m.type === "arrow_invite" || m.type === "diogame_invite" || m.type === "space_invite" || m.type === "game_case_give" ? '<span class="pre-line">' + linkify(body) + '</span>' : linkify(body));
+  content += (m.type === "game_invite" || m.type === "gaming_invite" || m.type === "arrow_invite" || m.type === "diogame_invite" || m.type === "space_invite" || m.type === "exchange_invite" || m.type === "game_case_give" ? '<span class="pre-line">' + linkify(body) + '</span>' : linkify(body));
   if (m.type === "gift") content = giftCardHtml(m, isOwn);
   if (fwdHead) content = '<div class="fwd">' + escapeHtml(fwdHead) + '</div>' + content;
   if (m.type === "gaming_invite") content += '<button class="game-play-btn gaming-btn" type="button">🎰 Играть</button>';
   if (m.type === "space_invite") content += '<button class="game-play-btn space-btn" type="button">🚀 Играть</button>';
   if (m.type === "diogame_invite") content += '<button class="game-play-btn diogame-btn" type="button">🎮 Играть</button>';
+  if (m.type === "exchange_invite") content += '<button class="game-play-btn exchange-btn" type="button">🔁 Открыть обмен</button>';
   if (m.type === "arrow_invite") content += '<button class="game-play-btn arrow-btn" type="button">🧩 Задания игры</button>';
   if (m.type === "game_invite") content += '<button class="game-play-btn" type="button">🎮 Играть</button>';
   if (m.type === "game_case_give") { const idm = /ID (\d{1,12})/.exec(m.text || ""); if (idm) content += '<div class="cg-form" data-uid="' + parseInt(idm[1], 10) + '"><select class="cg-case">' + GAME_CASES.map(c => '<option value="' + c.key + '">' + escapeHtml(c.title) + ' (' + c.price + ' Di)</option>').join("") + '</select><input class="cg-qty" type="number" min="1" max="100" value="1"><button class="game-play-btn cg-go" type="button">Выдать</button><div class="cg-out"></div></div>'; }
@@ -2079,6 +2082,62 @@ document.getElementById("btn-gift-send").onclick = async () => {
     showToast("Подарок отправлен");
   } catch (e) { if (e.message !== "banned") setError("gift-error", e.message); }
   finally { giftSending = false; btn.disabled = false; }
+};
+// ===== Exchange: NFT другу (+50%), передача подарка (295 Di), PDG другу (+10%); все данные с сервера, вывод через textContent =====
+const EX = { svc: "nft", data: null, pick: null };
+function exEl(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+function openExchange() {
+  EX.data = null; EX.pick = null; document.getElementById("ex-target").value = ""; setError("ex-error", "");
+  openModal("modal-exchange"); exRender();
+}
+async function exLookup() {
+  const t = document.getElementById("ex-target").value.trim(); if (!t) return;
+  setError("ex-error", "");
+  try { EX.data = await api("/api/exchange/lookup", { method: "POST", body: JSON.stringify({ target: t }) }); EX.pick = null; }
+  catch (e) { EX.data = null; if (e.message !== "banned") setError("ex-error", e.message); }
+  exRender();
+}
+async function exRender() {
+  const body = document.getElementById("ex-body"), info = document.getElementById("ex-info"), go = document.getElementById("btn-ex-go");
+  body.textContent = ""; go.disabled = true; EX.pick = EX.pick || null;
+  document.querySelectorAll("#ex-tabs button").forEach(b => b.style.outline = b.dataset.s === EX.svc ? "2px solid #4da3ff" : "none");
+  const bal = (parseFloat(currentUser.balance) || 0).toFixed(2);
+  const d = EX.data;
+  if (!d) { body.appendChild(exEl("div", "Введи ID или @юзернейм и нажми Enter.", "")); info.textContent = "У вас: " + bal + " Di"; return; }
+  const who = d.user.first_name || d.user.username || ("ID " + d.user.id);
+  const opts = [];
+  if (EX.svc === "nft") {
+    if (!d.nft.length) body.appendChild(exEl("div", "У " + who + " нет подарков, которые можно улучшить до NFT."));
+    d.nft.forEach(o => opts.push({ k: "g" + o.id, label: o.emoji + " " + o.name + (o.series_no ? " №" + o.series_no : "") + " → " + o.total + " Di (цена " + o.price + " + 50%)", total: o.total, gift_id: o.id }));
+  } else if (EX.svc === "pdg") {
+    d.pdg.forEach(o => opts.push({ k: o.id, label: o.name + " → " + o.total + " Di (цена " + o.price + " + 10%)", total: o.total, item_id: o.id }));
+  } else {
+    let mine = []; try { mine = (await api("/api/gifts/of/" + currentUser.id)).gifts || []; } catch (e) {}
+    if (!mine.length) body.appendChild(exEl("div", "У вас нет подарков для передачи."));
+    mine.forEach(g => opts.push({ k: "g" + g.id, label: g.emoji + " " + g.name + (g.series_no ? " №" + g.series_no : "") + (g.nft ? " (NFT #" + g.nft.no + ")" : "") + " → " + d.transfer_fee + " Di", total: d.transfer_fee, gift_id: g.id }));
+  }
+  opts.forEach(o => {
+    const b = exEl("button", o.label, "btn btn-secondary"); b.type = "button"; b.style.cssText = "display:block;width:100%;margin:4px 0;text-align:left;" + (EX.pick && EX.pick.k === o.k ? "outline:2px solid #4da3ff;" : "");
+    b.onclick = () => { EX.pick = o; exRender(); }; body.appendChild(b);
+  });
+  info.textContent = "Получатель: " + who + (d.user.username ? " (@" + d.user.username + ")" : "") + " · У вас: " + bal + " Di";
+  go.disabled = !EX.pick || !opts.some(o => o.k === EX.pick.k);
+}
+document.getElementById("ex-target").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); exLookup(); } });
+document.getElementById("ex-target").addEventListener("change", exLookup);
+document.querySelectorAll("#ex-tabs button").forEach(b => b.onclick = () => { EX.svc = b.dataset.s; EX.pick = null; exRender(); });
+let exBusy = false;
+document.getElementById("btn-ex-go").onclick = async () => {
+  if (exBusy || !EX.pick || !EX.data) return; exBusy = true;
+  const go = document.getElementById("btn-ex-go"); go.disabled = true; setError("ex-error", "");
+  try {
+    const body = { service: EX.svc, target: String(EX.data.user.id), total: EX.pick.total };
+    if (EX.pick.gift_id) body.gift_id = EX.pick.gift_id; if (EX.pick.item_id) body.item_id = EX.pick.item_id;
+    const r = await api("/api/exchange/buy", { method: "POST", body: JSON.stringify(body) });
+    if (r.balance != null && currentUser) currentUser.balance = r.balance;
+    closeModal("modal-exchange"); showToast("Готово: списано " + r.total + " Di");
+  } catch (e) { if (e.message !== "banned") setError("ex-error", e.message); exLookup(); }
+  finally { exBusy = false; }
 };
 // ===== NFT-гирлянды: модель, фон, узор и номер выпадают при превращении (с 31.12 23:53 МСК; до даты сервер ничего не отдаёт) =====
 const NFT_MODELS = [
