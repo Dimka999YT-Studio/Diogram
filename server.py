@@ -87,6 +87,7 @@ import orgs
 import emoji
 import support
 import gifts
+import exchange
 import videos
 import music
 
@@ -536,7 +537,7 @@ def messaging_blocked(sender, recipient):
     """True, если sender не может писать recipient из-за настройки приватности «Никто».
     Сотрудники (STAFF_ROLES) исключение; себе и ИИ-боту писать можно всегда."""
     if not sender or not recipient or sender["id"] == recipient["id"]: return False
-    if recipient["id"] in (DIO_BOT_ID, GAME_BOT_ID, gaming.BOT_ID, tg_game.BOT_ID, diogame.BOT_ID, space.BOT_ID): return False
+    if recipient["id"] in (DIO_BOT_ID, GAME_BOT_ID, gaming.BOT_ID, tg_game.BOT_ID, diogame.BOT_ID, space.BOT_ID, exchange.BOT_ID): return False
     if (sender.get("role") or "user") in STAFF_ROLES: return False
     return recipient.get("who_can_message") == "nobody"
 
@@ -1469,6 +1470,10 @@ def api_send():
             try:
                 if check_rate_limit(f"gamesbot_{user['id']}", 1, 300): save_message(chat_id, diogame.BOT_ID, diogame.INVITE_TEXT, "diogame_invite")
             except Exception as e: print(f"[diogame] {e!r}")
+        elif other_id == exchange.BOT_ID and user["id"] != exchange.BOT_ID:
+            try:
+                if check_rate_limit(f"exchbot_{user['id']}", 1, 300): save_message(chat_id, exchange.BOT_ID, exchange.INVITE_TEXT, "exchange_invite")
+            except Exception as e: print(f"[exchange] {e!r}")
         elif other_id == space.BOT_ID and user["id"] != space.BOT_ID:
             try:
                 if check_rate_limit(f"spacebot_{user['id']}", 1, 300): save_message(chat_id, space.BOT_ID, space.INVITE_TEXT, "space_invite")
@@ -1481,6 +1486,34 @@ def api_send():
     return jsonify({"ok": True, "message": msg})
 
 # ==================== ПОДАРКИ ====================
+# ==================== EXCHANGE ====================
+@app.route("/api/exchange/lookup", methods=["POST"])
+def api_exchange_lookup():
+    """Кому покупаем: человек, его подарки для NFT (с ценой для покупателя) и список PDG с наценкой."""
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    if not check_rate_limit(f"exlook_{user['id']}", 30, 60): return jsonify({"error": "Слишком часто. Подожди минуту."}), 429
+    t = exchange.find_user(str_field(json_body(), "target")[:64])
+    if not t: return jsonify({"error": "Пользователь не найден"}), 404
+    return jsonify({"user": exchange._who(t), "nft": exchange.nft_options(t["id"]), "pdg": exchange.pdg_items(SHOP_ITEMS),
+                    "transfer_fee": exchange.TRANSFER_FEE, "balance": get_balance(user["id"])})
+
+@app.route("/api/exchange/buy", methods=["POST"])
+def api_exchange_buy():
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    if not check_rate_limit(f"exbuy_{user['id']}", 10, 60): return jsonify({"error": "Слишком часто. Подожди минуту."}), 429
+    data = json_body(); service = str_field(data, "service")[:16]
+    t = exchange.find_user(str_field(data, "target")[:64])
+    if not t: return jsonify({"error": "Пользователь не найден"}), 404
+    if service == "nft": res, err = exchange.buy_nft(user, t, to_int(data.get("gift_id")), to_int(data.get("total"), None))
+    elif service == "pdg": res, err = exchange.buy_pdg(user, t, str_field(data, "item_id")[:32], SHOP_ITEMS)
+    elif service == "transfer": res, err = exchange.transfer(user, to_int(data.get("gift_id")), t)
+    else: return jsonify({"error": "Неизвестная услуга"}), 400
+    if err: return jsonify({"error": err}), 400
+    update_last_seen(user["id"])
+    return jsonify({"ok": True, "total": res["total"], "balance": get_balance(user["id"])})
+
 @app.route("/api/gifts/catalog")
 def api_gifts_catalog():
     user = get_current_user()

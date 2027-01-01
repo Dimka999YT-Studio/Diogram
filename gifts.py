@@ -117,16 +117,16 @@ import threading
 _nft_locks = {}
 
 
-def make_nft(user, gift_id, expect_price=None):
+def make_nft(user, gift_id, expect_price=None, payer=None, markup=0):
     """Один процесс с потоками: превращения одного подарка идут по очереди, чтобы цена (по порядку) совпала с выданным номером."""
     r = supabase.table("user_gifts").select("gift_key").eq("id", gift_id).limit(1).execute().data
     key = r[0]["gift_key"] if r else None
     with _nft_locks.setdefault(key, threading.Lock()):
-        return _make_nft(user, gift_id, expect_price)
+        return _make_nft(user, gift_id, expect_price, payer, markup)
 
 
-def _make_nft(user, gift_id, expect_price=None):
-    """Превращает подарок пользователя (гирлянду, лотос или квадрат) в NFT. Возвращает (строка подарка, ошибка). Di списываются до, при любом сбое возвращаются.
+def _make_nft(user, gift_id, expect_price=None, payer=None, markup=0):
+    """Превращает подарок пользователя (гирлянду, лотос или квадрат) в NFT. payer: кто платит (Exchange: другой человек), markup: процент сверху (идёт вызывающему, здесь только списывается). Возвращает (строка подарка, ошибка). Di списываются до, при любом сбое возвращаются.
     Ошибка NFT_NOT_YET значит, что NFT этого подарка ещё не открыт (дата не наступила или выдано мало подарков)."""
     rows = supabase.table("user_gifts").select("*").eq("id", gift_id).eq("recipient_id", user["id"]).limit(1).execute().data
     r = rows[0] if rows else None
@@ -138,7 +138,9 @@ def _make_nft(user, gift_id, expect_price=None):
     if not price: return None, "Этот подарок нельзя превратить"
     if expect_price is not None and int(expect_price) != price: return None, f"Цена изменилась: теперь {price} Di. Обнови страницу."
     name = GIFTS[key]["name"]
-    ok, err = spend_balance(user["id"], price, f"Превращение в NFT: «{name}» №{r.get('series_no')}")
+    payer_id = (payer or user)["id"]
+    total = price + (-(-price * int(markup) // 100) if markup else 0)
+    ok, err = spend_balance(payer_id, total, f"Превращение в NFT: «{name}» №{r.get('series_no')}" + (f" (для ID {user['id']})" if payer_id != user["id"] else ""))
     if not ok: return None, err or "Недостаточно Di"
     try:
         res = supabase.rpc("gift_make_nft", {"p_gift": gift_id, "p_owner": user["id"], "p_model": 1 + secrets.randbelow(NFT[key]["models"]),
@@ -148,7 +150,7 @@ def _make_nft(user, gift_id, expect_price=None):
         return res, None
     except Exception as e:
         print(f"[gifts] make_nft {e!r}")
-        if not add_balance(user["id"], price, "Возврат: превращение не удалось"): print(f"[gifts] !!! возврат Di не прошёл: user={user['id']} price={price}")
+        if not add_balance(payer_id, total, "Возврат: превращение не удалось"): print(f"[gifts] !!! возврат Di не прошёл: user={payer_id} price={total}")
         return None, "Не удалось превратить. Di возвращены."
 
 
