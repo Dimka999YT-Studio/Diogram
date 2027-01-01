@@ -1521,6 +1521,14 @@ def api_gifts_of(user_id):
     except Exception as e:
         print(f"[gifts] of {e!r}"); return jsonify({"gifts": [], "mine": user_id == user["id"]})
 
+@app.route("/api/ny2027")
+def api_ny2027():
+    user = get_current_user()
+    if not user: return jsonify({"error": "Не авторизован"}), 401
+    try: return jsonify({"gift": gifts.ny_gift(user["id"])})
+    except Exception as e:
+        print(f"[gifts] ny2027 {e!r}"); return jsonify({"gift": None})
+
 @app.route("/api/gifts/<int:gift_id>/hide", methods=["POST"])
 def api_gifts_hide(gift_id):
     user = get_current_user()

@@ -1581,7 +1581,7 @@ function afterLogin() {
     document.getElementById("menu-admin").style.display = "flex"; startAdminPoll();
   }
   if (["owner", "developer", "moderator"].includes(currentUser.role)) document.getElementById("menu-refcodes").style.display = "flex";
-  refPrompt();
+  refPrompt().finally(nyPrompt);
 }
 
 document.getElementById("btn-save-profile").onclick = async () => {
@@ -4135,6 +4135,28 @@ function goldRef() {
   }).catch(e => { b.innerHTML = ""; b.appendChild(goldEl("div", "Ошибка: " + e.message, "color:#ff6b6b;")); });
 }
 // После регистрации один раз предлагаем ввести реферальный код (повторно можно из «@Gaming → Приглашения», пока не прошло 7 дней).
+async function nyPrompt() {
+  const key = "diogram_ny2027_" + currentUser.id;
+  try { if (localStorage.getItem(key)) return; } catch (e) {}
+  let gift = null;
+  try { gift = (await api("/api/ny2027")).gift; } catch (e) { return; }
+  try { localStorage.setItem(key, "1"); } catch (e) {}
+  const b = goldModal("🎄 С Новым 2027 годом!");
+  b.appendChild(goldEl("div", "Спасибо, что ты с нами в Diogram. Пусть новый год принесёт тебе тепло, хороших людей, удачи во всех делах и много поводов для улыбки. Мы очень рады, что ты здесь! 💙", "font-size:14px;line-height:1.5;"));
+  if (gift) {
+    const card = goldEl("div", "", "margin-top:14px;padding:14px;border-radius:14px;background:linear-gradient(135deg,#3a1f4d,#1f3a5c);text-align:center;");
+    card.appendChild(goldEl("div", "🎁 Тебе выпал подарок!", "font-weight:700;font-size:15px;"));
+    const art = document.createElement("div"); art.style.cssText = "width:120px;height:120px;margin:10px auto;position:relative;"; art.innerHTML = giftArt(gift.key); card.appendChild(art);
+    card.appendChild(goldEl("div", gift.emoji + " «" + gift.name + "»" + (gift.series_no ? " · №" + gift.series_no + (gift.limit ? " из " + gift.limit : "") : ""), "font-size:16px;font-weight:600;"));
+    const s = gift.sender || {}; const who = (s.first_name || "Diogram") + (s.username ? " (@" + s.username + ")" : "");
+    card.appendChild(goldEl("div", "От: " + who, "margin-top:6px;font-size:13px;color:#cfd9e4;"));
+    card.appendChild(goldEl("div", "Как выбирали: среди всех аккаунтов случайно разыграли 10 сердечек, 5 квадратов и 4 гирлянды. Сервер случайно перемешал список аккаунтов и раздал подарки по очереди. Подарок уже лежит в твоём профиле в блоке «🎁 Подарки».", "margin-top:8px;font-size:12px;color:#9fb0c0;line-height:1.45;"));
+    b.appendChild(card);
+  } else {
+    b.appendChild(goldEl("div", "В новогоднем розыгрыше подарков (10 сердечек, 5 квадратов, 4 гирлянды среди всех аккаунтов, выбор случайный) тебе на этот раз ничего не выпало, но мы обязательно придумаем ещё сюрпризы. 🎁", "margin-top:12px;font-size:12px;color:#9fb0c0;line-height:1.45;"));
+  }
+  const ok = goldEl("button", "Спасибо! 🎉"); ok.className = "btn"; ok.style.marginTop = "12px"; ok.onclick = () => closeModal("modal-gold"); b.appendChild(ok);
+}
 async function refPrompt() {
   const key = "diogram_refask_" + currentUser.id;
   try { if (localStorage.getItem(key)) return; } catch (e) {}
