@@ -237,3 +237,20 @@ def of_user(owner_id, viewer_id):
 def set_hidden(gift_id, owner_id, hidden):
     r = supabase.table("user_gifts").update({"hidden": bool(hidden)}).eq("id", gift_id).eq("recipient_id", owner_id).execute().data
     return bool(r)
+
+
+# Новогодний розыгрыш 2027: строки user_gifts с price = 0, выданные 1 января (без отдельной таблицы и миграции)
+NY_FROM = "2026-12-31T21:00:00+00:00"   # 1.01.2027 00:00 МСК
+NY_TO = "2027-01-03T00:00:00+00:00"
+
+
+def ny_gift(user_id):
+    """Подарок розыгрыша, выпавший игроку, или None."""
+    rows = (supabase.table("user_gifts").select("*").eq("recipient_id", user_id).eq("price", 0)
+            .gte("created_at", NY_FROM).lt("created_at", NY_TO).order("id").limit(1).execute().data or [])
+    if not rows: return None
+    r = rows[0]; g = GIFTS.get(r["gift_key"])
+    if not g: return None
+    u = get_user_by_id(r["sender_id"]) or {}
+    return {"key": r["gift_key"], "name": g["name"], "emoji": g["emoji"], "series_no": r.get("series_no"), "limit": g.get("limit"),
+            "sender": {"id": u.get("id"), "first_name": u.get("first_name"), "username": u.get("username")}}
