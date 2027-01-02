@@ -88,6 +88,7 @@ import emoji
 import support
 import gifts
 import exchange
+import survival
 import videos
 import music
 
@@ -406,11 +407,11 @@ def get_current_user():
     return user
 
 # Частые безопасные запросы не должны сбрасывать кэш, всё остальное, что что-то меняет (профиль, бан, группы, покупки), — сбрасывает.
-CACHE_KEEP_PATHS = ("/api/send", "/api/typing", "/api/poll", "/api/game/tick", "/api/game/chat", "/api/space/tick")
+CACHE_KEEP_PATHS = ("/api/send", "/api/typing", "/api/poll", "/api/game/tick", "/api/game/chat", "/api/space/tick", "/api/survival/tick")
 @app.after_request
 def invalidate_caches_on_write(resp):
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.path.startswith("/api/") \
-       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not request.path.startswith("/api/music/") and not request.path.startswith("/api/diogame/") and not request.path.startswith("/api/space/"):
+       and request.path not in CACHE_KEEP_PATHS and not request.path.endswith("/read") and "/comments" not in request.path and "/vote" not in request.path and not request.path.endswith("/react") and not request.path.startswith("/api/music/") and not request.path.startswith("/api/diogame/") and not request.path.startswith("/api/space/") and not request.path.startswith("/api/survival/"):
         clear_caches()
     return resp
 
@@ -537,7 +538,7 @@ def messaging_blocked(sender, recipient):
     """True, если sender не может писать recipient из-за настройки приватности «Никто».
     Сотрудники (STAFF_ROLES) исключение; себе и ИИ-боту писать можно всегда."""
     if not sender or not recipient or sender["id"] == recipient["id"]: return False
-    if recipient["id"] in (DIO_BOT_ID, GAME_BOT_ID, gaming.BOT_ID, tg_game.BOT_ID, diogame.BOT_ID, space.BOT_ID, exchange.BOT_ID): return False
+    if recipient["id"] in (DIO_BOT_ID, GAME_BOT_ID, gaming.BOT_ID, tg_game.BOT_ID, diogame.BOT_ID, space.BOT_ID, exchange.BOT_ID, survival.BOT_ID): return False
     if (sender.get("role") or "user") in STAFF_ROLES: return False
     return recipient.get("who_can_message") == "nobody"
 
@@ -1474,6 +1475,10 @@ def api_send():
             try:
                 if check_rate_limit(f"exchbot_{user['id']}", 1, 300): save_message(chat_id, exchange.BOT_ID, exchange.INVITE_TEXT, "exchange_invite")
             except Exception as e: print(f"[exchange] {e!r}")
+        elif other_id == survival.BOT_ID and user["id"] != survival.BOT_ID:
+            try:
+                if check_rate_limit(f"survbot_{user['id']}", 1, 300): save_message(chat_id, survival.BOT_ID, survival.INVITE_TEXT, "survival_invite")
+            except Exception as e: print(f"[survival] {e!r}")
         elif other_id == space.BOT_ID and user["id"] != space.BOT_ID:
             try:
                 if check_rate_limit(f"spacebot_{user['id']}", 1, 300): save_message(chat_id, space.BOT_ID, space.INVITE_TEXT, "space_invite")
@@ -2161,6 +2166,69 @@ def api_tgbot_admin_emoji():
             emoji.delete_pack(pid); return {"ok": True}
         return {"error": "Неизвестное действие"}
     return _bot_admin(go)
+
+# ---------- Survival Kit DioGPro (@Survival): 2D-выживание, 3 сервера (survival.py, миграция 20270102_survival.sql) ----------
+def _sv_name(user): return (user.get("first_name") or user.get("username") or "Игрок")[:20]
+
+@app.route("/api/survival/servers")
+def api_survival_servers():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"svlist_{user['id']}", 60, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    lst = survival.servers(user["id"])
+    if lst is None: return jsonify({"error": "Игра ещё настраивается. Попробуй позже."}), 503
+    return jsonify({"servers": lst})
+
+@app.route("/api/survival/map/<int:sid>")
+def api_survival_map(sid):
+    user, err = _sp_user()
+    if err: return err
+    if sid not in survival.SERVERS: return jsonify({"error": "Такого сервера нет"}), 404
+    return jsonify(survival.public_map(sid))
+
+@app.route("/api/survival/join", methods=["POST"])
+def api_survival_join():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"svjoin_{user['id']}", 20, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    ok, e = survival.join(user["id"], _sv_name(user), to_int(json_body().get("server")) or 0)
+    if e: return jsonify({"error": e}), 400
+    return jsonify({"ok": True})
+
+@app.route("/api/survival/tick", methods=["POST"])
+def api_survival_tick():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"svtick_{user['id']}", 420, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    d = json_body()
+    st, e = survival.tick(user["id"], _game_float(d.get("dx")), _game_float(d.get("dy")), _game_pos(d.get("x")), _game_pos(d.get("y")), d.get("brk") is True)
+    if e: return jsonify({"error": e, "not_in_game": True}), 409
+    return jsonify(st)
+
+@app.route("/api/survival/use", methods=["POST"])
+def api_survival_use():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"svuse_{user['id']}", 120, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    res, e = survival.use(user["id"])
+    if e: return jsonify({"error": e}), 400
+    return jsonify(res)
+
+@app.route("/api/survival/eat", methods=["POST"])
+def api_survival_eat():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"sveat_{user['id']}", 60, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    res, e = survival.eat(user["id"], str_field(json_body(), "item")[:32])
+    if e: return jsonify({"error": e}), 400
+    return jsonify(res)
+
+@app.route("/api/survival/leave", methods=["POST"])
+def api_survival_leave():
+    user, err = _sp_user()
+    if err: return err
+    survival.leave(user["id"])
+    return jsonify({"ok": True})
 
 # ---------- Diogram Space Station (@Diogramchik): лобби и ходьба, версия 0.1 (space.py) ----------
 def _sp_user():
