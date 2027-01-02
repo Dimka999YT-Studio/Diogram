@@ -2223,6 +2223,33 @@ def api_survival_eat():
     if e: return jsonify({"error": e}), 400
     return jsonify(res)
 
+@app.route("/api/survival/craft", methods=["POST"])
+def api_survival_craft():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"svcraft_{user['id']}", 90, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    res, e = survival.craft(user["id"], str_field(json_body(), "recipe")[:32])
+    if e: return jsonify({"error": e}), 400
+    return jsonify(res)
+
+@app.route("/api/survival/place", methods=["POST"])
+def api_survival_place():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"svplace_{user['id']}", 30, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    res, e = survival.place(user["id"], str_field(json_body(), "item")[:32])
+    if e: return jsonify({"error": e}), 400
+    return jsonify(res)
+
+@app.route("/api/survival/pickup", methods=["POST"])
+def api_survival_pickup():
+    user, err = _sp_user()
+    if err: return err
+    if not check_rate_limit(f"svpick_{user['id']}", 30, 60): return jsonify({"error": "Слишком часто, подожди"}), 429
+    res, e = survival.pickup(user["id"])
+    if e: return jsonify({"error": e}), 400
+    return jsonify(res)
+
 @app.route("/api/survival/leave", methods=["POST"])
 def api_survival_leave():
     user, err = _sp_user()
