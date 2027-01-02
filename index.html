@@ -1042,6 +1042,22 @@
     <div id="diogame-body" style="overflow-y:auto; flex:1;"><div class="spinner"></div></div>
   </div>
 
+  <!-- SURVIVAL KIT DIOGPRO (@Survival) -->
+  <div class="screen" id="screen-survival" style="position:relative;">
+    <div class="header"><button class="header-icon" id="btn-survival-back">←</button><h1>🏕 Survival Kit DioGPro</h1></div>
+    <div id="survival-body" style="overflow-y:auto; flex:1;"><div class="spinner"></div></div>
+    <div id="sv-play" style="display:none;position:absolute;inset:0;background:#0b1410;z-index:5;">
+      <canvas id="sv-canvas" style="width:100%;height:100%;display:block;touch-action:none;"></canvas>
+      <div id="sv-hud" style="position:absolute;left:10px;top:10px;background:rgba(20,26,34,.82);color:#fff;border-radius:8px;padding:8px 10px;font-size:13px;min-width:190px;"></div>
+      <div style="position:absolute;right:10px;top:10px;display:flex;gap:6px;"><button class="btn" id="sv-inv-btn" type="button">🎒 Инвентарь</button><button class="btn btn-secondary" id="sv-exit" type="button">Выйти</button></div>
+      <div id="sv-inv" style="display:none;position:absolute;right:10px;top:54px;width:230px;max-height:55%;overflow:auto;background:rgba(20,26,34,.92);color:#fff;border-radius:8px;padding:10px;font-size:14px;"></div>
+      <div id="sv-toast" style="position:absolute;left:50%;top:14%;transform:translateX(-50%);background:rgba(20,26,34,.9);color:#fff;border-radius:8px;padding:8px 12px;font-size:14px;display:none;"></div>
+      <div id="sv-joy" style="position:absolute;left:16px;bottom:16px;width:120px;height:120px;border-radius:60px;background:rgba(255,255,255,.12);touch-action:none;display:none;"><div id="sv-knob" style="position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:20px;background:rgba(255,255,255,.4);"></div></div>
+      <div style="position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;"><button class="btn" id="sv-use" type="button">✋ Действие (E)</button><button class="btn btn-secondary" id="sv-brk" type="button" style="display:none;">⛏ Ломать могилу (B)</button></div>
+      <div id="sv-dead" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,.82);color:#fff;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center;padding:20px;"><div style="font-size:42px;">🪦</div><div style="font-size:20px;">Ты погиб</div><div style="font-size:14px;max-width:300px;">На этом сервере ты больше не сможешь играть. На месте смерти осталась могила с твоими вещами. Другие серверы доступны.</div><button class="btn" id="sv-dead-ok" type="button">К серверам</button></div>
+    </div>
+  </div>
+
   <!-- DIOGRAM SPACE STATION (@Diogramchik) -->
   <div class="screen" id="screen-space" style="position:relative;">
     <div class="header"><button class="header-icon" id="btn-space-back">←</button><h1>🚀 Space Station</h1></div>
@@ -1929,6 +1945,7 @@ document.getElementById("messages").addEventListener("click", async (ev) => {
   if (ev.target.closest(".space-btn")) { openSpace(); return; }
   if (ev.target.closest(".arrow-btn")) { tgGame(); return; }
   if (ev.target.closest(".exchange-btn")) { openExchange(); return; }
+  if (ev.target.closest(".surv-btn")) { openSurvival(); return; }
   openGame();
 });
 document.addEventListener("click", closeRxPicker);
@@ -1973,12 +1990,13 @@ function appendMessage(m) {
   if (body.startsWith("\u2063")) {   // пересланное сообщение: метку ставит только сервер, первая строка это заголовок
     const nl = body.indexOf("\n"); fwdHead = (nl < 0 ? body : body.slice(0, nl)).replace(/\u2063/g, ""); body = nl < 0 ? "" : body.slice(nl + 1);
   }
-  content += (m.type === "game_invite" || m.type === "gaming_invite" || m.type === "arrow_invite" || m.type === "diogame_invite" || m.type === "space_invite" || m.type === "exchange_invite" || m.type === "game_case_give" ? '<span class="pre-line">' + linkify(body) + '</span>' : linkify(body));
+  content += (m.type === "game_invite" || m.type === "gaming_invite" || m.type === "arrow_invite" || m.type === "diogame_invite" || m.type === "space_invite" || m.type === "exchange_invite" || m.type === "survival_invite" || m.type === "game_case_give" ? '<span class="pre-line">' + linkify(body) + '</span>' : linkify(body));
   if (m.type === "gift") content = giftCardHtml(m, isOwn);
   if (fwdHead) content = '<div class="fwd">' + escapeHtml(fwdHead) + '</div>' + content;
   if (m.type === "gaming_invite") content += '<button class="game-play-btn gaming-btn" type="button">🎰 Играть</button>';
   if (m.type === "space_invite") content += '<button class="game-play-btn space-btn" type="button">🚀 Играть</button>';
   if (m.type === "diogame_invite") content += '<button class="game-play-btn diogame-btn" type="button">🎮 Играть</button>';
+  if (m.type === "survival_invite") content += '<button class="game-play-btn surv-btn" type="button">🏕 Играть</button>';
   if (m.type === "exchange_invite") content += '<button class="game-play-btn exchange-btn" type="button">🔁 Открыть обмен</button>';
   if (m.type === "arrow_invite") content += '<button class="game-play-btn arrow-btn" type="button">🧩 Задания игры</button>';
   if (m.type === "game_invite") content += '<button class="game-play-btn" type="button">🎮 Играть</button>';
@@ -2083,6 +2101,161 @@ document.getElementById("btn-gift-send").onclick = async () => {
   } catch (e) { if (e.message !== "banned") setError("gift-error", e.message); }
   finally { giftSending = false; btn.disabled = false; }
 };
+// ===== Survival Kit DioGPro (@Survival): мир, игроки и могилы на сервере, клиент рисует и шлёт ходы =====
+const SV = { map: null, maps: {}, me: null, players: [], graves: [], dep: new Set(), keys: {}, joy: { x: 0, y: 0 }, run: false, brk: false, raf: 0, iv: 0, sid: 0, last: 0, busy: false, toastT: 0, solid: null };
+const SV_TILE_COL = ["#7fb55a", "#4f8a45", "#e3c987", "#eef4f7", "#bfe3f0", "#3b7fc4"];
+const SV_NAMES = { 0: "поляна", 1: "лес", 2: "пустыня", 3: "снег", 4: "лёд", 5: "вода" };
+function svToast(t, ms) { const e = document.getElementById("sv-toast"); e.textContent = t; e.style.display = "block"; clearTimeout(SV.toastT); SV.toastT = setTimeout(() => e.style.display = "none", ms || 2200); }
+function svStop() {
+  SV.run = false; cancelAnimationFrame(SV.raf); clearInterval(SV.iv); SV.keys = {}; SV.brk = false;
+  document.getElementById("sv-play").style.display = "none"; document.body.classList.remove("in-game");
+  window.removeEventListener("keydown", svKey); window.removeEventListener("keyup", svKey);
+}
+async function openSurvival() {
+  svStop(); show("screen-survival");
+  const box = document.getElementById("survival-body"); box.innerHTML = '<div class="spinner"></div>';
+  try {
+    const r = await api("/api/survival/servers"); box.textContent = "";
+    const intro = document.createElement("div"); intro.style.cssText = "padding:14px;font-size:14px;color:#7e8b99;"; intro.textContent = "Выбери сервер. На каждом свой мир, PvP и одна жизнь: погибнешь, и туда уже не вернуться."; box.appendChild(intro);
+    r.servers.forEach(sv => {
+      const c = document.createElement("div"); c.style.cssText = "margin:8px 14px;padding:12px;border-radius:12px;background:var(--bg-neutral,#f1f3f5);";
+      const t = document.createElement("div"); t.style.fontWeight = "600"; t.textContent = (sv.hard ? "💀 " : "🌍 ") + sv.name + (sv.hard ? " (хардкор)" : ""); c.appendChild(t);
+      const st = document.createElement("div"); st.style.cssText = "font-size:13px;color:#7e8b99;margin:4px 0 8px;"; st.textContent = "Онлайн: " + sv.online + " · " + (sv.me === "dead" ? "ты погиб здесь" : sv.me === "alive" ? "ты уже играл, продолжишь с места" : "ты ещё не играл"); c.appendChild(st);
+      const b = document.createElement("button"); b.className = "btn"; b.type = "button"; b.textContent = sv.me === "dead" ? "Недоступно" : "Играть"; b.disabled = sv.me === "dead"; b.onclick = () => svEnter(sv.id); c.appendChild(b);
+      box.appendChild(c);
+    });
+  } catch (e) { if (e.message !== "banned") box.innerHTML = '<div class="empty-state">' + escapeHtml(e.message) + '</div>'; }
+}
+async function svEnter(sid) {
+  try {
+    if (!SV.maps[sid]) SV.maps[sid] = await api("/api/survival/map/" + sid);
+    await api("/api/survival/join", { method: "POST", body: JSON.stringify({ server: sid }) });
+  } catch (e) { if (e.message !== "banned") showToast(e.message); return; }
+  SV.sid = sid; SV.map = SV.maps[sid]; SV.me = null; SV.players = []; SV.graves = []; SV.dep = new Set(); SV.last = 0;
+  SV.solid = {}; SV.map.objs.forEach(o => { const k = SV.map.kinds[o.k]; if (k.solid) { const g = Math.floor(o.x / 128) + "," + Math.floor(o.y / 128); (SV.solid[g] = SV.solid[g] || []).push(o); } });
+  document.getElementById("sv-dead").style.display = "none"; document.getElementById("sv-inv").style.display = "none";
+  document.getElementById("sv-play").style.display = "block"; document.body.classList.add("in-game");
+  document.getElementById("sv-joy").style.display = matchMedia("(pointer: coarse)").matches ? "block" : "none";
+  window.addEventListener("keydown", svKey); window.addEventListener("keyup", svKey);
+  SV.run = true; SV.last = performance.now(); SV.raf = requestAnimationFrame(svFrame); SV.iv = setInterval(svTick, 200); svTick();
+}
+function svKey(e) {
+  if (!SV.run) return; const k = e.key.toLowerCase(), dn = e.type === "keydown";
+  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) { SV.keys[k] = dn; e.preventDefault(); }
+  else if (k === "e" && dn) svUse(); else if (k === "b") SV.brk = dn;
+}
+function svDir() {
+  let dx = (SV.keys.d || SV.keys.arrowright ? 1 : 0) - (SV.keys.a || SV.keys.arrowleft ? 1 : 0), dy = (SV.keys.s || SV.keys.arrowdown ? 1 : 0) - (SV.keys.w || SV.keys.arrowup ? 1 : 0);
+  if (!dx && !dy) { dx = SV.joy.x; dy = SV.joy.y; } const m = Math.hypot(dx, dy); return m > 1 ? [dx / m, dy / m] : [dx, dy];
+}
+function svFree(x, y) {
+  const M = SV.map, T = M.tile; if (x < 10 || y < 10 || x > M.w * T - 10 || y > M.h * T - 10) return false;
+  if (M.tiles[Math.floor(y / T)][Math.floor(x / T)] === "5") return false;
+  const gx = Math.floor(x / 128), gy = Math.floor(y / 128);
+  for (let ax = gx - 1; ax <= gx + 1; ax++) for (let ay = gy - 1; ay <= gy + 1; ay++) for (const o of (SV.solid[ax + "," + ay] || [])) {
+    if (SV.dep.has(o.id)) continue; const r = M.kinds[o.k].r * 0.8 + 10; if ((o.x - x) ** 2 + (o.y - y) ** 2 < r * r) return false;
+  }
+  return true;
+}
+function svFrame(now) {
+  if (!SV.run) return; SV.raf = requestAnimationFrame(svFrame);
+  const dt = Math.min(0.1, (now - SV.last) / 1000); SV.last = now;
+  if (SV.me && SV.me.alive !== false) {
+    const [dx, dy] = svDir(), sp = SV.map.speed * dt, nx = SV.me.x + dx * sp, ny = SV.me.y + dy * sp;
+    if (svFree(nx, ny)) { SV.me.x = nx; SV.me.y = ny; } else if (svFree(nx, SV.me.y)) SV.me.x = nx; else if (svFree(SV.me.x, ny)) SV.me.y = ny;
+  }
+  svDraw(now);
+}
+function svDraw(now) {
+  const cv = document.getElementById("sv-canvas"), dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = "#0b1410"; c.fillRect(0, 0, w, h);
+  if (!SV.me) return; const M = SV.map, T = M.tile, Z = 1.5, cx = SV.me.x, cy = SV.me.y;
+  c.save(); c.translate(w / 2, h / 2); c.scale(Z, Z); c.translate(-cx, -cy);
+  const x0 = Math.max(0, Math.floor((cx - w / 2 / Z) / T)), x1 = Math.min(M.w - 1, Math.floor((cx + w / 2 / Z) / T)), y0 = Math.max(0, Math.floor((cy - h / 2 / Z) / T)), y1 = Math.min(M.h - 1, Math.floor((cy + h / 2 / Z) / T));
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    const t = +M.tiles[ty][tx]; c.fillStyle = SV_TILE_COL[t]; c.fillRect(tx * T, ty * T, T + 0.5, T + 0.5);
+    const hh = (((tx * 73856093) ^ (ty * 19349663)) & 255) / 255; c.fillStyle = hh > 0.5 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.06)"; c.fillRect(tx * T, ty * T, T + 0.5, T + 0.5);
+    if (t === 5) { c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(tx * T + 4, ty * T + 8 + Math.sin(now / 500 + tx) * 2, T - 8, 2); }
+  }
+  const vis = M.objs.filter(o => o.x > cx - w / 2 / Z - 40 && o.x < cx + w / 2 / Z + 40 && o.y > cy - h / 2 / Z - 40 && o.y < cy + h / 2 / Z + 40 && !SV.dep.has(o.id)).sort((a, b) => a.y - b.y);
+  vis.forEach(o => svObj(c, o));
+  SV.graves.forEach(g => svGrave(c, g));
+  SV.players.forEach(p => svPerson(c, p.x, p.y, p.name, "#c0533b"));
+  svPerson(c, SV.me.x, SV.me.y, "Ты", "#3b6fb0");
+  c.restore();
+}
+function svShadow(c, x, y, rx, ry) { c.fillStyle = "rgba(0,0,0,.2)"; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); }
+function svObj(c, o) {
+  const x = o.x, y = o.y;
+  if (o.k === "tree") { svShadow(c, x, y + 10, 16, 6); c.fillStyle = "#6b4a2b"; c.fillRect(x - 3, y - 2, 6, 14); c.fillStyle = "#2f7a3a"; c.beginPath(); c.arc(x, y - 10, 15, 0, 7); c.fill(); c.fillStyle = "#3e9448"; c.beginPath(); c.arc(x - 4, y - 14, 8, 0, 7); c.fill(); }
+  else if (o.k === "pine") { svShadow(c, x, y + 10, 13, 5); c.fillStyle = "#5a3c24"; c.fillRect(x - 2, y + 2, 4, 10); c.fillStyle = "#2b6a4a"; c.beginPath(); c.moveTo(x, y - 24); c.lineTo(x + 13, y + 4); c.lineTo(x - 13, y + 4); c.fill(); c.fillStyle = "#f4f9fb"; c.beginPath(); c.moveTo(x, y - 24); c.lineTo(x + 6, y - 12); c.lineTo(x - 6, y - 12); c.fill(); }
+  else if (o.k === "bush") { svShadow(c, x, y + 8, 12, 4); c.fillStyle = "#3f8a3a"; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill(); c.fillStyle = "#6a3fb0"; [[-4, -2], [4, 2], [0, 5]].forEach(d => { c.beginPath(); c.arc(x + d[0], y + d[1], 2.3, 0, 7); c.fill(); }); }
+  else if (o.k === "rock") { svShadow(c, x, y + 8, 13, 5); c.fillStyle = "#8c8f94"; c.beginPath(); c.ellipse(x, y, 12, 9, 0, 0, 7); c.fill(); c.fillStyle = "#a9adb2"; c.beginPath(); c.ellipse(x - 3, y - 3, 6, 4, 0, 0, 7); c.fill(); }
+  else if (o.k === "cactus") { svShadow(c, x, y + 10, 9, 4); c.fillStyle = "#3f8a3a"; c.fillRect(x - 4, y - 14, 8, 26); c.fillRect(x - 11, y - 6, 7, 5); c.fillRect(x - 11, y - 12, 4, 8); c.fillRect(x + 4, y - 2, 7, 5); c.fillRect(x + 7, y - 8, 4, 8); }
+  else { svShadow(c, x, y + 8, 13, 5); c.fillStyle = "#9fd4ea"; c.beginPath(); c.moveTo(x - 12, y + 8); c.lineTo(x - 6, y - 12); c.lineTo(x + 2, y - 4); c.lineTo(x + 9, y - 14); c.lineTo(x + 13, y + 8); c.fill(); c.fillStyle = "rgba(255,255,255,.6)"; c.fillRect(x - 6, y - 8, 3, 12); }
+}
+function svGrave(c, g) {
+  svShadow(c, g.x, g.y + 12, 13, 5); c.fillStyle = "#8d9096"; c.beginPath(); c.moveTo(g.x - 11, g.y + 12); c.lineTo(g.x - 11, g.y - 6); c.arc(g.x, g.y - 6, 11, Math.PI, 0); c.lineTo(g.x + 11, g.y + 12); c.fill();
+  c.strokeStyle = "#4a4d52"; c.lineWidth = 2; c.beginPath(); c.moveTo(g.x, g.y - 12); c.lineTo(g.x, g.y); c.moveTo(g.x - 5, g.y - 7); c.lineTo(g.x + 5, g.y - 7); c.stroke();
+  const d = new Date(g.at), ds = isNaN(d) ? "" : d.toLocaleDateString("ru-RU"); c.font = "600 9px sans-serif"; c.textAlign = "center"; c.fillStyle = "#fff"; c.strokeStyle = "rgba(0,0,0,.6)"; c.lineWidth = 3;
+  c.strokeText(g.name, g.x, g.y + 24); c.fillText(g.name, g.x, g.y + 24); c.strokeText(ds, g.x, g.y + 34); c.fillText(ds, g.x, g.y + 34);
+}
+function svPerson(c, x, y, name, col) {
+  svShadow(c, x, y + 10, 10, 4); c.fillStyle = col; c.fillRect(x - 7, y - 2, 14, 14); c.fillStyle = "#d9a066"; c.beginPath(); c.arc(x, y - 6, 8, 0, 7); c.fill(); c.fillStyle = "#4a3222"; c.beginPath(); c.arc(x, y - 9, 7, Math.PI, 0); c.fill();
+  c.font = "600 10px sans-serif"; c.textAlign = "center"; c.strokeStyle = "rgba(0,0,0,.6)"; c.lineWidth = 3; c.fillStyle = "#fff"; c.strokeText(name, x, y - 20); c.fillText(name, x, y - 20);
+}
+async function svTick() {
+  if (!SV.run || SV.busy) return; SV.busy = true;
+  try {
+    const [dx, dy] = svDir(), body = { dx, dy, brk: SV.brk };
+    if (SV.me) { body.x = SV.me.x; body.y = SV.me.y; }
+    const r = await api("/api/survival/tick", { method: "POST", body: JSON.stringify(body) });
+    if (!SV.run) return;
+    if (r.alive === false) { svDead(); return; }
+    const mine = r.me; if (!SV.me || Math.hypot(SV.me.x - mine.x, SV.me.y - mine.y) > 70) SV.me = { x: mine.x, y: mine.y };
+    Object.assign(SV.me, { hp: mine.hp, hunger: mine.hunger, thirst: mine.thirst, inv: mine.inv });
+    SV.players = r.players; SV.graves = r.graves; SV.dep = new Set(r.depleted); SV.near = r.near_grave; SV.brkP = r.brk;
+    if (r.loot) svToast("🪦 Могила «" + r.loot.name + "»: " + (Object.keys(r.loot.got).map(k => (SV.map.items[k] || {}).emoji + " " + r.loot.got[k]).join(", ") || "пусто"), 4000);
+    svHud();
+  } catch (e) {
+    if (e.message === "not_in_game") { try { await api("/api/survival/join", { method: "POST", body: JSON.stringify({ server: SV.sid }) }); } catch (e2) { svStop(); showToast(e2.message); openSurvival(); } }
+    else if (e.message !== "banned" && e.message !== "Слишком часто, подожди") console.warn(e);
+  } finally { SV.busy = false; }
+}
+function svBar(label, v, col) { return '<div style="display:flex;align-items:center;gap:6px;margin:2px 0;"><span style="width:66px;">' + label + '</span><span style="flex:1;height:8px;background:#3a4454;border-radius:3px;overflow:hidden;"><span style="display:block;height:100%;width:' + Math.max(0, Math.min(100, v)) + '%;background:' + col + ';"></span></span></div>'; }
+function svHud() {
+  const m = SV.me; if (!m) return; const M = SV.map, t = M.tiles[Math.floor(m.y / M.tile)][Math.floor(m.x / M.tile)];
+  document.getElementById("sv-hud").innerHTML = '<div style="opacity:.7;margin-bottom:3px;">' + escapeHtml(M.name) + " · " + SV_NAMES[t] + '</div>' + svBar("Здоровье", m.hp, "#d24b4b") + svBar("Голод", m.hunger, "#e08a2e") + svBar("Жажда", m.thirst, "#3e9be0") + (SV.brkP ? '<div style="margin-top:4px;">Ломаем могилу: ' + Math.round(SV.brkP * 100) + '%</div>' : "");
+  document.getElementById("sv-brk").style.display = SV.near ? "block" : "none";
+  const inv = document.getElementById("sv-inv"); if (inv.style.display !== "none") svInvRender();
+}
+function svInvRender() {
+  const box = document.getElementById("sv-inv"), inv = (SV.me && SV.me.inv) || {}; box.textContent = "";
+  const keys = Object.keys(inv); if (!keys.length) { box.textContent = "Пусто. Собирай ресурсы рядом (✋)."; return; }
+  keys.forEach(k => {
+    const it = SV.map.items[k] || { name: k, emoji: "?" }, row = document.createElement("div"); row.style.cssText = "display:flex;align-items:center;gap:6px;margin:4px 0;";
+    const nm = document.createElement("span"); nm.style.flex = "1"; nm.textContent = it.emoji + " " + it.name + " × " + inv[k]; row.appendChild(nm);
+    if (it.food || it.water) { const b = document.createElement("button"); b.className = "btn"; b.type = "button"; b.style.padding = "2px 8px"; b.textContent = it.water && !it.food ? "Выпить" : "Съесть"; b.onclick = async () => { try { await api("/api/survival/eat", { method: "POST", body: JSON.stringify({ item: k }) }); SV.busy = false; svTick(); } catch (e) { svToast(e.message); } }; row.appendChild(b); }
+    box.appendChild(row);
+  });
+}
+async function svUse() {
+  if (!SV.run) return;
+  try { const r = await api("/api/survival/use", { method: "POST", body: "{}" }); svToast(r.drank ? "💧 Ты попил" : "Получено: " + Object.keys(r.got).map(k => (SV.map.items[k] || {}).emoji + " " + r.got[k]).join(", ")); SV.busy = false; svTick(); }
+  catch (e) { if (e.message !== "banned") svToast(e.message); }
+}
+function svDead() { svStop(); document.getElementById("sv-play").style.display = "block"; document.getElementById("sv-dead").style.display = "flex"; }
+document.getElementById("btn-survival-back").onclick = async () => { svStop(); try { await api("/api/survival/leave", { method: "POST", body: "{}" }); } catch (e) {} show("screen-list"); loadList(); };
+document.getElementById("sv-exit").onclick = async () => { svStop(); try { await api("/api/survival/leave", { method: "POST", body: "{}" }); } catch (e) {} openSurvival(); };
+document.getElementById("sv-dead-ok").onclick = () => { document.getElementById("sv-dead").style.display = "none"; openSurvival(); };
+document.getElementById("sv-inv-btn").onclick = () => { const b = document.getElementById("sv-inv"); b.style.display = b.style.display === "none" ? "block" : "none"; if (b.style.display === "block") svInvRender(); };
+document.getElementById("sv-use").onclick = svUse;
+(function () { const b = document.getElementById("sv-brk"); const on = () => { SV.brk = true; }, off = () => { SV.brk = false; }; b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off); })();
+(function () { const j = document.getElementById("sv-joy"), k = document.getElementById("sv-knob"); let act = false;
+  const mv = e => { const r = j.getBoundingClientRect(), dx = e.clientX - (r.left + 60), dy = e.clientY - (r.top + 60), m = Math.hypot(dx, dy) || 1, f = Math.min(1, m / 50); SV.joy = { x: dx / m * f, y: dy / m * f }; k.style.left = 40 + dx / m * f * 40 + "px"; k.style.top = 40 + dy / m * f * 40 + "px"; };
+  j.addEventListener("pointerdown", e => { act = true; j.setPointerCapture(e.pointerId); mv(e); }); j.addEventListener("pointermove", e => { if (act) mv(e); });
+  const end = () => { act = false; SV.joy = { x: 0, y: 0 }; k.style.left = "40px"; k.style.top = "40px"; }; j.addEventListener("pointerup", end); j.addEventListener("pointercancel", end); })();
 // ===== Exchange: NFT другу (+50%), передача подарка (295 Di), PDG другу (+10%); все данные с сервера, вывод через textContent =====
 const EX = { svc: "nft", data: null, pick: null };
 function exEl(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
